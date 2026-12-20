@@ -16,10 +16,12 @@ POSTGRES_DB=voleytrack
 POSTGRES_USER=voleytrack
 POSTGRES_PASSWORD=voleytrack
 
-SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/voleytrack
+SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/voleytrack?stringtype=unspecified
 SPRING_DATASOURCE_USERNAME=voleytrack
 SPRING_DATASOURCE_PASSWORD=voleytrack
 ```
+
+The `stringtype=unspecified` parameter in the JDBC URL is required so PostgreSQL accepts enum columns written through JDBC (see `TECHNICAL_DEBT.md` #5).
 
 ## Commands
 
@@ -36,4 +38,4 @@ SPRING_DATASOURCE_PASSWORD=voleytrack
 
 Tests use an in-memory H2 database through the `test` profile, so `make test` does not require Docker or PostgreSQL.
 
-Flyway is disabled in the test profile until the first real migration exists.
+Flyway is disabled in the test profile: `src/test/resources/application-test.properties` runs H2 with a hand-maintained `schema.sql` as the schema source (`spring.sql.init.mode=always`). The production migrations live in `src/main/resources/db/migration/` (`V1__esquema_inicial.sql`, `V2__alineacion.sql`); the default profile keeps `spring.flyway.enabled=true`. Because the H2 test schema can drift from the migrations, see `TECHNICAL_DEBT.md` #5.

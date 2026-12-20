@@ -13,15 +13,21 @@ The VoleyTrack backend follows a hexagonal architecture with a unified domain mo
 
 ```
 com.mrusedev.voleytrack/
-├── domain/                         ← 23 classes: entities, value objects, enums
+├── domain/                         ← 25 classes: entities, value objects, enums
 ├── application/
 │   ├── port/
 │   │   ├── in/                     ← use case interfaces
 │   │   └── out/                    ← repository interfaces
-│   └── gestor/                    ← use case implementations (GestorPartido, GestorPizarra)
+│   ├── dto/
+│   │   ├── in/                     ← request DTOs
+│   │   └── out/                    ← response DTOs
+│   ├── exception/                  ← RecursoNoEncontradoException, ReglaDeNegocioException
+│   └── gestor/                     ← use case implementations (GestorPartidoImpl, GestorPizarra,
+│                                     GestorEquipo, GestorJugador, GestorUsuariosImpl,
+│                                     GestorPlanillero, GestorEmail)
 ├── adapter/
 │   ├── in/
-│   │   ├── web/                    ← REST controllers (PartidoController, etc.)
+│   │   ├── web/                    ← REST controllers (Equipo, Jugador, Partido, PreparacionPartido, Set) + ApiExceptionHandler
 │   │   └── websocket/              ← WebSocket endpoint (/ws/partidos/*) + connection lifecycle
 │   ├── websocket/                  ← channel infrastructure shared by both sides: session registry, JSON contract, welcome frame
 │   └── out/
@@ -36,7 +42,7 @@ com.mrusedev.voleytrack/
 |------|-----------|
 | No root-level framework packages | Do not create `controllers/`, `services/`, or `repositories/` at root. |
 | Hexagonal layers only | `domain/`, `application/`, and `adapter/` are the three top-level packages. |
-| Domain classes share one package | All 23 entities, value objects, and enums live in `domain/` with zero cross-package imports. |
+| Domain classes share one package | All 25 entities, value objects, and enums live in `domain/` with zero cross-package imports. |
 | Ports define contracts | `application/port/in/` for use cases, `application/port/out/` for infrastructure dependencies. |
 | Adapters implement ports | `adapter/in/web/` exposes REST, `adapter/out/persistence/` talks to the database. |
 | Shared channel infrastructure lives in `adapter/websocket/` | The session registry, the wire JSON and the welcome frame are used by the entry point and the publisher alike, and they are not port implementations. Keeping them in a neutral sibling package stops `adapter/in` from importing `adapter/out` (and the reverse); both sides depend downwards instead. Never put framework types such as `WebSocketSession` in `application/port/in`. |
@@ -57,13 +63,13 @@ application/gestor → application/port/out (NotificadorPizarraPort) → adapter
 
 **Snapshot invariant:** every WebSocket frame carries the full `PizarraEnVivoDTO`, never a delta. A client's board is a snapshot that converges to the database state, so lost frames, reconnects, and restarts heal on the next snapshot or `GET /partidos/{id}/pizarra` — no event replay or compensation messages.
 
-## Domain model (23 classes)
+## Domain model (25 classes)
 
 | Category | Classes |
 |----------|---------|
 | Enums | `Posicion`, `EstadoPartido`, `EstadoSet`, `TipoFundamento`, `TipoSustitucion`, `TipoLado`, `RolUsuario` |
 | Match | `Partido`, `SetPartido`, `Marcador`, `Cambios`, `CantSets`, `Lado` |
-| Team | `Equipo`, `Jugador`, `Plantel`, `Alineacion`, `AlineacionJugador` |
+| Team | `Equipo`, `Jugador`, `Plantel`, `Alineacion`, `AlineacionJugador`, `ResultadoAsignacion` |
 | Events | `Evento`, `Sustitucion` |
 | Identity | `Usuario`, `Admin`, `Planillero` |
 | Projection | `Estadistica` |

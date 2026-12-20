@@ -9,6 +9,13 @@ VoleyTrack es un sistema  de seguimiento de partidos, torneos y estadísticas de
 - Registro y análisis estadístico de partidos
 - Seguimiento de partidos en tiempo real
 
+## Estado actual (2026-12-19)
+
+- Backend: dominio, persistencia y API REST/WebSocket de partidos operativos; sin auth ni estadísticas expuestas. Ver `AGENTS.md`, `backend/ARCHITECTURE.md` y `backend/TECHNICAL_DEBT.md`.
+- Frontend: UI implementada sobre fixtures, sin integración con la API todavía. Diseño canónico en `frontend/design/`.
+- Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`.
+- **Torneos: fuera del MVP** (las páginas de torneos del frontend son post-MVP).
+
 ## Limite
 
 ### Seguimiento de partidos en tiempo real
@@ -203,7 +210,7 @@ Cada equipo tiene derecho a un máximo de seis (6) sustituciones regulares por s
 
 ### RN-06: Excepcion del libero
 
-Los reemplazos que involucran al jugador con el rol de "Líbero" son ilimitados y no se contabilizan dentro del límite establecido en la RN-04.
+Los reemplazos que involucran al jugador con el rol de "Líbero" son ilimitados y no se contabilizan dentro del límite establecido en la RN-05.
 
 
 
@@ -267,5 +274,5 @@ Se saltea con `git commit --no-verify` cuando hace falta.
 
 ```bash
 cd backend && ./gradlew clean test   # JUnit 5 + AssertJ + Mockito sobre H2
-cd frontend && bun run test          # Vitest
+cd frontend && pnpm test             # Vitest
 ```

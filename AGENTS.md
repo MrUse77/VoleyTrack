@@ -1,56 +1,64 @@
 # Stack y Arquitectura — VoleyTrack
 
+> Snapshot verificado del worktree al 2026-12-19. Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`. Arquitectura en detalle: `backend/ARCHITECTURE.md`. Deuda conocida: `backend/TECHNICAL_DEBT.md`.
+
+## Alcance del MVP
+
+- **Torneos fuera del MVP** (también excluidos en la spec de requisitos). El frontend tiene páginas de torneos como exploración de diseño post-MVP, sin backend.
+- Faltantes funcionales del backend (detalle en el estado por RF de `VoleyTrack.md`): RF-2/RF-4 (edición y baja lógica), RF-6 (crear partido), RF-7 (listado de partidos), RF-11 (endpoint de sustituciones), RF-14 (estadísticas), RF-15..RF-19 (auth y mails).
+
 ## Backend
 
 | Decisión | Stack | Estado |
 |----------|-------|--------|
 | **Lenguaje** | Java 21 | ✅ |
-| **Framework** | Spring Boot 4.1.0 (WebMVC, Data JDBC, Validation, Flyway) | ✅ |
+| **Framework** | Spring Boot 4.1.0 (WebMVC, Data JDBC, Validation, Flyway, WebSocket) | ✅ |
 | **Build** | Gradle 9.5.1 | ✅ |
-| **Persistencia** | Spring Data JDBC + Flyway | ✅ |
+| **Persistencia** | Spring Data JDBC + Flyway (migraciones `V1`, `V2`) | ✅ |
 | **Base de datos** | PostgreSQL 16 (prod) / H2 (test) | ✅ |
 | **Arquitectura** | Hexagonal (Ports & Adapters) + GRASP | ✅ |
 | **Testing** | JUnit 5 + AssertJ + Mockito | ✅ |
 
-Ver `backend/ARCHITECTURE.md` para el detalle de la estructura hexagonal.
+Evidencia del worktree (2026-12-19):
 
-Evidencia verificable en `origin/main` (2026-10-09):
-
-- `backend/src` — 95 archivos `.java` (83 en `src/main`, 12 en `src/test`).
-- `adapter/in/web/` — 0 controllers REST (solo `package-info.java`).
-- Tests backend — 12 archivos, 80 tests, suite verde (`./gradlew test`).
+- `backend/src`: 136 `.java` en `src/main` y 33 en `src/test` (178 tests `@Test`).
+- `adapter/in/web/`: 5 controllers REST (`EquipoController`, `JugadorController`, `PartidoController`, `PreparacionPartidoController`, `SetController`) + `ApiExceptionHandler`; 13 endpoints.
+- `adapter/in/websocket/`: `PartidoWebSocketHandler` + `WebSocketConfig` (`/ws/partidos/*`), con push vía `NotificadorPizarraPortImpl`.
+- **Sin Spring Security** ni endpoints de usuarios: `GestorUsuariosImpl`, `GestorPlanillero` y `GestorEmail` están vacíos.
+- La URL de PostgreSQL requiere `?stringtype=unspecified` (ver `TECHNICAL_DEBT.md` #5).
 
 ## Frontend
 
 | Decisión | Stack | Estado |
 |----------|-------|--------|
-| **Framework** | React 19 + Vite 8 + TypeScript (según RNF-07) | ✅ Implementado |
+| **Framework** | React 19 + Vite 8 + TypeScript 6 (RNF-07) | ✅ |
 | **UI** | Tailwind CSS 4 + componentes propios (`frontend/src/components`) | ✅ |
-| **Testing** | Vitest (`cd frontend && bun run test`) | ✅ Configurado |
+| **Router** | TanStack Router (`frontend/src/App.tsx`, `frontend/src/router.tsx`) | ✅ |
+| **Testing** | Vitest (`cd frontend && pnpm test`) | ✅ |
 
-Implementado en `frontend/` con features `public`, `scoring`, `auth`, `dashboard`, `matches` y `admin` (128 archivos `.ts`/`.tsx` en `frontend/src`, 47 de test).
-Pendiente: conectarlo con la API REST del backend.
+Implementado en `frontend/` con features `public`, `scoring`, `auth` y `admin` (~154 archivos en `frontend/src`, 50 de test). Diseño canónico: `frontend/design/` (pack HTML/CSS en `frontend/design/html/`).
+
+**Estado:** la UI está completa en diseño pero alimentada por `frontend/src/fixtures/`; no hay cliente HTTP/WS. `frontend/src/boundary.test.ts` prohíbe transporte de red y almacenamiento en el frontend — esa barrera debe revisarse cuando empiece la integración con la API.
 
 ## Dominio
 
-24 clases de dominio implementadas con TDD. Cubre:
+25 clases de dominio implementadas con TDD. Cubre:
 
-- **Enums**: Posicion, EstadoPartido, EstadoSet, TipoFundamento, TipoSustitucion, TipoLado, RolUsuario
+- **Enums**: Posicion, EstadoPartido, EstadoSet, TipoFundamento, TipoSustitucion, TipoLado, RolUsuario, ResultadoAsignacion
 - **Partido**: Partido, SetPartido, Marcador, Cambios, CantSets, Lado
 - **Equipo**: Equipo, Jugador, Plantel, Alineacion, AlineacionJugador
 - **Eventos**: Evento, Sustitucion
 - **Usuarios**: Usuario, Admin, Planillero
 - **Proyección**: Estadistica
 
-## Reglas de negocio verificadas
+## Reglas de negocio
 
-RN-01 a RN-06 implementadas y testeadas (80 tests totales, suite verde al 2026-10-09).
+RN-01 a RN-06 implementadas y testeadas (ver `DocsAnalisis/DocsAnalisis/VoleyTrack.md`).
 
-## Próximos pasos
+## Próximos pasos (camino a MVP)
 
-1. Controladores REST en `adapter/in/web/` (hoy: 0 controllers, solo `package-info.java`)
-2. CRUDs de equipo y jugador (`GestorEquipo`/`GestorJugador` + endpoints)
-3. Autenticación JWT con Spring Security
-4. WebSockets para la pizarra en vivo
-5. `docker-compose` con PostgreSQL para desarrollo local
-6. Conectar el frontend React (ya implementado) con la API REST
+1. Completar API REST faltante en el backend (RF-2, RF-4, RF-6, RF-7, RF-11, RF-14).
+2. Implementar autenticación y usuarios: Spring Security, login, cambio de contraseña, alta de planillero y mails (RF-15..RF-19, RNF-03/04).
+3. Integrar el frontend con la API REST y el WebSocket (hoy todo sobre fixtures; revisar `boundary.test.ts`).
+4. Operación mínima: `Dockerfile`, CI, Actuator/health, CORS y perfiles.
+5. Resolver deuda diferida de `backend/TECHNICAL_DEBT.md` (#3, #5, #8, #9, #10, #11).
