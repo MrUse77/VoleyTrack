@@ -1,11 +1,18 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
+import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
+import com.mrusedev.voleytrack.application.port.in.GestorEquipoPort;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
+import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -14,9 +21,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class EquipoController {
 
   private final GestorPartidoPort gestorPartidoPort;
+  private final GestorEquipoPort gestorEquipoPort;
 
-  public EquipoController(GestorPartidoPort gestorPartidoPort) {
+  public EquipoController(
+      GestorPartidoPort gestorPartidoPort, GestorEquipoPort gestorEquipoPort) {
     this.gestorPartidoPort = gestorPartidoPort;
+    this.gestorEquipoPort = gestorEquipoPort;
+  }
+
+  /** CU-08: alta del equipo con su plantel inicial en una sola request. */
+  @PostMapping
+  public ResponseEntity<EquipoDTO> crear(@RequestBody CrearEquipoDTO pedido) {
+    EquipoDTO creado = gestorEquipoPort.crear(pedido);
+    return ResponseEntity.created(URI.create("/api/equipos/" + creado.id())).body(creado);
   }
 
   @GetMapping("/{equipoId}/jugadores")

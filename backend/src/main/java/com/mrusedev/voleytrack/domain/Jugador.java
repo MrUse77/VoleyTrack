@@ -14,6 +14,18 @@ public class Jugador {
 
     public Jugador(UUID id, String nombre, String apellido, LocalDate fechaNacimiento,
                    int dorsal, Posicion posicion) {
+        if (nombre == null || nombre.isBlank()) {
+            throw new IllegalArgumentException("El nombre del jugador es obligatorio");
+        }
+        if (apellido == null || apellido.isBlank()) {
+            throw new IllegalArgumentException("El apellido del jugador es obligatorio");
+        }
+        if (fechaNacimiento == null) {
+            throw new IllegalArgumentException("La fecha de nacimiento es obligatoria");
+        }
+        if (posicion == null) {
+            throw new IllegalArgumentException("La posición del jugador es obligatoria");
+        }
         this.id = id;
         this.nombre = nombre;
         this.apellido = apellido;
@@ -43,5 +55,17 @@ public class Jugador {
 
     public void activar() {
         this.activo = true;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (!(o instanceof Jugador otro)) return false;
+        return id != null && id.equals(otro.id);
+    }
+
+    @Override
+    public int hashCode() {
+        return id != null ? id.hashCode() : 0;
     }
 }

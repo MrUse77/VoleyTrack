@@ -1,3 +1,5 @@
 package com.mrusedev.voleytrack.application.dto.out;
 
-public record EquipoDTO(String nombre, String entrenador) {}
+import java.util.UUID;
+
+public record EquipoDTO(UUID id, String nombreClub, String entrenador) {}

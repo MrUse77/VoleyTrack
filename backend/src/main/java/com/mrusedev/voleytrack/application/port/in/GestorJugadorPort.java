@@ -1,0 +1,12 @@
+package com.mrusedev.voleytrack.application.port.in;
+
+import com.mrusedev.voleytrack.application.dto.in.CrearJugadorDTO;
+import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import java.util.UUID;
+
+public interface GestorJugadorPort {
+
+  JugadorDTO crear(CrearJugadorDTO pedido);
+
+  JugadorDTO obtenerJugador(UUID id);
+}

@@ -38,7 +38,27 @@ public class Equipo {
                 .toList();
     }
 
-    public void agregarJugador(Jugador jugador) {
+    /**
+     * Suma un jugador al plantel validando la regla del CU-11: un dorsal no se repite entre los
+     * jugadores activos del equipo. Devuelve el motivo cuando no lo agrega.
+     */
+    public ResultadoAsignacion agregarJugador(Jugador jugador) {
+        if (jugadores.contains(jugador)) {
+            return ResultadoAsignacion.YA_EN_EL_PLANTEL;
+        }
+        boolean dorsalTomado =
+                jugadores.stream()
+                        .filter(Jugador::isActivo)
+                        .anyMatch(j -> j.getDorsal() == jugador.getDorsal());
+        if (dorsalTomado) {
+            return ResultadoAsignacion.DORSAL_DUPLICADO;
+        }
+        jugadores.add(jugador);
+        return ResultadoAsignacion.OK;
+    }
+
+    /** Rehidratación desde persistencia: agrega sin aplicar invariantes del alta. */
+    public void rehidratarJugador(Jugador jugador) {
         if (!jugadores.contains(jugador)) {
             jugadores.add(jugador);
         }
@@ -52,6 +72,7 @@ public class Equipo {
         this.activo = false;
     }
 
+    
     /**
      * Identity by persisted id only. Domain entities survive rehydration as
      * fresh instances, so set/alignment lookups must not rely on object identity.

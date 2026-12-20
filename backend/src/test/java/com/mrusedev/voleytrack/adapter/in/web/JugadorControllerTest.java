@@ -1,0 +1,86 @@
+package com.mrusedev.voleytrack.adapter.in.web;
+
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.port.in.GestorJugadorPort;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+@WebMvcTest(JugadorController.class)
+class JugadorControllerTest {
+
+    @Autowired private MockMvc mockMvc;
+
+    @MockitoBean private GestorJugadorPort gestorJugadorPort;
+
+    private static final String CUERPO =
+            """
+            {"nombre":"Ana","apellido":"Perez","fechaNacimiento":"2000-01-01","dorsal":7,"posicion":"PUNTA_RECEPTOR"}
+            """;
+
+    @Test
+    void crearDevuelve201ConLaRutaDelJugadorCreado() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(gestorJugadorPort.crear(any()))
+                .thenReturn(
+                        new JugadorDTO(
+                                id, "Ana", "Perez", "2000-01-01", 7, "PUNTA_RECEPTOR", true));
+
+        mockMvc.perform(post("/api/jugadores").contentType(APPLICATION_JSON).content(CUERPO))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", containsString("/api/jugadores/" + id)))
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.nombre").value("Ana"))
+                .andExpect(jsonPath("$.dorsal").value(7))
+                .andExpect(jsonPath("$.activo").value(true));
+    }
+
+    @Test
+    void unaReglaDeNegocioDevuelve409() throws Exception {
+        when(gestorJugadorPort.crear(any()))
+                .thenThrow(
+                        new com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException(
+                                "Datos inválidos"));
+
+        mockMvc.perform(post("/api/jugadores").contentType(APPLICATION_JSON).content(CUERPO))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409));
+    }
+
+    @Test
+    void obtenerDevuelveElJugador() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(gestorJugadorPort.obtenerJugador(id))
+                .thenReturn(new JugadorDTO(id, "Ana", "Perez", "2000-01-01", 7, "PUNTA_RECEPTOR", true));
+
+        mockMvc.perform(get("/api/jugadores/{jugadorId}", id))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.posicion").value("PUNTA_RECEPTOR"));
+    }
+
+    @Test
+    void obtenerInexistenteDevuelve404ConMensaje() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(gestorJugadorPort.obtenerJugador(id))
+                .thenThrow(new com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException(
+                        "Jugador no encontrado: " + id));
+
+        mockMvc.perform(get("/api/jugadores/{jugadorId}", id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("Jugador no encontrado: " + id));
+    }
+}

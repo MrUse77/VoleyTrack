@@ -59,6 +59,11 @@ public class EquipoRepositoryPortImpl implements EquipoRepositoryPort {
                 .toList();
     }
 
+    @Override
+    public boolean existePorNombreClub(String nombreClub) {
+        return repo.existsByNombreClub(nombreClub);
+    }
+
     private Equipo toDomain(EquipoEntity entity) {
         Equipo equipo = EquipoMapper.toDomain(entity);
         restaurarPlantel(equipo);
@@ -71,7 +76,7 @@ public class EquipoRepositoryPortImpl implements EquipoRepositoryPort {
         for (JugadorEntity fila : filas) {
             Jugador jugador = JugadorMapper.toDomain(fila);
             if (jugador.isActivo()) {
-                equipo.agregarJugador(jugador);
+                equipo.rehidratarJugador(jugador);
             }
         }
     }
