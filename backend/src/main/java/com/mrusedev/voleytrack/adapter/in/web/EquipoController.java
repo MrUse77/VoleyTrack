@@ -40,4 +40,12 @@ public class EquipoController {
   public List<JugadorDTO> cargarJugadoresDisponibles(@PathVariable UUID equipoId) {
     return gestorPartidoPort.cargarJugadoresDisponibles(equipoId);
   }
+  @GetMapping("/{equipoId}")
+  public EquipoDTO obtenerEquipo(@PathVariable UUID equipoId) {
+    return gestorEquipoPort.obtenerEquipo(equipoId);
+  }
+  @GetMapping
+  public List<EquipoDTO> obtenerEquipos() {
+    return gestorEquipoPort.obtenerEquipos();
+  }
 }

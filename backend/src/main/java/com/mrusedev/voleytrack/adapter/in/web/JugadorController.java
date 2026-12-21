@@ -4,6 +4,7 @@ import com.mrusedev.voleytrack.application.dto.in.CrearJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorJugadorPort;
 import java.net.URI;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,6 +27,10 @@ public class JugadorController {
   @GetMapping("/{jugadorId}")
   public JugadorDTO obtenerJugador(@PathVariable UUID jugadorId) {
     return gestorJugadorPort.obtenerJugador(jugadorId);
+  }
+  @GetMapping
+  public List<JugadorDTO> obtenerJugadores() {
+    return gestorJugadorPort.obtenerJugadores();
   }
 
   @PostMapping

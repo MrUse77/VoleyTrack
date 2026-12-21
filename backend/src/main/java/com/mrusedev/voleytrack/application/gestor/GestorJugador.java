@@ -7,6 +7,8 @@ import com.mrusedev.voleytrack.application.port.in.GestorJugadorPort;
 import com.mrusedev.voleytrack.application.port.out.JugadorRepositoryPort;
 import com.mrusedev.voleytrack.domain.Jugador;
 import com.mrusedev.voleytrack.domain.Posicion;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 
@@ -40,6 +42,21 @@ public class GestorJugador implements GestorJugadorPort {
             .buscarPorId(id)
             .orElseThrow(() -> new RecursoNoEncontradoException("Jugador no encontrado: " + id)));
   }
+  
+    @Override
+    public List<JugadorDTO> obtenerJugadores() {
+    List<Jugador> j = jugadorRepo.buscarTodos();
+    if(j.isEmpty()){
+      return new ArrayList<JugadorDTO>();
+    }
+    List<JugadorDTO> esDto = new ArrayList<JugadorDTO>();
+    j.forEach((Jugador p) -> {
+      JugadorDTO pDto = aDTO(p);
+      esDto.add(pDto);
+    });
+
+    return esDto;
+    }
 
   private static JugadorDTO aDTO(Jugador jugador) {
     return new JugadorDTO(
@@ -51,4 +68,5 @@ public class GestorJugador implements GestorJugadorPort {
         jugador.getPosicion().name(),
         jugador.isActivo());
   }
+
 }

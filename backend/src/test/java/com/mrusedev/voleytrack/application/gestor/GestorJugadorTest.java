@@ -14,6 +14,7 @@ import com.mrusedev.voleytrack.domain.Jugador;
 import com.mrusedev.voleytrack.domain.Posicion;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -102,5 +103,35 @@ class GestorJugadorTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Posición inválida: VOLADOR");
         verify(jugadorRepo, never()).guardar(any());
+    }
+
+    @Test
+    void obtenerJugadoresDevuelveTodosLosJugadoresConSuEstado() {
+        UUID activoId = UUID.randomUUID();
+        UUID inactivoId = UUID.randomUUID();
+        Jugador activo = new Jugador(
+                activoId, "Ana", "Perez", LocalDate.of(2000, 1, 1), 7, Posicion.PUNTA_RECEPTOR);
+        Jugador inactivo = new Jugador(
+                inactivoId, "Beto", "Gomez", LocalDate.of(2001, 2, 2), 9, Posicion.LIBERO);
+        inactivo.desactivar();
+        when(jugadorRepo.buscarTodos()).thenReturn(List.of(activo, inactivo));
+
+        List<JugadorDTO> jugadores = gestor.obtenerJugadores();
+
+        assertThat(jugadores).extracting(JugadorDTO::id).containsExactly(activoId, inactivoId);
+        assertThat(jugadores).extracting(JugadorDTO::activo).containsExactly(true, false);
+        JugadorDTO dto = jugadores.getFirst();
+        assertThat(dto.nombre()).isEqualTo("Ana");
+        assertThat(dto.apellido()).isEqualTo("Perez");
+        assertThat(dto.fechaNacimiento()).isEqualTo("2000-01-01");
+        assertThat(dto.dorsal()).isEqualTo(7);
+        assertThat(dto.posicion()).isEqualTo("PUNTA_RECEPTOR");
+    }
+
+    @Test
+    void obtenerJugadoresSinJugadoresDevuelveListaVacia() {
+        when(jugadorRepo.buscarTodos()).thenReturn(List.of());
+
+        assertThat(gestor.obtenerJugadores()).isEmpty();
     }
 }

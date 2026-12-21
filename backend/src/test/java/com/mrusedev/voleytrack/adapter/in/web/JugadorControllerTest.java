@@ -2,6 +2,7 @@ package com.mrusedev.voleytrack.adapter.in.web;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -12,6 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorJugadorPort;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -82,5 +84,40 @@ class JugadorControllerTest {
         mockMvc.perform(get("/api/jugadores/{jugadorId}", id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("Jugador no encontrado: " + id));
+    }
+
+    @Test
+    void listarJugadoresDevuelve200ConTodosLosJugadores() throws Exception {
+        UUID activoId = UUID.randomUUID();
+        UUID inactivoId = UUID.randomUUID();
+        when(gestorJugadorPort.obtenerJugadores())
+                .thenReturn(List.of(
+                        new JugadorDTO(activoId, "Ana", "Perez", "2000-01-01", 7, "PUNTA_RECEPTOR", true),
+                        new JugadorDTO(inactivoId, "Beto", "Gomez", "2001-02-02", 9, "LIBERO", false)));
+
+        mockMvc.perform(get("/api/jugadores"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(activoId.toString()))
+                .andExpect(jsonPath("$[0].nombre").value("Ana"))
+                .andExpect(jsonPath("$[0].apellido").value("Perez"))
+                .andExpect(jsonPath("$[0].fechaNacimiento").value("2000-01-01"))
+                .andExpect(jsonPath("$[0].dorsal").value(7))
+                .andExpect(jsonPath("$[0].posicion").value("PUNTA_RECEPTOR"))
+                .andExpect(jsonPath("$[0].activo").value(true))
+                .andExpect(jsonPath("$[1].id").value(inactivoId.toString()))
+                .andExpect(jsonPath("$[1].activo").value(false));
+
+        verify(gestorJugadorPort).obtenerJugadores();
+    }
+
+    @Test
+    void listarJugadoresSinJugadoresDevuelve200ConListaVacia() throws Exception {
+        when(gestorJugadorPort.obtenerJugadores()).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/jugadores"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$").isEmpty());
     }
 }
