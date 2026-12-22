@@ -3,9 +3,11 @@ package com.mrusedev.voleytrack.adapter.in.web;
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -170,5 +172,27 @@ class JugadorControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    void darDeBajaJugadorDevuelve204() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(delete("/api/jugadores/{jugadorId}", id))
+                .andExpect(status().isNoContent());
+
+        verify(gestorJugadorPort).darDeBajaJugador(id);
+    }
+
+    @Test
+    void darDeBajaJugadorInexistenteDevuelve404ConMensaje() throws Exception {
+        UUID id = UUID.randomUUID();
+        doThrow(new com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException(
+                        "Jugador no encontrado: " + id))
+                .when(gestorJugadorPort).darDeBajaJugador(id);
+
+        mockMvc.perform(delete("/api/jugadores/{jugadorId}", id))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("Jugador no encontrado: " + id));
     }
 }

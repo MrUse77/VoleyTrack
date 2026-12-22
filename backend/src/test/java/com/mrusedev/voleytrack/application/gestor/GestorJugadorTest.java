@@ -1,6 +1,7 @@
 package com.mrusedev.voleytrack.application.gestor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -163,5 +164,41 @@ class GestorJugadorTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("El nombre del jugador es obligatorio");
         verify(jugadorRepo, never()).guardar(any());
+    }
+
+    @Test
+    void darDeBajaJugadorDesactivaYGuardaElJugador() {
+        UUID id = UUID.randomUUID();
+        Jugador jugador = jugador(id, "Ana");
+        when(jugadorRepo.buscarPorId(id)).thenReturn(Optional.of(jugador));
+
+        gestor.darDeBajaJugador(id);
+
+        assertThat(jugador.isActivo()).isFalse();
+        ArgumentCaptor<Jugador> captor = ArgumentCaptor.forClass(Jugador.class);
+        verify(jugadorRepo).guardar(captor.capture());
+        assertThat(captor.getValue().isActivo()).isFalse();
+    }
+
+    @Test
+    void darDeBajaJugadorInexistenteLanzaRecursoNoEncontrado() {
+        UUID id = UUID.randomUUID();
+        when(jugadorRepo.buscarPorId(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.darDeBajaJugador(id))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Jugador no encontrado: " + id);
+        verify(jugadorRepo, never()).guardar(any());
+    }
+
+    @Test
+    void darDeBajaJugadorYaInactivoEsIdempotente() {
+        UUID id = UUID.randomUUID();
+        Jugador jugador = jugador(id, "Ana");
+        jugador.desactivar();
+        when(jugadorRepo.buscarPorId(id)).thenReturn(Optional.of(jugador));
+
+        assertThatCode(() -> gestor.darDeBajaJugador(id)).doesNotThrowAnyException();
+        assertThat(jugador.isActivo()).isFalse();
     }
 }

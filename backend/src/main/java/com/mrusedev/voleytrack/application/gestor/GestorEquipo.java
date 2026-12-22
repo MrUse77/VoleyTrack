@@ -121,6 +121,17 @@ public class GestorEquipo implements GestorEquipoPort {
     equipoRepo.guardar(equipo);
     return aDTO(equipo);
   }
+    @Override
+    @Transactional
+    public void darDeBajaEquipo(UUID id) {
+      Equipo equipo  =
+        equipoRepo
+            .buscarPorId(id)
+            .orElseThrow(() -> new RecursoNoEncontradoException("Equipo no encontrado: " + id));
+      equipo.desactivar();
+      equipoRepo.guardar(equipo);
+
+    }
 
   private static Jugador jugadorDe(CrearJugadorEnEquipoDTO pedido) {
     return new Jugador(
@@ -137,4 +148,5 @@ public class GestorEquipo implements GestorEquipoPort {
   private static EquipoDTO aDTO(Equipo equipo) {
     return new EquipoDTO(equipo.getId(), equipo.getNombreClub(), equipo.getEntrenador(), equipo.isActivo());
   }
+
 }

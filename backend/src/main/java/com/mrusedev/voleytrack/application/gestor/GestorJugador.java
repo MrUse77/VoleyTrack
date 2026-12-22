@@ -62,6 +62,17 @@ public class GestorJugador implements GestorJugadorPort {
     jugador.actualizarDatos(pedido.nombre(), pedido.apellido(), pedido.fechaNacimiento());
     return aDTO(jugadorRepo.guardar(jugador));
   }
+  
+    @Override
+    @Transactional
+    public void darDeBajaJugador(UUID id) {
+    Jugador jugador =
+        jugadorRepo
+            .buscarPorId(id)
+            .orElseThrow(() -> new RecursoNoEncontradoException("Jugador no encontrado: " + id));
+      jugador.desactivar();
+      jugadorRepo.guardar(jugador);
+    }
 
   private static JugadorDTO aDTO(Jugador jugador) {
     return new JugadorDTO(
@@ -71,4 +82,5 @@ public class GestorJugador implements GestorJugadorPort {
         jugador.getFechaNacimiento().toString(),
         jugador.isActivo());
   }
+
 }

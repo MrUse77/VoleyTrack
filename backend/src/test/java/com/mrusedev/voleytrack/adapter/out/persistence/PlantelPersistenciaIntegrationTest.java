@@ -158,4 +158,16 @@ class PlantelPersistenciaIntegrationTest {
 
         assertThat(plantelRepo.listarActivosPorEquipo(equipoId)).isEmpty();
     }
+
+    @Test
+    void unJugadorDesactivadoNoApareceEnElPlantelRehidratado() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        Jugador jugador = jugadorRepo.buscarPorId(jugadorId).orElseThrow();
+        jugador.desactivar();
+        jugadorRepo.guardar(jugador);
+
+        Equipo equipo = equipoRepo.buscarPorId(equipoId).orElseThrow();
+
+        assertThat(equipo.getMiembrosActivos()).isEmpty();
+    }
 }

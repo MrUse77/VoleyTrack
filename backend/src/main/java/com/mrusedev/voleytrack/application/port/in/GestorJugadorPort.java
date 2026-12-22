@@ -14,4 +14,5 @@ public interface GestorJugadorPort {
   List<JugadorDTO> obtenerJugadores();
 
   JugadorDTO actualizarJugador(UUID id, EditarJugadorDTO pedido);
+  void darDeBajaJugador(UUID id);
 }

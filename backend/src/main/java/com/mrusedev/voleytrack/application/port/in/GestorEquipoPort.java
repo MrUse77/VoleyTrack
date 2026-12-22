@@ -19,4 +19,6 @@ public interface GestorEquipoPort {
 
   EquipoDTO actualizarEquipo(UUID id, EditarEquipoDTO equipo);
 
+  void darDeBajaEquipo(UUID id);
+
 }

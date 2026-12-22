@@ -1,6 +1,7 @@
 package com.mrusedev.voleytrack.application.gestor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -252,5 +253,41 @@ class GestorEquipoTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("El nombre del club es obligatorio");
         verify(equipoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void darDeBajaEquipoDesactivaYGuardaElEquipo() {
+        UUID id = UUID.randomUUID();
+        Equipo equipo = new Equipo(id, "Club Local", "DT");
+        when(equipoRepo.buscarPorId(id)).thenReturn(Optional.of(equipo));
+
+        gestor.darDeBajaEquipo(id);
+
+        assertThat(equipo.isActivo()).isFalse();
+        ArgumentCaptor<Equipo> captor = ArgumentCaptor.forClass(Equipo.class);
+        verify(equipoRepo).guardar(captor.capture());
+        assertThat(captor.getValue().isActivo()).isFalse();
+    }
+
+    @Test
+    void darDeBajaEquipoInexistenteLanzaRecursoNoEncontrado() {
+        UUID id = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.darDeBajaEquipo(id))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Equipo no encontrado: " + id);
+        verify(equipoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void darDeBajaEquipoYaInactivoEsIdempotente() {
+        UUID id = UUID.randomUUID();
+        Equipo equipo = new Equipo(id, "Club Local", "DT");
+        equipo.desactivar();
+        when(equipoRepo.buscarPorId(id)).thenReturn(Optional.of(equipo));
+
+        assertThatCode(() -> gestor.darDeBajaEquipo(id)).doesNotThrowAnyException();
+        assertThat(equipo.isActivo()).isFalse();
     }
 }

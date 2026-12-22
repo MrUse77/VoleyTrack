@@ -151,4 +151,13 @@ class EquipoTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("El nombre del club es obligatorio");
     }
+
+    @Test
+    void desactivarMarcaAlEquipoComoInactivo() {
+        Equipo equipo = equipo();
+
+        equipo.desactivar();
+
+        assertThat(equipo.isActivo()).isFalse();
+    }
 }

@@ -15,9 +15,11 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -222,5 +224,26 @@ class EquipoControllerTest {
 								{"nombreClub":" ","entrenador":"DT2"}"""))
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.status").value(400));
+	}
+
+	@Test
+	void darDeBajaEquipoDevuelve204() throws Exception {
+		UUID id = UUID.randomUUID();
+
+		mockMvc.perform(delete("/api/equipos/{equipoId}", id))
+				.andExpect(status().isNoContent());
+
+		verify(gestorEquipoPort).darDeBajaEquipo(id);
+	}
+
+	@Test
+	void darDeBajaEquipoInexistenteDevuelve404ConMensaje() throws Exception {
+		UUID id = UUID.randomUUID();
+		doThrow(new RecursoNoEncontradoException("Equipo no encontrado: " + id))
+				.when(gestorEquipoPort).darDeBajaEquipo(id);
+
+		mockMvc.perform(delete("/api/equipos/{equipoId}", id))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.mensaje").value("Equipo no encontrado: " + id));
 	}
 }

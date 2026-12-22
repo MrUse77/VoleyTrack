@@ -81,4 +81,23 @@ class JugadorTest {
         assertThat(jugador.getNombre()).isEqualTo("Ana");
         assertThat(jugador.getApellido()).isEqualTo("Perez");
     }
+
+    @Test
+    void desactivarMarcaAlJugadorComoInactivo() {
+        Jugador jugador = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
+
+        jugador.desactivar();
+
+        assertThat(jugador.isActivo()).isFalse();
+    }
+
+    @Test
+    void activarReactivaAlJugador() {
+        Jugador jugador = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
+        jugador.desactivar();
+
+        jugador.activar();
+
+        assertThat(jugador.isActivo()).isTrue();
+    }
 }

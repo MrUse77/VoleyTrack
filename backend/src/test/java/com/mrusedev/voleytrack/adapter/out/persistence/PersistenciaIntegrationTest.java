@@ -104,4 +104,16 @@ class PersistenciaIntegrationTest {
                 .count();
         assertThat(filas).isEqualTo(1);
     }
+
+    @Test
+    void equipoDesactivadoSePersisteCorrectamente() {
+        UUID id = UUID.randomUUID();
+        Equipo equipo = new Equipo(id, "Club Inactivo", "DT");
+        equipo.desactivar();
+
+        equipoRepo.guardar(equipo);
+
+        Equipo found = equipoRepo.buscarPorId(id).orElseThrow();
+        assertThat(found.isActivo()).isFalse();
+    }
 }
