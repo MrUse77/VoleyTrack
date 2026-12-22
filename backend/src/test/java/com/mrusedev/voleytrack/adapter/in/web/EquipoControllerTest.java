@@ -1,6 +1,6 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
-import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.port.in.GestorEquipoPort;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
@@ -14,11 +14,13 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -39,7 +41,7 @@ class EquipoControllerTest {
 		UUID equipoId = UUID.randomUUID();
 		UUID jugadorId = UUID.randomUUID();
 		when(gestorPartidoPort.cargarJugadoresDisponibles(equipoId))
-				.thenReturn(List.of(new JugadorDTO(jugadorId, "Ana", "Uno", "2000-01-01", 7, "LIBERO", true)));
+				.thenReturn(List.of(new MiembroPlantelDTO(jugadorId, "Ana", "Uno", "2000-01-01", "LIBERO", 7, true)));
 
 		mockMvc.perform(get("/api/equipos/{equipoId}/jugadores", equipoId))
 				.andExpect(status().isOk())
@@ -158,5 +160,67 @@ class EquipoControllerTest {
 				.andExpect(jsonPath("$.status").value(404))
 				.andExpect(jsonPath("$.error").value("Not Found"))
 				.andExpect(jsonPath("$.mensaje").value("Equipo no encontrado: " + id));
+	}
+
+	@Test
+	void actualizarEquipoDevuelve200ConElEquipoActualizado() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(gestorEquipoPort.actualizarEquipo(eq(id), any()))
+				.thenReturn(new com.mrusedev.voleytrack.application.dto.out.EquipoDTO(id, "Club B", "DT2", true));
+
+		mockMvc.perform(put("/api/equipos/{equipoId}", id)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":"Club B","entrenador":"DT2"}"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(id.toString()))
+				.andExpect(jsonPath("$.nombreClub").value("Club B"))
+				.andExpect(jsonPath("$.entrenador").value("DT2"))
+				.andExpect(jsonPath("$.activo").value(true));
+
+		verify(gestorEquipoPort).actualizarEquipo(eq(id), any());
+	}
+
+	@Test
+	void actualizarEquipoInexistenteDevuelve404ConMensaje() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(gestorEquipoPort.actualizarEquipo(eq(id), any()))
+				.thenThrow(new RecursoNoEncontradoException("Equipo no encontrado: " + id));
+
+		mockMvc.perform(put("/api/equipos/{equipoId}", id)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":"Club B","entrenador":"DT2"}"""))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.mensaje").value("Equipo no encontrado: " + id));
+	}
+
+	@Test
+	void actualizarEquipoConNombreDuplicadoDevuelve409() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(gestorEquipoPort.actualizarEquipo(eq(id), any()))
+				.thenThrow(new com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException(
+						"Ya existe un equipo con ese nombre"));
+
+		mockMvc.perform(put("/api/equipos/{equipoId}", id)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":"Club B","entrenador":"DT2"}"""))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.mensaje").value("Ya existe un equipo con ese nombre"));
+	}
+
+	@Test
+	void actualizarEquipoConNombreInvalidoDevuelve400() throws Exception {
+		UUID id = UUID.randomUUID();
+		when(gestorEquipoPort.actualizarEquipo(eq(id), any()))
+				.thenThrow(new IllegalArgumentException("El nombre del club es obligatorio"));
+
+		mockMvc.perform(put("/api/equipos/{equipoId}", id)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":" ","entrenador":"DT2"}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400));
 	}
 }

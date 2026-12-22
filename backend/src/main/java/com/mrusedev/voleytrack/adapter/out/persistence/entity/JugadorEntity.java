@@ -1,6 +1,5 @@
 package com.mrusedev.voleytrack.adapter.out.persistence.entity;
 
-import com.mrusedev.voleytrack.domain.Posicion;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Transient;
 import org.springframework.data.domain.Persistable;
@@ -17,9 +16,7 @@ public class JugadorEntity implements Persistable<UUID> {
     private String nombre;
     private String apellido;
     private LocalDate fechaNacimiento;
-    private int dorsal;
     private boolean activo;
-    private Posicion posicion;
 
     @Transient
     private boolean isNew = true;
@@ -27,14 +24,12 @@ public class JugadorEntity implements Persistable<UUID> {
     public JugadorEntity() {}
 
     public JugadorEntity(UUID id, String nombre, String apellido, LocalDate fechaNacimiento,
-                         int dorsal, boolean activo, Posicion posicion) {
+                         boolean activo) {
         this.id = id;
         this.nombre = nombre;
         this.apellido = apellido;
         this.fechaNacimiento = fechaNacimiento;
-        this.dorsal = dorsal;
         this.activo = activo;
-        this.posicion = posicion;
         this.isNew = true;
     }
 
@@ -56,12 +51,6 @@ public class JugadorEntity implements Persistable<UUID> {
     public LocalDate getFechaNacimiento() { return fechaNacimiento; }
     public void setFechaNacimiento(LocalDate fechaNacimiento) { this.fechaNacimiento = fechaNacimiento; }
 
-    public int getDorsal() { return dorsal; }
-    public void setDorsal(int dorsal) { this.dorsal = dorsal; }
-
     public boolean isActivo() { return activo; }
     public void setActivo(boolean activo) { this.activo = activo; }
-
-    public Posicion getPosicion() { return posicion; }
-    public void setPosicion(Posicion posicion) { this.posicion = posicion; }
 }

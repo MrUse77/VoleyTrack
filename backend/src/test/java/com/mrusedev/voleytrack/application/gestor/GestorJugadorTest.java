@@ -8,11 +8,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearJugadorDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.port.out.JugadorRepositoryPort;
 import com.mrusedev.voleytrack.domain.Jugador;
-import com.mrusedev.voleytrack.domain.Posicion;
-import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -32,8 +32,11 @@ class GestorJugadorTest {
     @InjectMocks private GestorJugador gestor;
 
     private static CrearJugadorDTO unPedido() {
-        return new CrearJugadorDTO(
-                "Ana", "Perez", LocalDate.of(2000, 1, 1), 7, "PUNTA_RECEPTOR");
+        return new CrearJugadorDTO("Ana", "Perez", LocalDate.of(2000, 1, 1));
+    }
+
+    private static Jugador jugador(UUID id, String nombre) {
+        return new Jugador(id, nombre, "Perez", LocalDate.of(2000, 1, 1));
     }
 
     @Test
@@ -49,20 +52,17 @@ class GestorJugadorTest {
         assertThat(persistido.getNombre()).isEqualTo("Ana");
         assertThat(persistido.getApellido()).isEqualTo("Perez");
         assertThat(persistido.getFechaNacimiento()).isEqualTo(LocalDate.of(2000, 1, 1));
-        assertThat(persistido.getDorsal()).isEqualTo(7);
-        assertThat(persistido.getPosicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
         assertThat(persistido.isActivo()).isTrue();
 
         assertThat(creado.id()).isEqualTo(persistido.getId());
         assertThat(creado.nombre()).isEqualTo("Ana");
-        assertThat(creado.posicion()).isEqualTo("PUNTA_RECEPTOR");
         assertThat(creado.activo()).isTrue();
     }
 
     @Test
     void siElDominioRechazaElJugadorNoSePersisteNada() {
         CrearJugadorDTO sinNombre =
-                new CrearJugadorDTO("", "Perez", LocalDate.of(2000, 1, 1), 7, "PUNTA_RECEPTOR");
+                new CrearJugadorDTO("", "Perez", LocalDate.of(2000, 1, 1));
 
         assertThatThrownBy(() -> gestor.crear(sinNombre))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -73,7 +73,7 @@ class GestorJugadorTest {
     @Test
     void obtenerJugadorDevuelveElJugadorConSuEstado() {
         UUID id = UUID.randomUUID();
-        Jugador jugador = new Jugador(id, "Ana", "Perez", LocalDate.of(2000, 1, 1), 7, Posicion.PUNTA_RECEPTOR);
+        Jugador jugador = jugador(id, "Ana");
         when(jugadorRepo.buscarPorId(id)).thenReturn(Optional.of(jugador));
 
         JugadorDTO encontrado = gestor.obtenerJugador(id);
@@ -95,24 +95,11 @@ class GestorJugadorTest {
     }
 
     @Test
-    void unaPosicionDesconocidaSeRechazaSinPersistir() {
-        CrearJugadorDTO invalido =
-                new CrearJugadorDTO("Ana", "Perez", LocalDate.of(2000, 1, 1), 7, "VOLADOR");
-
-        assertThatThrownBy(() -> gestor.crear(invalido))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Posición inválida: VOLADOR");
-        verify(jugadorRepo, never()).guardar(any());
-    }
-
-    @Test
     void obtenerJugadoresDevuelveTodosLosJugadoresConSuEstado() {
         UUID activoId = UUID.randomUUID();
         UUID inactivoId = UUID.randomUUID();
-        Jugador activo = new Jugador(
-                activoId, "Ana", "Perez", LocalDate.of(2000, 1, 1), 7, Posicion.PUNTA_RECEPTOR);
-        Jugador inactivo = new Jugador(
-                inactivoId, "Beto", "Gomez", LocalDate.of(2001, 2, 2), 9, Posicion.LIBERO);
+        Jugador activo = jugador(activoId, "Ana");
+        Jugador inactivo = jugador(inactivoId, "Beto");
         inactivo.desactivar();
         when(jugadorRepo.buscarTodos()).thenReturn(List.of(activo, inactivo));
 
@@ -124,8 +111,6 @@ class GestorJugadorTest {
         assertThat(dto.nombre()).isEqualTo("Ana");
         assertThat(dto.apellido()).isEqualTo("Perez");
         assertThat(dto.fechaNacimiento()).isEqualTo("2000-01-01");
-        assertThat(dto.dorsal()).isEqualTo(7);
-        assertThat(dto.posicion()).isEqualTo("PUNTA_RECEPTOR");
     }
 
     @Test
@@ -133,5 +118,50 @@ class GestorJugadorTest {
         when(jugadorRepo.buscarTodos()).thenReturn(List.of());
 
         assertThat(gestor.obtenerJugadores()).isEmpty();
+    }
+
+    @Test
+    void actualizarJugadorDevuelveElJugadorActualizado() {
+        UUID id = UUID.randomUUID();
+        Jugador jugador = jugador(id, "Ana");
+        when(jugadorRepo.buscarPorId(id)).thenReturn(Optional.of(jugador));
+        when(jugadorRepo.guardar(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        JugadorDTO actualizado = gestor.actualizarJugador(
+                id, new EditarJugadorDTO("Ana María", "Gomez", LocalDate.of(2001, 2, 2)));
+
+        assertThat(actualizado.id()).isEqualTo(id);
+        assertThat(actualizado.nombre()).isEqualTo("Ana María");
+        assertThat(actualizado.apellido()).isEqualTo("Gomez");
+        assertThat(actualizado.fechaNacimiento()).isEqualTo("2001-02-02");
+        assertThat(actualizado.activo()).isTrue();
+        ArgumentCaptor<Jugador> captor = ArgumentCaptor.forClass(Jugador.class);
+        verify(jugadorRepo).guardar(captor.capture());
+        assertThat(captor.getValue().getApellido()).isEqualTo("Gomez");
+    }
+
+    @Test
+    void actualizarJugadorInexistenteLanzaRecursoNoEncontrado() {
+        UUID id = UUID.randomUUID();
+        when(jugadorRepo.buscarPorId(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.actualizarJugador(
+                        id, new EditarJugadorDTO("Ana", "Perez", LocalDate.of(2000, 1, 1))))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Jugador no encontrado: " + id);
+        verify(jugadorRepo, never()).guardar(any());
+    }
+
+    @Test
+    void actualizarJugadorConNombreVacioNoGuarda() {
+        UUID id = UUID.randomUUID();
+        Jugador jugador = jugador(id, "Ana");
+        when(jugadorRepo.buscarPorId(id)).thenReturn(Optional.of(jugador));
+
+        assertThatThrownBy(() -> gestor.actualizarJugador(
+                        id, new EditarJugadorDTO(" ", "Perez", LocalDate.of(2000, 1, 1))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El nombre del jugador es obligatorio");
+        verify(jugadorRepo, never()).guardar(any());
     }
 }

@@ -5,6 +5,7 @@ import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
 import com.mrusedev.voleytrack.application.port.out.EquipoRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.JugadorRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.PartidoRepositoryPort;
+import com.mrusedev.voleytrack.application.port.out.PlantelRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.SetRepositoryPort;
 import com.mrusedev.voleytrack.domain.Alineacion;
 import com.mrusedev.voleytrack.domain.CantSets;
@@ -46,6 +47,9 @@ class AlineacionPersistenciaIntegrationTest {
     private JugadorRepositoryPort jugadorRepo;
 
     @Autowired
+    private PlantelRepositoryPort plantelRepo;
+
+    @Autowired
     private GestorPartidoPort gestorPartidoPort;
 
     private Equipo equipo;
@@ -62,13 +66,15 @@ class AlineacionPersistenciaIntegrationTest {
         equipoRepo.guardar(equipo);
 
         jugador1 = new Jugador(UUID.randomUUID(), "NombreUno" + suffix, "ApellidoUno" + suffix,
-                LocalDate.of(2000, 1, 1), 1, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
         jugador2 = new Jugador(UUID.randomUUID(), "NombreDos" + suffix, "ApellidoDos" + suffix,
-                LocalDate.of(2001, 2, 2), 2, Posicion.ARMADOR);
-        equipo.agregarJugador(jugador1);
-        equipo.agregarJugador(jugador2);
+                LocalDate.of(2001, 2, 2));
+        equipo.agregarJugador(jugador1, 1, Posicion.PUNTA_RECEPTOR);
+        equipo.agregarJugador(jugador2, 2, Posicion.ARMADOR);
         jugadorRepo.guardar(jugador1);
         jugadorRepo.guardar(jugador2);
+        plantelRepo.asignar(equipo.getId(), jugador1.getId(), 1, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.asignar(equipo.getId(), jugador2.getId(), 2, Posicion.ARMADOR);
 
         Equipo visitante = new Equipo(UUID.randomUUID(), "Club Rival " + suffix, "Entrenador Rival " + suffix);
         equipoRepo.guardar(visitante);
@@ -119,12 +125,12 @@ class AlineacionPersistenciaIntegrationTest {
         OpcionesPuntoDTO.JugadorOpcionDTO opcion1 = porId.get(jugador1.getId());
         assertThat(opcion1.nombre()).isEqualTo(jugador1.getNombre());
         assertThat(opcion1.apellido()).isEqualTo(jugador1.getApellido());
-        assertThat(opcion1.dorsal()).isEqualTo(jugador1.getDorsal());
+        assertThat(opcion1.dorsal()).isEqualTo(1);
 
         OpcionesPuntoDTO.JugadorOpcionDTO opcion2 = porId.get(jugador2.getId());
         assertThat(opcion2.nombre()).isEqualTo(jugador2.getNombre());
         assertThat(opcion2.apellido()).isEqualTo(jugador2.getApellido());
-        assertThat(opcion2.dorsal()).isEqualTo(jugador2.getDorsal());
+        assertThat(opcion2.dorsal()).isEqualTo(2);
     }
 
     // ── (c) Re-save replaces rows instead of duplicating ──

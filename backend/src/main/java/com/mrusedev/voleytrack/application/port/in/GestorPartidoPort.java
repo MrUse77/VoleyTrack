@@ -5,7 +5,7 @@ import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.DatosInicioPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquiposDTO;
 import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
-import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.dto.in.JugadorEnPosicion;
 import com.mrusedev.voleytrack.application.dto.out.OpcionesPuntoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PizarraEnVivoDTO;
@@ -21,7 +21,7 @@ public interface GestorPartidoPort {
 
   AlineacionPreviewDTO crearAlineacion(UUID setId, UUID equipoId);
 
-  List<JugadorDTO> cargarJugadoresDisponibles(UUID equipoId);
+  List<MiembroPlantelDTO> cargarJugadoresDisponibles(UUID equipoId);
 
   AlineacionPreviewDTO agregarJugadorAAlineacion(
       UUID setId, UUID equipoId, UUID jugadorId, int posicion);

@@ -1,6 +1,7 @@
 package com.mrusedev.voleytrack.application.port.in;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoActivoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
 import java.util.List;
@@ -15,4 +16,7 @@ public interface GestorEquipoPort {
 
   List<EquipoDTO> obtenerEquipos();
   List<EquipoActivoDTO> obtenerEquiposActivos();
+
+  EquipoDTO actualizarEquipo(UUID id, EditarEquipoDTO equipo);
+
 }

@@ -14,43 +14,37 @@ class JugadorTest {
 
     @Test
     void unJugadorCompletoNaceActivo() {
-        Jugador jugador = new Jugador(ID, "Ana", "Perez", NACIMIENTO, 7, Posicion.PUNTA_RECEPTOR);
+        Jugador jugador = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
 
         assertThat(jugador.isActivo()).isTrue();
-        assertThat(jugador.getDorsal()).isEqualTo(7);
+        assertThat(jugador.getFechaNacimiento()).isEqualTo(NACIMIENTO);
     }
 
     @Test
     void rechazaNombreVacio() {
-        assertThatThrownBy(() -> new Jugador(ID, " ", "Perez", NACIMIENTO, 7, Posicion.PUNTA_RECEPTOR))
+        assertThatThrownBy(() -> new Jugador(ID, " ", "Perez", NACIMIENTO))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("El nombre del jugador es obligatorio");
     }
 
     @Test
     void rechazaApellidoNulo() {
-        assertThatThrownBy(() -> new Jugador(ID, "Ana", null, NACIMIENTO, 7, Posicion.PUNTA_RECEPTOR))
+        assertThatThrownBy(() -> new Jugador(ID, "Ana", null, NACIMIENTO))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("El apellido del jugador es obligatorio");
     }
 
     @Test
     void rechazaFechaDeNacimientoNula() {
-        assertThatThrownBy(() -> new Jugador(ID, "Ana", "Perez", null, 7, Posicion.PUNTA_RECEPTOR))
+        assertThatThrownBy(() -> new Jugador(ID, "Ana", "Perez", null))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("La fecha de nacimiento es obligatoria");
     }
 
     @Test
-    void rechazaPosicionNula() {
-        assertThatThrownBy(() -> new Jugador(ID, "Ana", "Perez", NACIMIENTO, 7, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("La posición del jugador es obligatoria");
-    }
-    @Test
     void dosInstanciasConElMismoIdSonIguales() {
-        Jugador origen = new Jugador(ID, "Ana", "Perez", NACIMIENTO, 7, Posicion.PUNTA_RECEPTOR);
-        Jugador rehidratado = new Jugador(ID, "Ana", "Perez", NACIMIENTO, 7, Posicion.PUNTA_RECEPTOR);
+        Jugador origen = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
+        Jugador rehidratado = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
 
         assertThat(rehidratado).isEqualTo(origen);
         assertThat(rehidratado.hashCode()).isEqualTo(origen.hashCode());
@@ -58,9 +52,33 @@ class JugadorTest {
 
     @Test
     void dosInstanciasConDistintoIdNoSonIguales() {
-        Jugador ana = new Jugador(ID, "Ana", "Perez", NACIMIENTO, 7, Posicion.PUNTA_RECEPTOR);
-        Jugador beto = new Jugador(UUID.randomUUID(), "Beto", "Gomez", NACIMIENTO, 8, Posicion.CENTRAL);
+        Jugador ana = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
+        Jugador beto = new Jugador(UUID.randomUUID(), "Beto", "Gomez", NACIMIENTO);
 
         assertThat(beto).isNotEqualTo(ana);
-    } 
+    }
+
+    @Test
+    void actualizarDatosCambiaLosDatosDelJugador() {
+        Jugador jugador = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
+
+        jugador.actualizarDatos("Ana María", "Gomez", LocalDate.of(2001, 2, 2));
+
+        assertThat(jugador.getNombre()).isEqualTo("Ana María");
+        assertThat(jugador.getApellido()).isEqualTo("Gomez");
+        assertThat(jugador.getFechaNacimiento()).isEqualTo(LocalDate.of(2001, 2, 2));
+        assertThat(jugador.isActivo()).isTrue();
+    }
+
+    @Test
+    void actualizarDatosRechazaNombreVacioSinModificarElJugador() {
+        Jugador jugador = new Jugador(ID, "Ana", "Perez", NACIMIENTO);
+
+        assertThatThrownBy(() -> jugador.actualizarDatos(" ", "Gomez", NACIMIENTO))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El nombre del jugador es obligatorio");
+
+        assertThat(jugador.getNombre()).isEqualTo("Ana");
+        assertThat(jugador.getApellido()).isEqualTo("Perez");
+    }
 }

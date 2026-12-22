@@ -2,11 +2,13 @@ package com.mrusedev.voleytrack.adapter.in.web;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,23 +32,25 @@ class JugadorControllerTest {
 
     private static final String CUERPO =
             """
-            {"nombre":"Ana","apellido":"Perez","fechaNacimiento":"2000-01-01","dorsal":7,"posicion":"PUNTA_RECEPTOR"}
+            {"nombre":"Ana","apellido":"Perez","fechaNacimiento":"2000-01-01"}
+            """;
+
+    private static final String CUERPO_EDICION =
+            """
+            {"nombre":"Ana María","apellido":"Gomez","fechaNacimiento":"2001-02-02"}
             """;
 
     @Test
     void crearDevuelve201ConLaRutaDelJugadorCreado() throws Exception {
         UUID id = UUID.randomUUID();
         when(gestorJugadorPort.crear(any()))
-                .thenReturn(
-                        new JugadorDTO(
-                                id, "Ana", "Perez", "2000-01-01", 7, "PUNTA_RECEPTOR", true));
+                .thenReturn(new JugadorDTO(id, "Ana", "Perez", "2000-01-01", true));
 
         mockMvc.perform(post("/api/jugadores").contentType(APPLICATION_JSON).content(CUERPO))
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Location", containsString("/api/jugadores/" + id)))
                 .andExpect(jsonPath("$.id").value(id.toString()))
                 .andExpect(jsonPath("$.nombre").value("Ana"))
-                .andExpect(jsonPath("$.dorsal").value(7))
                 .andExpect(jsonPath("$.activo").value(true));
     }
 
@@ -66,12 +70,13 @@ class JugadorControllerTest {
     void obtenerDevuelveElJugador() throws Exception {
         UUID id = UUID.randomUUID();
         when(gestorJugadorPort.obtenerJugador(id))
-                .thenReturn(new JugadorDTO(id, "Ana", "Perez", "2000-01-01", 7, "PUNTA_RECEPTOR", true));
+                .thenReturn(new JugadorDTO(id, "Ana", "Perez", "2000-01-01", true));
 
         mockMvc.perform(get("/api/jugadores/{jugadorId}", id))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id.toString()))
-                .andExpect(jsonPath("$.posicion").value("PUNTA_RECEPTOR"));
+                .andExpect(jsonPath("$.nombre").value("Ana"))
+                .andExpect(jsonPath("$.activo").value(true));
     }
 
     @Test
@@ -92,8 +97,8 @@ class JugadorControllerTest {
         UUID inactivoId = UUID.randomUUID();
         when(gestorJugadorPort.obtenerJugadores())
                 .thenReturn(List.of(
-                        new JugadorDTO(activoId, "Ana", "Perez", "2000-01-01", 7, "PUNTA_RECEPTOR", true),
-                        new JugadorDTO(inactivoId, "Beto", "Gomez", "2001-02-02", 9, "LIBERO", false)));
+                        new JugadorDTO(activoId, "Ana", "Perez", "2000-01-01", true),
+                        new JugadorDTO(inactivoId, "Beto", "Gomez", "2001-02-02", false)));
 
         mockMvc.perform(get("/api/jugadores"))
                 .andExpect(status().isOk())
@@ -102,8 +107,6 @@ class JugadorControllerTest {
                 .andExpect(jsonPath("$[0].nombre").value("Ana"))
                 .andExpect(jsonPath("$[0].apellido").value("Perez"))
                 .andExpect(jsonPath("$[0].fechaNacimiento").value("2000-01-01"))
-                .andExpect(jsonPath("$[0].dorsal").value(7))
-                .andExpect(jsonPath("$[0].posicion").value("PUNTA_RECEPTOR"))
                 .andExpect(jsonPath("$[0].activo").value(true))
                 .andExpect(jsonPath("$[1].id").value(inactivoId.toString()))
                 .andExpect(jsonPath("$[1].activo").value(false));
@@ -119,5 +122,53 @@ class JugadorControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$").isArray())
                 .andExpect(jsonPath("$").isEmpty());
+    }
+
+    @Test
+    void actualizarJugadorDevuelve200ConElJugadorActualizado() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(gestorJugadorPort.actualizarJugador(eq(id), any()))
+                .thenReturn(new JugadorDTO(id, "Ana María", "Gomez", "2001-02-02", true));
+
+        mockMvc.perform(put("/api/jugadores/{jugadorId}", id)
+                        .contentType(APPLICATION_JSON)
+                        .content(CUERPO_EDICION))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id.toString()))
+                .andExpect(jsonPath("$.nombre").value("Ana María"))
+                .andExpect(jsonPath("$.apellido").value("Gomez"))
+                .andExpect(jsonPath("$.fechaNacimiento").value("2001-02-02"))
+                .andExpect(jsonPath("$.activo").value(true));
+
+        verify(gestorJugadorPort).actualizarJugador(eq(id), any());
+    }
+
+    @Test
+    void actualizarJugadorInexistenteDevuelve404ConMensaje() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(gestorJugadorPort.actualizarJugador(eq(id), any()))
+                .thenThrow(new com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException(
+                        "Jugador no encontrado: " + id));
+
+        mockMvc.perform(put("/api/jugadores/{jugadorId}", id)
+                        .contentType(APPLICATION_JSON)
+                        .content(CUERPO_EDICION))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.mensaje").value("Jugador no encontrado: " + id));
+    }
+
+    @Test
+    void actualizarJugadorConNombreVacioDevuelve400() throws Exception {
+        UUID id = UUID.randomUUID();
+        when(gestorJugadorPort.actualizarJugador(eq(id), any()))
+                .thenThrow(new IllegalArgumentException("El nombre del jugador es obligatorio"));
+
+        mockMvc.perform(put("/api/jugadores/{jugadorId}", id)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"nombre":" ","apellido":"Perez","fechaNacimiento":"2000-01-01"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
     }
 }

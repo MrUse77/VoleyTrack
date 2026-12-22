@@ -1,8 +1,9 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
-import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
+import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorEquipoPort;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
 import java.net.URI;
@@ -12,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,7 +39,7 @@ public class EquipoController {
   }
 
   @GetMapping("/{equipoId}/jugadores")
-  public List<JugadorDTO> cargarJugadoresDisponibles(@PathVariable UUID equipoId) {
+  public List<MiembroPlantelDTO> cargarJugadoresDisponibles(@PathVariable UUID equipoId) {
     return gestorPartidoPort.cargarJugadoresDisponibles(equipoId);
   }
   @GetMapping("/{equipoId}")
@@ -47,5 +49,10 @@ public class EquipoController {
   @GetMapping
   public List<EquipoDTO> obtenerEquipos() {
     return gestorEquipoPort.obtenerEquipos();
+  }
+
+  @PutMapping("/{equipoId}")
+  public EquipoDTO actualizarEquipo(@PathVariable UUID equipoId, @RequestBody EditarEquipoDTO equipoActualizado) {
+    return gestorEquipoPort.actualizarEquipo(equipoId, equipoActualizado);
   }
 }

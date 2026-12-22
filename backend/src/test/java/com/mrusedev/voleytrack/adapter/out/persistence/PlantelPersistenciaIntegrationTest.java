@@ -1,14 +1,17 @@
 package com.mrusedev.voleytrack.adapter.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.mrusedev.voleytrack.application.port.out.EquipoRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.JugadorRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.PlantelRepositoryPort;
 import com.mrusedev.voleytrack.domain.Equipo;
 import com.mrusedev.voleytrack.domain.Jugador;
+import com.mrusedev.voleytrack.domain.MiembroPlantel;
 import com.mrusedev.voleytrack.domain.Posicion;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,9 +43,7 @@ class PlantelPersistenciaIntegrationTest {
                                 UUID.randomUUID(),
                                 "Ana",
                                 "Perez",
-                                LocalDate.of(2000, 1, 1),
-                                7,
-                                Posicion.PUNTA_RECEPTOR));
+                                LocalDate.of(2000, 1, 1)));
         equipoId = equipo.getId();
         jugadorId = jugador.getId();
     }
@@ -50,7 +51,7 @@ class PlantelPersistenciaIntegrationTest {
     private int filas() {
         Integer total =
                 jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM plantel WHERE equipo_id = ? AND jugador_id = ?",
+                        "SELECT COUNT(*) FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
                         Integer.class,
                         equipoId,
                         jugadorId);
@@ -60,39 +61,101 @@ class PlantelPersistenciaIntegrationTest {
     private boolean activa() {
         Boolean activa =
                 jdbc.queryForObject(
-                        "SELECT activo FROM plantel WHERE equipo_id = ? AND jugador_id = ?",
+                        "SELECT activo FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
                         Boolean.class,
                         equipoId,
                         jugadorId);
         return Boolean.TRUE.equals(activa);
     }
 
+    private int dorsal() {
+        Integer dorsal =
+                jdbc.queryForObject(
+                        "SELECT dorsal FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
+                        Integer.class,
+                        equipoId,
+                        jugadorId);
+        return dorsal == null ? 0 : dorsal;
+    }
+
+    private String posicion() {
+        return jdbc.queryForObject(
+                "SELECT posicion FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
+                String.class,
+                equipoId,
+                jugadorId);
+    }
+
     @Test
-    void asignarCreaLaMembresia() {
-        plantelRepo.asignar(equipoId, jugadorId);
+    void asignarCreaLaMembresiaConSuDorsalYPosicion() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
 
         assertThat(filas()).isEqualTo(1);
         assertThat(activa()).isTrue();
+        assertThat(dorsal()).isEqualTo(7);
+        assertThat(posicion()).isEqualTo("PUNTA_RECEPTOR");
     }
 
     @Test
     void asignarDosVecesNoDuplicaLaFila() {
-        plantelRepo.asignar(equipoId, jugadorId);
-        plantelRepo.asignar(equipoId, jugadorId);
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
 
         assertThat(filas()).isEqualTo(1);
         assertThat(activa()).isTrue();
+        assertThat(dorsal()).isEqualTo(7);
+        assertThat(posicion()).isEqualTo("PUNTA_RECEPTOR");
     }
 
     @Test
-    void desasignarYVolverAAsignarReactivaLaMismaFila() {
-        plantelRepo.asignar(equipoId, jugadorId);
+    void desasignarYVolverAAsignarReactivaLaMismaFilaConLosNuevosDatos() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
         plantelRepo.desasignar(equipoId, jugadorId);
         assertThat(activa()).isFalse();
 
-        plantelRepo.asignar(equipoId, jugadorId);
+        plantelRepo.asignar(equipoId, jugadorId, 9, Posicion.LIBERO);
 
         assertThat(filas()).isEqualTo(1);
         assertThat(activa()).isTrue();
+        assertThat(dorsal()).isEqualTo(9);
+        assertThat(posicion()).isEqualTo("LIBERO");
+    }
+
+    @Test
+    void actualizarMiembroActualizaDorsalYPosicionDeLaMembresiaActiva() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+
+        plantelRepo.actualizarMiembro(equipoId, jugadorId, 10, Posicion.CENTRAL);
+
+        assertThat(dorsal()).isEqualTo(10);
+        assertThat(posicion()).isEqualTo("CENTRAL");
+    }
+
+    @Test
+    void actualizarMiembroDeUnaMembresiaInexistenteLanzaError() {
+        assertThatThrownBy(
+                        () -> plantelRepo.actualizarMiembro(
+                                equipoId, jugadorId, 10, Posicion.CENTRAL))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void listarActivosPorEquipoDevuelveLosMiembrosConSuDorsalYPosicion() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+
+        List<MiembroPlantel> miembros = plantelRepo.listarActivosPorEquipo(equipoId);
+
+        assertThat(miembros).hasSize(1);
+        assertThat(miembros.getFirst().jugador().getId()).isEqualTo(jugadorId);
+        assertThat(miembros.getFirst().dorsal()).isEqualTo(7);
+        assertThat(miembros.getFirst().posicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
+    }
+
+    @Test
+    void listarActivosPorEquipoNoIncluyeMembresiasDesasignadas() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.desasignar(equipoId, jugadorId);
+
+        assertThat(plantelRepo.listarActivosPorEquipo(equipoId)).isEmpty();
     }
 }

@@ -1,7 +1,8 @@
 package com.mrusedev.voleytrack.application.gestor;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
-import com.mrusedev.voleytrack.application.dto.in.CrearJugadorDTO;
+import com.mrusedev.voleytrack.application.dto.in.CrearJugadorEnEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoActivoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
@@ -16,7 +17,6 @@ import com.mrusedev.voleytrack.domain.Posicion;
 import com.mrusedev.voleytrack.domain.ResultadoAsignacion;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,79 +49,85 @@ public class GestorEquipo implements GestorEquipoPort {
     }
 
     Equipo equipo = new Equipo(UUID.randomUUID(), pedido.nombreClub(), pedido.entrenador());
-    List<Jugador> jugadores = jugadoresDe(pedido.jugadores());
-    for (Jugador jugador : jugadores) {
-      if (equipo.agregarJugador(jugador) == ResultadoAsignacion.DORSAL_DUPLICADO) {
+    List<CrearJugadorEnEquipoDTO> pedidos =
+        pedido.jugadores() == null ? List.of() : pedido.jugadores();
+    List<Jugador> jugadores = new ArrayList<>();
+    List<Posicion> posiciones = new ArrayList<>();
+    for (CrearJugadorEnEquipoDTO pedidoJugador : pedidos) {
+      Jugador jugador = jugadorDe(pedidoJugador);
+      Posicion posicion = Posicion.desde(pedidoJugador.posicion());
+      if (equipo.agregarJugador(jugador, pedidoJugador.dorsal(), posicion)
+          == ResultadoAsignacion.DORSAL_DUPLICADO) {
         throw new ReglaDeNegocioException(
-            "El dorsal " + jugador.getDorsal() + " está repetido en el plantel del equipo");
+            "El dorsal " + pedidoJugador.dorsal() + " está repetido en el plantel del equipo");
       }
+      jugadores.add(jugador);
+      posiciones.add(posicion);
     }
 
     Equipo guardado = equipoRepo.guardar(equipo);
-    for (Jugador jugador : jugadores) {
+    for (int i = 0; i < jugadores.size(); i++) {
+      Jugador jugador = jugadores.get(i);
       jugadorRepo.guardar(jugador);
-      plantelRepo.asignar(guardado.getId(), jugador.getId());
+      plantelRepo.asignar(
+          guardado.getId(), jugador.getId(), pedidos.get(i).dorsal(), posiciones.get(i));
     }
     return aDTO(guardado);
   }
 
   @Override
   public EquipoDTO obtenerEquipo(UUID id) {
-    Optional<Equipo> e = equipoRepo.buscarPorId(id);
-    if(e.isEmpty()){
-      throw new RecursoNoEncontradoException("Equipo no encontrado: "+id);
-    }
-
-    return  aDTO(e.get());
+    return aDTO(
+        equipoRepo
+            .buscarPorId(id)
+            .orElseThrow(() -> new RecursoNoEncontradoException("Equipo no encontrado: " + id)));
   }
 
   @Override
   public List<EquipoDTO> obtenerEquipos() {
-    List<Equipo> e = equipoRepo.buscarTodos();
-    if(e.isEmpty()){
-      return new ArrayList<EquipoDTO>();
+    List<Equipo> equipos = equipoRepo.buscarTodos();
+    List<EquipoDTO> resultado = new ArrayList<>();
+    for (Equipo equipo : equipos) {
+      resultado.add(aDTO(equipo));
     }
-    List<EquipoDTO> esDto = new ArrayList<EquipoDTO>();
-    e.forEach((Equipo t) -> {
-      EquipoDTO eDto = aDTO(t);
-      esDto.add(eDto);
-    });
-
-    return esDto;
+    return resultado;
   }
 
   @Override
   public List<EquipoActivoDTO> obtenerEquiposActivos() {
-    List<Equipo> e = equipoRepo.buscarTodos();
-    if(e.isEmpty()){
-      return new ArrayList<EquipoActivoDTO>();
-    }
-    List<EquipoActivoDTO> esDto = new ArrayList<EquipoActivoDTO>();
-    e.forEach((Equipo t) -> {
-      if(t.isActivo()){
-      EquipoActivoDTO eDto = aDTOActivo(t);
-      esDto.add(eDto);
+    List<Equipo> equipos = equipoRepo.buscarTodos();
+    List<EquipoActivoDTO> resultado = new ArrayList<>();
+    for (Equipo equipo : equipos) {
+      if (equipo.isActivo()) {
+        resultado.add(aDTOActivo(equipo));
       }
-    });
-
-    return esDto;
+    }
+    return resultado;
   }
 
-  private static List<Jugador> jugadoresDe(List<CrearJugadorDTO> pedidos) {
-    if (pedidos == null) {
-      return List.of();
+  @Override
+  @Transactional
+  public EquipoDTO actualizarEquipo(UUID id, EditarEquipoDTO pedido) {
+    Equipo equipo =
+        equipoRepo
+            .buscarPorId(id)
+            .orElseThrow(() -> new RecursoNoEncontradoException("Equipo no encontrado: " + id));
+    String nombreAnterior = equipo.getNombreClub();
+    equipo.actualizarDatos(pedido.nombreClub(), pedido.entrenador());
+    if (!nombreAnterior.equals(equipo.getNombreClub())
+        && equipoRepo.existePorNombreClub(equipo.getNombreClub())) {
+      throw new ReglaDeNegocioException("Ya existe un equipo con ese nombre");
     }
-    return pedidos.stream()
-        .map(
-            pedido ->
-                new Jugador(
-                    UUID.randomUUID(),
-                    pedido.nombre(),
-                    pedido.apellido(),
-                    pedido.fechaNacimiento(),
-                    pedido.dorsal(),
-                    Posicion.desde(pedido.posicion())))
-        .toList();
+    equipoRepo.guardar(equipo);
+    return aDTO(equipo);
+  }
+
+  private static Jugador jugadorDe(CrearJugadorEnEquipoDTO pedido) {
+    return new Jugador(
+        UUID.randomUUID(),
+        pedido.nombre(),
+        pedido.apellido(),
+        pedido.fechaNacimiento());
   }
 
   private static EquipoActivoDTO aDTOActivo(Equipo equipo) {

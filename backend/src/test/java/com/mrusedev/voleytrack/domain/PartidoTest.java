@@ -21,9 +21,9 @@ class PartidoTest {
         equipoLocal = new Equipo(UUID.randomUUID(), "Club A", "Entrenador A");
         equipoVisitante = new Equipo(UUID.randomUUID(), "Club B", "Entrenador B");
         jugadorLocal = new Jugador(UUID.randomUUID(), "Jugador", "Local",
-                LocalDate.of(2000, 1, 1), 1, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
         jugadorVisitante = new Jugador(UUID.randomUUID(), "Jugador", "Visitante",
-                LocalDate.of(2000, 1, 1), 1, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
     }
 
     // ── RF-6: Creación de partido ──

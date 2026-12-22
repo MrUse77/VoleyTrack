@@ -57,8 +57,8 @@ class GestorPartidoTransactionalIntegrationTest {
         equipoRepo.guardar(equipoVisitante);
 
         jugador = new Jugador(UUID.randomUUID(), "Jugador", "Test",
-                LocalDate.of(2000, 1, 1), 10, Posicion.PUNTA_RECEPTOR);
-        equipoLocal.agregarJugador(jugador);
+                LocalDate.of(2000, 1, 1));
+        equipoLocal.agregarJugador(jugador, 10, Posicion.PUNTA_RECEPTOR);
         jugadorRepo.guardar(jugador);
 
         partidoId = UUID.randomUUID();

@@ -32,15 +32,14 @@ class PersistenciaIntegrationTest {
     void guardarYRecuperarJugador() {
         UUID id = UUID.randomUUID();
         Jugador jugador = new Jugador(id, "Agustín", "Gómez",
-                LocalDate.of(1995, 6, 15), 10, Posicion.ARMADOR);
+                LocalDate.of(1995, 6, 15));
 
         jugadorRepo.guardar(jugador);
 
         Optional<Jugador> found = jugadorRepo.buscarPorId(id);
         assertThat(found).isPresent();
         assertThat(found.get().getNombre()).isEqualTo("Agustín");
-        assertThat(found.get().getDorsal()).isEqualTo(10);
-        assertThat(found.get().getPosicion()).isEqualTo(Posicion.ARMADOR);
+        assertThat(found.get().getApellido()).isEqualTo("Gómez");
     }
 
     @Test
@@ -60,12 +59,49 @@ class PersistenciaIntegrationTest {
     void jugadorDesactivadoSePersisteCorrectamente() {
         UUID id = UUID.randomUUID();
         Jugador jugador = new Jugador(id, "Inactivo", "Test",
-                LocalDate.of(2000, 1, 1), 5, Posicion.CENTRAL);
+                LocalDate.of(2000, 1, 1));
         jugador.desactivar();
 
         jugadorRepo.guardar(jugador);
 
         Jugador found = jugadorRepo.buscarPorId(id).orElseThrow();
         assertThat(found.isActivo()).isFalse();
+    }
+
+    @Test
+    void actualizarEquipoPersisteCambiosSinDuplicarLaFila() {
+        UUID id = UUID.randomUUID();
+        Equipo equipo = new Equipo(id, "Club Voley A", "Entrenador X");
+        equipoRepo.guardar(equipo);
+
+        equipo.actualizarDatos("Club Voley B", "Entrenador Y");
+        equipoRepo.guardar(equipo);
+
+        Equipo found = equipoRepo.buscarPorId(id).orElseThrow();
+        assertThat(found.getNombreClub()).isEqualTo("Club Voley B");
+        assertThat(found.getEntrenador()).isEqualTo("Entrenador Y");
+        long filas = equipoRepo.buscarTodos().stream()
+                .filter(e -> e.getId().equals(id))
+                .count();
+        assertThat(filas).isEqualTo(1);
+    }
+
+    @Test
+    void actualizarJugadorPersisteCambiosSinDuplicarLaFila() {
+        UUID id = UUID.randomUUID();
+        Jugador jugador = new Jugador(id, "Agustín", "Gómez",
+                LocalDate.of(1995, 6, 15));
+        jugadorRepo.guardar(jugador);
+
+        jugador.actualizarDatos("Agustín", "Pérez", LocalDate.of(1996, 7, 16));
+        jugadorRepo.guardar(jugador);
+
+        Jugador found = jugadorRepo.buscarPorId(id).orElseThrow();
+        assertThat(found.getApellido()).isEqualTo("Pérez");
+        assertThat(found.getFechaNacimiento()).isEqualTo(LocalDate.of(1996, 7, 16));
+        long filas = jugadorRepo.buscarTodos().stream()
+                .filter(j -> j.getId().equals(id))
+                .count();
+        assertThat(filas).isEqualTo(1);
     }
 }

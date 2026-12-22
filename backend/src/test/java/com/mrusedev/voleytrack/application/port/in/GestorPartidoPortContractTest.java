@@ -4,7 +4,7 @@ import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquiposDTO;
 import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
-import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.dto.out.OpcionesPuntoDTO;
 import com.mrusedev.voleytrack.application.gestor.GestorPartidoImpl;
 import org.junit.jupiter.api.Test;
@@ -33,7 +33,7 @@ class GestorPartidoPortContractTest {
         Method jugadoresDisponibles = method("cargarJugadoresDisponibles", UUID.class);
         assertThat(jugadoresDisponibles.getReturnType()).isEqualTo(List.class);
         assertThat(jugadoresDisponibles.getGenericReturnType().getTypeName())
-                .isEqualTo("java.util.List<com.mrusedev.voleytrack.application.dto.out.JugadorDTO>");
+                .isEqualTo("java.util.List<com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO>");
         assertSignature("agregarJugadorAAlineacion", AlineacionPreviewDTO.class,
                 UUID.class, UUID.class, UUID.class, int.class);
         assertSignature("seleccionarEquipoSaqueInicial", void.class, UUID.class, UUID.class,

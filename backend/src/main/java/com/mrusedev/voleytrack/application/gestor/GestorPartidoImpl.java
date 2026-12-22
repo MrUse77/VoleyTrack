@@ -7,7 +7,7 @@ import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.DatosInicioPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquiposDTO;
 import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
-import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
+import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.dto.out.OpcionesPuntoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PizarraEnVivoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PuntoRegistradoDTO;
@@ -30,6 +30,7 @@ import com.mrusedev.voleytrack.domain.EstadoSet;
 import com.mrusedev.voleytrack.domain.Evento;
 import com.mrusedev.voleytrack.domain.Jugador;
 import com.mrusedev.voleytrack.domain.Lado;
+import com.mrusedev.voleytrack.domain.MiembroPlantel;
 import com.mrusedev.voleytrack.domain.Partido;
 import com.mrusedev.voleytrack.domain.SetPartido;
 import com.mrusedev.voleytrack.domain.TipoFundamento;
@@ -128,11 +129,10 @@ public class GestorPartidoImpl implements GestorPartidoPort {
   }
 
   @Override
-  public List<JugadorDTO> cargarJugadoresDisponibles(UUID equipoId) {
-    buscarEquipo(equipoId);
-    return jugadorRepo.buscarPorEquipo(equipoId).stream()
-        .filter(Jugador::isActivo)
-        .map(this::toJugadorDTO)
+  public List<MiembroPlantelDTO> cargarJugadoresDisponibles(UUID equipoId) {
+    Equipo equipo = buscarEquipo(equipoId);
+    return equipo.getMiembrosActivos().stream()
+        .map(this::toMiembroPlantelDTO)
         .toList();
   }
 
@@ -274,7 +274,7 @@ public class GestorPartidoImpl implements GestorPartidoPort {
                           aj.getJugador().getId(),
                           aj.getJugador().getNombre(),
                           aj.getJugador().getApellido(),
-                          aj.getJugador().getDorsal(),
+                          equipo.dorsalDe(aj.getJugador()),
                           true))
               .toList();
     }
@@ -389,33 +389,37 @@ public class GestorPartidoImpl implements GestorPartidoPort {
         .orElse(equipo);
   }
 
-  private JugadorDTO toJugadorDTO(Jugador jugador) {
-    return new JugadorDTO(
+  private MiembroPlantelDTO toMiembroPlantelDTO(MiembroPlantel miembro) {
+    Jugador jugador = miembro.jugador();
+    return new MiembroPlantelDTO(
         jugador.getId(),
         jugador.getNombre(),
         jugador.getApellido(),
         jugador.getFechaNacimiento() != null ? jugador.getFechaNacimiento().toString() : null,
-        jugador.getDorsal(),
-        jugador.getPosicion() != null ? jugador.getPosicion().name() : null,
+        miembro.posicion().name(),
+        miembro.dorsal(),
         jugador.isActivo());
   }
 
   private AlineacionPreviewDTO toPreview(Alineacion alineacion) {
+    Equipo equipo = alineacion.getEquipo();
     List<AlineacionPreviewDTO.JugadorEnPosicionDTO> jugadores =
-        alineacion.getJugadoresEnCancha().stream().map(this::toJugadorEnPosicionDTO).toList();
+        alineacion.getJugadoresEnCancha().stream()
+            .map(alineacionJugador -> toJugadorEnPosicionDTO(equipo, alineacionJugador))
+            .toList();
 
     return new AlineacionPreviewDTO(
-        alineacion.getEquipo().getId(), alineacion.getEquipo().getNombreClub(), jugadores);
+        equipo.getId(), equipo.getNombreClub(), jugadores);
   }
 
   private AlineacionPreviewDTO.JugadorEnPosicionDTO toJugadorEnPosicionDTO(
-      AlineacionJugador alineacionJugador) {
+      Equipo equipo, AlineacionJugador alineacionJugador) {
     Jugador jugador = alineacionJugador.getJugador();
     return new AlineacionPreviewDTO.JugadorEnPosicionDTO(
         jugador.getId(),
         jugador.getNombre(),
         jugador.getApellido(),
-        jugador.getDorsal(),
+        equipo.dorsalDe(jugador),
         alineacionJugador.getPosicion(),
         alineacionJugador.isEsTitular());
   }

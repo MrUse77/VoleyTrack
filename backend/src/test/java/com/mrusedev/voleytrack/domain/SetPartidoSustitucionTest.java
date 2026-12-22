@@ -34,15 +34,15 @@ class SetPartidoSustitucionTest {
         set.iniciar();
 
         titular1 = new Jugador(UUID.randomUUID(), "Titular", "Uno",
-                LocalDate.of(2000, 1, 1), 1, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
         titular2 = new Jugador(UUID.randomUUID(), "Titular", "Dos",
-                LocalDate.of(2000, 1, 1), 2, Posicion.CENTRAL);
+                LocalDate.of(2000, 1, 1));
         suplente1 = new Jugador(UUID.randomUUID(), "Suplente", "Uno",
-                LocalDate.of(2000, 1, 1), 10, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
         suplente2 = new Jugador(UUID.randomUUID(), "Suplente", "Dos",
-                LocalDate.of(2000, 1, 1), 11, Posicion.CENTRAL);
+                LocalDate.of(2000, 1, 1));
         libero = new Jugador(UUID.randomUUID(), "Libero", "Equipo",
-                LocalDate.of(2000, 1, 1), 99, Posicion.LIBERO);
+                LocalDate.of(2000, 1, 1));
     }
 
     // ── RN-05: Sustitución regular descuenta un cambio ──
@@ -60,9 +60,9 @@ class SetPartidoSustitucionTest {
     void sustitucionRegularAgotaCambiosYSextaFalla() {
         for (int i = 0; i < 6; i++) {
             Jugador sale = new Jugador(UUID.randomUUID(), "Sale", "" + i,
-                    LocalDate.of(2000, 1, 1), i, Posicion.PUNTA_RECEPTOR);
+                    LocalDate.of(2000, 1, 1));
             Jugador entra = new Jugador(UUID.randomUUID(), "Entra", "" + i,
-                    LocalDate.of(2000, 1, 1), 20 + i, Posicion.PUNTA_RECEPTOR);
+                    LocalDate.of(2000, 1, 1));
             set.realizarSustitucion(equipoLocal, entra, sale, TipoSustitucion.REGULAR);
         }
 
@@ -70,9 +70,9 @@ class SetPartidoSustitucionTest {
 
         // La séptima debe fallar
         Jugador extraEntra = new Jugador(UUID.randomUUID(), "Extra", "Entra",
-                LocalDate.of(2000, 1, 1), 30, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
         Jugador extraSale = new Jugador(UUID.randomUUID(), "Extra", "Sale",
-                LocalDate.of(2000, 1, 1), 5, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
 
         assertThatThrownBy(() ->
                 set.realizarSustitucion(equipoLocal, extraEntra, extraSale, TipoSustitucion.REGULAR))
@@ -95,9 +95,9 @@ class SetPartidoSustitucionTest {
         // agotar cambios regulares
         for (int i = 0; i < 6; i++) {
             Jugador sale = new Jugador(UUID.randomUUID(), "Sale", "" + i,
-                    LocalDate.of(2000, 1, 1), i, Posicion.PUNTA_RECEPTOR);
+                    LocalDate.of(2000, 1, 1));
             Jugador entra = new Jugador(UUID.randomUUID(), "Entra", "" + i,
-                    LocalDate.of(2000, 1, 1), 20 + i, Posicion.PUNTA_RECEPTOR);
+                    LocalDate.of(2000, 1, 1));
             set.realizarSustitucion(equipoLocal, entra, sale, TipoSustitucion.REGULAR);
         }
         assertThat(set.getCambiosLocal().quedanDisponibles()).isEqualTo(0);

@@ -7,7 +7,5 @@ public record JugadorDTO(
         String nombre,
         String apellido,
         String fechaNacimiento,
-        int dorsal,
-        String posicion,
         boolean activo
 ) {}

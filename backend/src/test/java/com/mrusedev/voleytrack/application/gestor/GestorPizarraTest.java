@@ -41,8 +41,8 @@ class GestorPizarraTest {
         equipoLocal = new Equipo(UUID.randomUUID(), "Club Local", "Entrenador L");
         equipoVisitante = new Equipo(UUID.randomUUID(), "Club Visitante", "Entrenador V");
         jugador = new Jugador(UUID.randomUUID(), "Jugador", "Test",
-                LocalDate.of(2000, 1, 1), 10, Posicion.PUNTA_RECEPTOR);
-        equipoLocal.agregarJugador(jugador);
+                LocalDate.of(2000, 1, 1));
+        equipoLocal.agregarJugador(jugador, 10, Posicion.PUNTA_RECEPTOR);
 
         partido = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante, new CantSets(5));
     }
@@ -52,9 +52,9 @@ class GestorPizarraTest {
     @Test
     void obtenerPizarraDerivaEstadoPuntosSaqueYEventosDelAgregado() {
         Jugador jugadorLocal2 = new Jugador(UUID.randomUUID(), "Jugador", "Local2",
-                LocalDate.of(2000, 1, 1), 2, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
         Jugador jugadorVisitante = new Jugador(UUID.randomUUID(), "Jugador", "Visitante",
-                LocalDate.of(2000, 1, 1), 3, Posicion.PUNTA_RECEPTOR);
+                LocalDate.of(2000, 1, 1));
 
         partido.iniciar();
         SetPartido set1 = partido.iniciarSet();

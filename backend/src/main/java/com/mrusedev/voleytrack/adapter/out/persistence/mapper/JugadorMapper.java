@@ -11,9 +11,7 @@ public class JugadorMapper {
                 jugador.getNombre(),
                 jugador.getApellido(),
                 jugador.getFechaNacimiento(),
-                jugador.getDorsal(),
-                jugador.isActivo(),
-                jugador.getPosicion()
+                jugador.isActivo()
         );
     }
 
@@ -22,9 +20,7 @@ public class JugadorMapper {
                 entity.getId(),
                 entity.getNombre(),
                 entity.getApellido(),
-                entity.getFechaNacimiento(),
-                entity.getDorsal(),
-                entity.getPosicion()
+                entity.getFechaNacimiento()
         );
         if (!entity.isActivo()) {
             jugador.desactivar();

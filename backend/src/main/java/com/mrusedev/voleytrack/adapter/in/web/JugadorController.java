@@ -1,6 +1,7 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearJugadorDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorJugadorPort;
 import java.net.URI;
@@ -10,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -37,5 +39,11 @@ public class JugadorController {
   public ResponseEntity<JugadorDTO> crear(@RequestBody CrearJugadorDTO pedido) {
     JugadorDTO creado = gestorJugadorPort.crear(pedido);
     return ResponseEntity.created(URI.create("/api/jugadores/" + creado.id())).body(creado);
+  }
+
+  @PutMapping("/{jugadorId}")
+  public JugadorDTO actualizarJugador(
+      @PathVariable UUID jugadorId, @RequestBody EditarJugadorDTO pedido) {
+    return gestorJugadorPort.actualizarJugador(jugadorId, pedido);
   }
 }

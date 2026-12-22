@@ -1,18 +1,18 @@
 package com.mrusedev.voleytrack.application.gestor;
 
-import com.mrusedev.voleytrack.application.dto.out.EquipoActivoDTO;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
-import com.mrusedev.voleytrack.application.dto.in.CrearJugadorDTO;
+import com.mrusedev.voleytrack.application.dto.in.CrearJugadorEnEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.out.EquipoActivoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException;
@@ -21,6 +21,7 @@ import com.mrusedev.voleytrack.application.port.out.JugadorRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.PlantelRepositoryPort;
 import com.mrusedev.voleytrack.domain.Equipo;
 import com.mrusedev.voleytrack.domain.Jugador;
+import com.mrusedev.voleytrack.domain.Posicion;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -41,8 +42,9 @@ class GestorEquipoTest {
 
     @InjectMocks private GestorEquipo gestor;
 
-    private static CrearJugadorDTO jugador(String nombre, int dorsal) {
-        return new CrearJugadorDTO(nombre, "Perez", LocalDate.of(2000, 1, 1), dorsal, "PUNTA_RECEPTOR");
+    private static CrearJugadorEnEquipoDTO jugador(String nombre, int dorsal) {
+        return new CrearJugadorEnEquipoDTO(
+                nombre, "Perez", LocalDate.of(2000, 1, 1), "PUNTA_RECEPTOR", dorsal);
     }
 
     @Test
@@ -59,10 +61,11 @@ class GestorEquipoTest {
         assertThat(creado.nombreClub()).isEqualTo("Club Local");
         assertThat(creado.id()).isEqualTo(equipo.getValue().getId());
         assertThat(creado.activo()).isTrue();
-        assertThat(equipo.getValue().getJugadores()).hasSize(2);
+        assertThat(equipo.getValue().getMiembros()).hasSize(2);
 
-        verify(jugadorRepo, times(2)).guardar(any());
-        verify(plantelRepo, times(2)).asignar(eq(creado.id()), any());
+        verify(jugadorRepo, org.mockito.Mockito.times(2)).guardar(any());
+        verify(plantelRepo).asignar(eq(creado.id()), any(), eq(7), eq(Posicion.PUNTA_RECEPTOR));
+        verify(plantelRepo).asignar(eq(creado.id()), any(), eq(9), eq(Posicion.PUNTA_RECEPTOR));
     }
 
     @Test
@@ -91,7 +94,26 @@ class GestorEquipoTest {
 
         verify(equipoRepo, never()).guardar(any());
         verify(jugadorRepo, never()).guardar(any());
-        verify(plantelRepo, never()).asignar(any(), any());
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void unaPosicionDesconocidaNoGuardaNada() {
+        when(equipoRepo.existePorNombreClub("Club Local")).thenReturn(false);
+
+        assertThatThrownBy(() ->
+                        gestor.crear(
+                                new CrearEquipoDTO(
+                                        "Club Local",
+                                        "DT",
+                                        List.of(new CrearJugadorEnEquipoDTO(
+                                                "Ana", "Perez", LocalDate.of(2000, 1, 1), "VOLADOR", 7)))))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Posición inválida: VOLADOR");
+
+        verify(equipoRepo, never()).guardar(any());
+        verify(jugadorRepo, never()).guardar(any());
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
     }
 
     @Test
@@ -171,5 +193,64 @@ class GestorEquipoTest {
         when(equipoRepo.buscarTodos()).thenReturn(List.of());
 
         assertThat(gestor.obtenerEquiposActivos()).isEmpty();
+    }
+
+    @Test
+    void actualizarEquipoDevuelveElEquipoActualizado() {
+        UUID id = UUID.randomUUID();
+        Equipo equipo = new Equipo(id, "Club Local", "DT");
+        when(equipoRepo.buscarPorId(id)).thenReturn(Optional.of(equipo));
+        when(equipoRepo.guardar(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        EquipoDTO actualizado =
+                gestor.actualizarEquipo(id, new EditarEquipoDTO("Club Nuevo", "DT Nuevo"));
+
+        assertThat(actualizado.id()).isEqualTo(id);
+        assertThat(actualizado.nombreClub()).isEqualTo("Club Nuevo");
+        assertThat(actualizado.entrenador()).isEqualTo("DT Nuevo");
+        assertThat(actualizado.activo()).isTrue();
+        ArgumentCaptor<Equipo> captor = ArgumentCaptor.forClass(Equipo.class);
+        verify(equipoRepo).guardar(captor.capture());
+        assertThat(captor.getValue().getNombreClub()).isEqualTo("Club Nuevo");
+        assertThat(captor.getValue().getEntrenador()).isEqualTo("DT Nuevo");
+    }
+
+    @Test
+    void actualizarEquipoInexistenteLanzaRecursoNoEncontrado() {
+        UUID id = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(
+                        () -> gestor.actualizarEquipo(id, new EditarEquipoDTO("Club Nuevo", "DT")))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Equipo no encontrado: " + id);
+        verify(equipoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void actualizarEquipoConNombreDeOtroEquipoLanzaReglaDeNegocio() {
+        UUID id = UUID.randomUUID();
+        Equipo equipo = new Equipo(id, "Club Local", "DT");
+        when(equipoRepo.buscarPorId(id)).thenReturn(Optional.of(equipo));
+        when(equipoRepo.existePorNombreClub("Club Nuevo")).thenReturn(true);
+
+        assertThatThrownBy(
+                        () -> gestor.actualizarEquipo(id, new EditarEquipoDTO("Club Nuevo", "DT")))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("Ya existe un equipo con ese nombre");
+        verify(equipoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void actualizarEquipoConNombreInvalidoNoGuarda() {
+        UUID id = UUID.randomUUID();
+        Equipo equipo = new Equipo(id, "Club Local", "DT");
+        when(equipoRepo.buscarPorId(id)).thenReturn(Optional.of(equipo));
+
+        assertThatThrownBy(
+                        () -> gestor.actualizarEquipo(id, new EditarEquipoDTO(" ", "DT")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El nombre del club es obligatorio");
+        verify(equipoRepo, never()).guardar(any());
     }
 }

@@ -55,8 +55,8 @@ class GestorPartidoTest {
         equipoLocal = new Equipo(UUID.randomUUID(), "Club Local", "Entrenador L");
         equipoVisitante = new Equipo(UUID.randomUUID(), "Club Visitante", "Entrenador V");
         jugador = new Jugador(UUID.randomUUID(), "Jugador", "Test",
-                LocalDate.of(2000, 1, 1), 10, Posicion.PUNTA_RECEPTOR);
-        equipoLocal.agregarJugador(jugador);
+                LocalDate.of(2000, 1, 1));
+        equipoLocal.agregarJugador(jugador, 10, Posicion.PUNTA_RECEPTOR);
 
         partido = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante, new CantSets(5));
     }
@@ -163,15 +163,15 @@ class GestorPartidoTest {
     @Test
     void cargarJugadoresDisponiblesMapeaCamposYFiltraInactivos() {
         Jugador inactivo = new Jugador(UUID.randomUUID(), "Bea", "Dos",
-                LocalDate.of(1999, 5, 5), 2, Posicion.CENTRAL);
+                LocalDate.of(1999, 5, 5));
+        equipoLocal.agregarJugador(inactivo, 2, Posicion.CENTRAL);
         inactivo.desactivar();
         when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
-        when(jugadorRepo.buscarPorEquipo(equipoLocal.getId())).thenReturn(List.of(jugador, inactivo));
 
-        List<JugadorDTO> disponibles = gestor.cargarJugadoresDisponibles(equipoLocal.getId());
+        List<MiembroPlantelDTO> disponibles = gestor.cargarJugadoresDisponibles(equipoLocal.getId());
 
         assertThat(disponibles).hasSize(1);
-        JugadorDTO dto = disponibles.getFirst();
+        MiembroPlantelDTO dto = disponibles.getFirst();
         assertThat(dto.id()).isEqualTo(jugador.getId());
         assertThat(dto.nombre()).isEqualTo("Jugador");
         assertThat(dto.apellido()).isEqualTo("Test");
