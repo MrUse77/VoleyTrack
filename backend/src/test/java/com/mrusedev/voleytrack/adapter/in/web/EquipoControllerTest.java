@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -217,15 +218,16 @@ class EquipoControllerTest {
 	@Test
 	void actualizarEquipoConNombreInvalidoDevuelve400() throws Exception {
 		UUID id = UUID.randomUUID();
-		when(gestorEquipoPort.actualizarEquipo(eq(id), any()))
-				.thenThrow(new IllegalArgumentException("El nombre del club es obligatorio"));
 
 		mockMvc.perform(put("/api/equipos/{equipoId}", id)
 						.contentType(APPLICATION_JSON)
 						.content("""
 								{"nombreClub":" ","entrenador":"DT2"}"""))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.status").value(400));
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
 	}
 
 	@Test
@@ -389,5 +391,140 @@ class EquipoControllerTest {
 		mockMvc.perform(delete("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.mensaje").value("El jugador no pertenece al equipo: " + jugadorId));
+	}
+
+	@Test
+	void crearEquipoConNombreClubVacioDevuelve400() throws Exception {
+		mockMvc.perform(post("/api/equipos")
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":" ","entrenador":"DT","jugadores":[]}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void crearEquipoConListaDeJugadoresNulaDevuelve400() throws Exception {
+		mockMvc.perform(post("/api/equipos")
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":"Club A","entrenador":"DT","jugadores":null}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void crearEquipoConJugadorAnidadoInvalidoDevuelve400() throws Exception {
+		mockMvc.perform(post("/api/equipos")
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":"Club A","entrenador":"DT","jugadores":[
+								  {"nombre":"","apellido":"Perez","fechaNacimiento":"2000-01-01","posicion":"ARMADOR","dorsal":7}
+								]}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void crearEquipoConDorsalCeroEnJugadorAnidadoDevuelve400() throws Exception {
+		mockMvc.perform(post("/api/equipos")
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"nombreClub":"Club A","entrenador":"DT","jugadores":[
+								  {"nombre":"Ana","apellido":"Perez","fechaNacimiento":"2000-01-01","posicion":"ARMADOR","dorsal":0}
+								]}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void asignarJugadorSinJugadorIdDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+
+		mockMvc.perform(post("/api/equipos/{equipoId}/jugadores", equipoId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"dorsal":8,"posicion":"LIBERO"}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void asignarJugadorConDorsalNoPositivoDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+
+		mockMvc.perform(post("/api/equipos/{equipoId}/jugadores", equipoId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"jugadorId":"%s","dorsal":0,"posicion":"LIBERO"}""".formatted(jugadorId)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void asignarJugadorConPosicionVaciaDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+
+		mockMvc.perform(post("/api/equipos/{equipoId}/jugadores", equipoId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"jugadorId":"%s","dorsal":8,"posicion":" "}""".formatted(jugadorId)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void actualizarMiembroConDorsalNoPositivoDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+
+		mockMvc.perform(put("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"dorsal":0,"posicion":"LIBERO"}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
+	}
+
+	@Test
+	void actualizarMiembroConPosicionVaciaDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+
+		mockMvc.perform(put("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"dorsal":9,"posicion":""}"""))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorEquipoPort);
 	}
 }

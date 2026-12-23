@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.http.MediaType.APPLICATION_JSON;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -162,8 +163,6 @@ class JugadorControllerTest {
     @Test
     void actualizarJugadorConNombreVacioDevuelve400() throws Exception {
         UUID id = UUID.randomUUID();
-        when(gestorJugadorPort.actualizarJugador(eq(id), any()))
-                .thenThrow(new IllegalArgumentException("El nombre del jugador es obligatorio"));
 
         mockMvc.perform(put("/api/jugadores/{jugadorId}", id)
                         .contentType(APPLICATION_JSON)
@@ -171,7 +170,10 @@ class JugadorControllerTest {
                                 {"nombre":" ","apellido":"Perez","fechaNacimiento":"2000-01-01"}
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.status").value(400));
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+        verifyNoInteractions(gestorJugadorPort);
     }
 
     @Test
@@ -194,5 +196,61 @@ class JugadorControllerTest {
         mockMvc.perform(delete("/api/jugadores/{jugadorId}", id))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.mensaje").value("Jugador no encontrado: " + id));
+    }
+
+    @Test
+    void crearJugadorConNombreVacioDevuelve400() throws Exception {
+        mockMvc.perform(post("/api/jugadores")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"nombre":" ","apellido":"Perez","fechaNacimiento":"2000-01-01"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+        verifyNoInteractions(gestorJugadorPort);
+    }
+
+    @Test
+    void crearJugadorConApellidoVacioDevuelve400() throws Exception {
+        mockMvc.perform(post("/api/jugadores")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"nombre":"Ana","apellido":"","fechaNacimiento":"2000-01-01"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+        verifyNoInteractions(gestorJugadorPort);
+    }
+
+    @Test
+    void crearJugadorSinFechaNacimientoDevuelve400() throws Exception {
+        mockMvc.perform(post("/api/jugadores")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"nombre":"Ana","apellido":"Perez"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+        verifyNoInteractions(gestorJugadorPort);
+    }
+
+    @Test
+    void actualizarJugadorSinFechaNacimientoDevuelve400() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        mockMvc.perform(put("/api/jugadores/{jugadorId}", id)
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {"nombre":"Ana","apellido":"Perez"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("Bad Request"))
+                .andExpect(jsonPath("$.mensaje").isNotEmpty());
+        verifyNoInteractions(gestorJugadorPort);
     }
 }

@@ -4,6 +4,7 @@ import com.mrusedev.voleytrack.application.dto.in.CrearJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.in.EditarJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.out.JugadorDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorJugadorPort;
+import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -37,14 +38,14 @@ public class JugadorController {
   }
 
   @PostMapping
-  public ResponseEntity<JugadorDTO> crear(@RequestBody CrearJugadorDTO pedido) {
+  public ResponseEntity<JugadorDTO> crear(@Valid @RequestBody CrearJugadorDTO pedido) {
     JugadorDTO creado = gestorJugadorPort.crear(pedido);
     return ResponseEntity.created(URI.create("/api/jugadores/" + creado.id())).body(creado);
   }
 
   @PutMapping("/{jugadorId}")
   public JugadorDTO actualizarJugador(
-      @PathVariable UUID jugadorId, @RequestBody EditarJugadorDTO pedido) {
+      @PathVariable UUID jugadorId, @Valid @RequestBody EditarJugadorDTO pedido) {
     return gestorJugadorPort.actualizarJugador(jugadorId, pedido);
   }
   @DeleteMapping("/{jugadorId}")

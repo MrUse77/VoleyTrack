@@ -8,6 +8,7 @@ import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
 import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorEquipoPort;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
+import jakarta.validation.Valid;
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
@@ -36,7 +37,7 @@ public class EquipoController {
 
   /** CU-08: alta del equipo con su plantel inicial en una sola request. */
   @PostMapping
-  public ResponseEntity<EquipoDTO> crear(@RequestBody CrearEquipoDTO pedido) {
+  public ResponseEntity<EquipoDTO> crear(@Valid @RequestBody CrearEquipoDTO pedido) {
     EquipoDTO creado = gestorEquipoPort.crear(pedido);
     return ResponseEntity.created(URI.create("/api/equipos/" + creado.id())).body(creado);
   }
@@ -55,7 +56,7 @@ public class EquipoController {
   }
 
   @PutMapping("/{equipoId}")
-  public EquipoDTO actualizarEquipo(@PathVariable UUID equipoId, @RequestBody EditarEquipoDTO equipoActualizado) {
+  public EquipoDTO actualizarEquipo(@PathVariable UUID equipoId, @Valid @RequestBody EditarEquipoDTO equipoActualizado) {
     return gestorEquipoPort.actualizarEquipo(equipoId, equipoActualizado);
   }
 
@@ -67,7 +68,7 @@ public class EquipoController {
   }
   @PostMapping("/{equipoId}/jugadores")
   public ResponseEntity<MiembroPlantelDTO> asignarJugador(
-      @PathVariable UUID equipoId, @RequestBody AsignarJugadorDTO pedido) {
+      @PathVariable UUID equipoId, @Valid @RequestBody AsignarJugadorDTO pedido) {
     MiembroPlantelDTO creado = gestorEquipoPort.asignarJugador(equipoId, pedido);
     return ResponseEntity.created(
             URI.create("/api/equipos/" + equipoId + "/jugadores/" + creado.id()))
@@ -78,7 +79,7 @@ public class EquipoController {
   public MiembroPlantelDTO actualizarMiembro(
       @PathVariable UUID equipoId,
       @PathVariable UUID jugadorId,
-      @RequestBody EditarMiembroDTO pedido) {
+      @Valid @RequestBody EditarMiembroDTO pedido) {
     return gestorEquipoPort.actualizarMiembro(equipoId, jugadorId, pedido);
   }
   @DeleteMapping("/{equipoId}/jugadores/{jugadorId}")

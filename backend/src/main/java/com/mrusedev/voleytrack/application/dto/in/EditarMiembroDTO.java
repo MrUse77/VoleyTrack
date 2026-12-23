@@ -1,3 +1,8 @@
 package com.mrusedev.voleytrack.application.dto.in;
 
-public record EditarMiembroDTO(int dorsal, String posicion) {}
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Positive;
+
+public record EditarMiembroDTO(
+        @Positive int dorsal,
+        @NotBlank String posicion) {}
