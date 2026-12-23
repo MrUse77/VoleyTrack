@@ -1,0 +1,124 @@
+# Plan MVP — VoleyTrack
+
+> Guía de trabajo hacia el MVP. Estado de partida verificado al 2026-12-21.
+> Requisitos canónicos: `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF, RNF, RN + estado por RF).
+> Arquitectura: `backend/ARCHITECTURE.md` · Deuda: `backend/TECHNICAL_DEBT.md` · Stack/estado: `AGENTS.md`.
+
+## Decisiones de alcance (2026-12-19)
+
+- **Fuera del MVP:** torneos; deshacer/corregir un punto; mails de creación de usuario y de cambio de contraseña (RF-16, RF-19).
+- **Dentro del MVP:** sustituciones por API (RF-11); **estadísticas (RF-14), que es lo primordial del proyecto**; login y gestión de usuarios (RF-15, RF-17, RF-18; RNF-03/RNF-04).
+- Escritura: admin y planillero autenticados. Lectura: invitado (pizarra y estadísticas).
+
+## Definición de terminado (MVP viable)
+
+1. Un admin crea equipos, jugadores, plantel y un partido.
+2. El planillero elige el partido, arma la alineación, asigna el saque inicial, inicia el partido y registra puntos y sustituciones.
+3. Un invitado ve la pizarra y las estadísticas actualizarse en vivo (≤ 1,5 s, RNF-01) y al finalizar el partido.
+4. Login real con contraseñas hasheadas y rutas de escritura protegidas (RNF-03/RNF-04).
+5. La app corre con `docker compose up` contra PostgreSQL real con Flyway y responde `/actuator/health`.
+6. Golden path verificado en el frontend real (sin fixtures) y suites de test en verde.
+
+## Estado de partida
+
+- **Backend:** dominio (25 clases), persistencia (Flyway `V1`/`V2`/`V3`), API REST de partido en curso (13 endpoints) y WebSocket `/ws/partidos/*` operativos. Sin auth; estadísticas (`Estadistica`) sin implementar; sin endpoints de usuarios.
+- **Modelo de plantel (2026-12-21):** el dorsal y la posición pertenecen a la membresía jugador↔equipo (`miembro_plantel.dorsal` y `miembro_plantel.posicion`), no a `jugadores`; un jugador puede tener dorsal y posición distintos en equipos distintos. `MiembroPlantel(jugador, dorsal, posicion)` es el record de dominio y `MiembroPlantelDTO` la vista por equipo.
+- **Fase 0 cerrada (backend):** F0-1..F0-6 commiteados (`580e992`, `89b7700`, `46570ff`, `e74ea25`, `c5b62c6`, `3ba61e0`) y F0-7 documentado (deuda #2/#12); 275 tests verdes. Siguiente: Fase 1.
+- **Frontend:** UI completa sobre `frontend/src/fixtures/`; `boundary.test.ts` prohíbe transporte de red. Torneos: páginas post-MVP sin backend.
+- **Operación:** sin `Dockerfile` de la app, CI, Actuator, CORS ni perfiles.
+
+## Fases
+
+### Fase 0 — Cerrar plantel (RF-1 .. RF-5)
+
+> Plan detallado: [`odd/tasks/fase-0-plantel.md`](odd/tasks/fase-0-plantel.md).
+
+Objetivo: CRUD de equipos, jugadores y plantel completo por API.
+
+- [x] **M0.1** Terminar y commitear el WIP: `POST /api/equipos` (con jugadores), `POST /api/jugadores`, `GET /api/jugadores/{id}`, `GET /api/equipos/{id}/jugadores`; completar tests. (Commit `580e992`.)
+- [x] **M0.2** Listados `GET /api/equipos` y `GET /api/jugadores`; `obtenerEquipo/obtenerEquipos/obtenerEquiposActivos` y `obtenerJugadores`. (Commit `89b7700`.)
+- [x] **M0.3** RF-2/RF-4: edición de jugador y equipo (`PUT /api/jugadores/{jugadorId}` y `PUT /api/equipos/{equipoId}`, sin dorsal ni posición en jugador) — `46570ff`; baja lógica (`DELETE ...`) — `e74ea25`.
+- [x] **M0.4** RF-5: endpoints para asignar/desasignar jugadores a un equipo con dorsal y posición (`POST /api/equipos/{equipoId}/jugadores` con `{jugadorId, dorsal, posicion}`, `DELETE .../{jugadorId}`) y actualizar datos del miembro (`PUT /api/equipos/{equipoId}/jugadores/{jugadorId}` con `{dorsal, posicion}`), usando `PlantelRepositoryPort` y `ResultadoAsignacion` (`OK`, `DORSAL_DUPLICADO`, `YA_EN_EL_PLANTEL`). (`c5b62c6`.)
+- [x] **M0.5** Deuda #2: `equals`/`hashCode` de `Jugador` por UUID + test. (Incluido en `580e992`.)
+- [x] **M0.6** Deuda #12: se documenta que `EquipoRepositoryPort.guardar` persiste sólo el equipo y que las membresías se escriben por `PlantelRepositoryPort` (ver `backend/TECHNICAL_DEBT.md` #12).
+
+**Listo cuando:** un admin gestiona equipos, jugadores y planteles por API y los tests lo cubren.
+
+### Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
+
+Objetivo: crear/listar partido, iniciarlo, anotar y registrar sustituciones por API.
+
+- [ ] **M1.1** RF-6: `POST /api/partidos` (equipo local, visitante, fecha y hora; validaciones de equipos y estado inicial).
+- [ ] **M1.2** RF-7: `GET /api/partidos` (listado para selección del planillero; filtros mínimos por estado/fecha) y `GET /api/partidos/{id}`.
+- [ ] **M1.3** RF-11: endpoint de sustituciones por set (p. ej. `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones`); validar RN-05/RN-06 (6 cambios por set, líbero no descuenta) y responder 409 con mensaje.
+- [ ] **M1.4** Deuda #8: `ORDER BY num_set ASC` en `SetSpringDataRepository.findByPartidoId` + test de recarga con 3 sets.
+- [ ] **M1.5** Deuda #3: guardas en `PartidoMapper.toDomain` (error claro si falta un equipo, no NPE al anotar).
+- [ ] **M1.6** Deuda #11: `Partido.iniciarSet()` rechaza partido `FINALIZADO` (o lado que ya alcanzó los sets para ganar) → `ReglaDeNegocioException` → 409 + test.
+- [ ] **M1.7** Deuda #9/#10: tests de ida y vuelta de `Sustitucion` y de rollback de `confirmarInicioPartido`.
+
+**Listo cuando:** el golden path de backend funciona por HTTP (crear partido → iniciar → anotar → sustituir).
+
+### Fase 2 — Estadísticas (RF-14) — prioridad del proyecto
+
+Objetivo: estadísticas en vivo por categoría y por jugador derivadas de los eventos registrados.
+
+- [ ] **M2.1** Definir el modelo mínimo: por partido/set/equipo, puntos por categoría (ATK, BLOQ, SAQ, ENF); por jugador, totales y eficacias. Confirmar el detalle exacto contra RF-14 y la UI.
+- [ ] **M2.2** Decidir proyección: calcular desde los eventos al leer (simple y siempre consistente) o persistir la proyección al confirmar el punto dentro de la transacción (RNF-02). Documentar la decisión.
+- [ ] **M2.3** Implementar el cálculo en dominio/application (`Estadistica` hoy es esqueleto) con tests por categoría, set y jugador.
+- [ ] **M2.4** Exponer endpoint (p. ej. `GET /api/partidos/{partidoId}/estadisticas`) con desglose por set y por jugador; evaluar si entra en la pizarra en vivo (`PizarraEnVivoDTO`) sin engordar el snapshot WS.
+- [ ] **M2.5** Verificar consistencia: si falla la estadística, el punto no queda a medias (RNF-02, mismo rollback).
+
+**Listo cuando:** el espectador obtiene estadísticas coherentes con el marcador y los eventos tras N puntos y al finalizar el partido.
+
+### Fase 3 — Autenticación y usuarios (RF-15, RF-17, RF-18; RNF-03/RNF-04)
+
+Objetivo: login real, contraseñas hasheadas y rutas de escritura protegidas. **Sin mails.**
+
+- [ ] **M3.1** Definir mecanismo de sesión/token (RNF-04 habla de tokens; `IniciarSesionDTO`/`SesionIniciadaDTO` ya existen) y roles admin/planillero/invitado.
+- [ ] **M3.2** Agregar `spring-boot-starter-security`: hash de contraseñas (BCrypt), protección de endpoints de escritura y del WS `/ws/partidos/*` (decidir si la pizarra sigue siendo pública para invitados).
+- [ ] **M3.3** Implementar `GestorUsuariosImpl` (login, logout, cambio de contraseña) y `GestorPlanillero` (alta: nombre, apellido, DNI, teléfono, email) sobre `UsuarioRepositoryPort`.
+- [ ] **M3.4** `UsuarioController`: login, logout, cambio de contraseña y alta de planillero (solo admin).
+- [ ] **M3.5** Aprovisionar el primer admin (seed en migración o propiedad de arranque). Documentar.
+- [ ] **M3.6** Tests: login ok/credenciales inválidas, cambio de contraseña, escritura sin token → 401/403, contraseña nunca en claro ni en respuestas.
+
+**Fuera de alcance:** RF-16 y RF-19 (mails); `GestorEmail` sigue vacío.
+**Listo cuando:** un planillero logueado anota; un anónimo no puede escribir pero sí ver pizarra y estadísticas.
+
+### Fase 4 — Integración frontend ↔ backend
+
+Objetivo: la UI real consume la API y el WebSocket; los fixtures salen del camino principal.
+
+- [ ] **M4.1** Ajustar la frontera: `frontend/src/boundary.test.ts` prohíbe `fetch`/`axios`/`WebSocket`; habilitar una capa `api/` + WS y conservar las restricciones que sigan aplicando.
+- [ ] **M4.2** Capa de datos: cliente HTTP (axios o fetch) + react-query; `VITE_API_URL`; proxy de Vite `/api` y `/ws` para desarrollo.
+- [ ] **M4.3** Auth: `LoginPage` real, guardas de rutas admin/scoring, `ChangePasswordPage` real, logout y manejo de 401.
+- [ ] **M4.4** Admin: equipos, jugadores, plantel y partidos (crear/editar/baja).
+- [ ] **M4.5** Scoring: selección de partido, preparación (alineación, saque inicial), anotación de puntos y sustituciones.
+- [ ] **M4.6** Público: listado de partidos, dashboard, pizarra en vivo por WebSocket (reconexión + fallback a `GET /api/partidos/{id}/pizarra`) y estadísticas en vivo.
+- [ ] **M4.7** Torneos: ocultar rutas y navegación del MVP (las páginas quedan como exploración post-MVP).
+
+**Listo cuando:** el golden path completo se puede hacer desde el navegador contra el backend real, con `pnpm test`, lint y build en verde.
+
+### Fase 5 — Operación mínima
+
+- [ ] **M5.1** `Dockerfile` multi-stage del backend + `docker-compose.yml` con app y PostgreSQL.
+- [ ] **M5.2** Actuator + `/actuator/health` (deuda #4).
+- [ ] **M5.3** CORS para el frontend y perfiles `dev`/`prod` (`application-*.yml`), secretos por entorno.
+- [ ] **M5.4** CI en GitHub Actions: `./gradlew test` + `pnpm test`, lint y build (deuda #6).
+- [ ] **M5.5** Fidelidad de tests: Flyway habilitado en tests o Testcontainers con PostgreSQL real (deuda #5).
+
+**Listo cuando:** `docker compose up` levanta app + base, `/actuator/health` da `UP` y el CI queda verde.
+
+## Orden recomendado de arranque
+
+1. Fase 0 — cerrar WIP, listados, edición/baja y plantel.
+2. Fase 1 — crear/listar partido, endpoint de sustituciones y arreglos #8/#3/#11/#2.
+3. Fase 2 — estadísticas.
+4. Fase 3 — auth.
+5. Fase 4 — integración frontend (se puede adelantar un golden path mínimo al cerrar la Fase 1 para destrabar `boundary.test.ts`).
+6. Fase 5 — operación.
+
+## Preguntas pendientes
+
+- Detalle exacto de métricas de RF-14 (categorías y eficacias que exige la UI).
+- ¿Pizarra y estadísticas públicas para invitados sin login? (RF-13/RF-14 dicen que el invitado las ve; falta decidir si el WS queda abierto).
+- ¿Cómo se aprovisiona el primer admin?
