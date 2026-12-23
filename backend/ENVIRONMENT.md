@@ -38,4 +38,4 @@ The `stringtype=unspecified` parameter in the JDBC URL is required so PostgreSQL
 
 Tests use an in-memory H2 database through the `test` profile, so `make test` does not require Docker or PostgreSQL.
 
-Flyway is disabled in the test profile: `src/test/resources/application-test.properties` runs H2 with a hand-maintained `schema.sql` as the schema source (`spring.sql.init.mode=always`). The production migrations live in `src/main/resources/db/migration/` (`V1__esquema_inicial.sql`, `V2__alineacion.sql`); the default profile keeps `spring.flyway.enabled=true`. Because the H2 test schema can drift from the migrations, see `TECHNICAL_DEBT.md` #5.
+Flyway is disabled in the test profile: `src/test/resources/application-test.properties` runs H2 with a hand-maintained `schema.sql` as the schema source (`spring.sql.init.mode=always`). The production migrations live in `src/main/resources/db/migration/` (`V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`); the default profile keeps `spring.flyway.enabled=true`. Because the H2 test schema can drift from the migrations, see `TECHNICAL_DEBT.md` #5.

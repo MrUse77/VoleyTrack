@@ -9,9 +9,9 @@ VoleyTrack es un sistema  de seguimiento de partidos, torneos y estadísticas de
 - Registro y análisis estadístico de partidos
 - Seguimiento de partidos en tiempo real
 
-## Estado actual (2026-12-19)
+## Estado actual (2026-12-23)
 
-- Backend: dominio, persistencia y API REST/WebSocket de partidos operativos; sin auth ni estadísticas expuestas. Ver `AGENTS.md`, `backend/ARCHITECTURE.md` y `backend/TECHNICAL_DEBT.md`.
+- Backend: Fase 0 cerrada (RF-1..RF-5): CRUD de equipos/jugadores/plantel con dorsal y posición por equipo (`miembro_plantel`), API REST/WebSocket de partidos operativos; sin auth ni estadísticas expuestas. Ver `AGENTS.md`, `backend/ARCHITECTURE.md` y `backend/TECHNICAL_DEBT.md`.
 - Frontend: UI implementada sobre fixtures, sin integración con la API todavía. Diseño canónico en `frontend/design/`.
 - Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`.
 - **Torneos: fuera del MVP** (las páginas de torneos del frontend son post-MVP).
@@ -58,15 +58,15 @@ No aplica
 
 ### RF-1: Alta de Jugador
 
-El sistema voleyTrack debe permitir al usuario administrador registrar un nuevo jugador ingresando: Nombre, Apellido, Fecha de nacimiento, Posición y Dorsal. Ademas de poder vincularlo a un equipo. 
+El sistema voleyTrack debe permitir al usuario administrador registrar un nuevo jugador ingresando: Nombre, Apellido y Fecha de nacimiento. El dorsal y la posición no son datos del jugador: se definen por equipo al vincularlo a un equipo (RF-5) o al crear el equipo con sus jugadores (RF-3).
 
 ### RF-2: Gestión de Jugador
 
-El sistema voleyTrack debe permitir al usuario administrador modificar los datos de un jugador existente, realizar una “baja lógica” y poder vincularlo a un equipo.
+El sistema voleyTrack debe permitir al usuario administrador modificar los datos de un jugador existente, realizar una “baja lógica” y poder vincularlo a un equipo. El dorsal y la posición que usa en cada equipo se definen en la vinculación (RF-5).
 
 ### RF-3: Alta de Equipo
 
-El sistema voleyTrack debe permitir al usuario administrador registrar un nuevo equipo ingresando: Nombre del club y Entrenador.
+El sistema voleyTrack debe permitir al usuario administrador registrar un nuevo equipo ingresando: Nombre del club y Entrenador. Puede incluir jugadores nuevos indicando el dorsal y la posición que usarán en el equipo.
 
 ### RF-4: Gestión de Equipo
 
@@ -74,7 +74,7 @@ El sistema voleyTrack debe permitir al usuario administrador modificar los datos
 
 ### RF-5: Conformación de plantel
 
-El sistema voleyTrack debe permitir al usuario administrador asignar y desasignar jugadores existentes a un equipo especifico para conformar su lista de buena fe.
+El sistema voleyTrack debe permitir al usuario administrador asignar y desasignar jugadores existentes a un equipo especifico para conformar su lista de buena fe, indicando el dorsal y la posición que usará el jugador en ese equipo. Un jugador puede pertenecer a más de un equipo con un dorsal y una posición distintos en cada uno.
 
 ### RF-6: Creación del encuentro
 

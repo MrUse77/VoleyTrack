@@ -49,6 +49,7 @@ com.mrusedev.voleytrack/
 | Projections are coined by an expert object | `GestorPizarra` is the Information Expert for the live-board projection (RF-13/RF-14): it builds `PizarraEnVivoDTO` and never sends or persists it. |
 | Push side effects run after commit | `NotificadorPizarraPortImpl` registers a `TransactionSynchronization` and publishes on `afterCommit`: a rolled-back point is never broadcast. |
 | Root application class stays put | `com.mrusedev.voleytrack.VoleytrackApplication` remains at the root package. |
+| Roster is written through `PlantelRepositoryPort` | `EquipoRepositoryPortImpl.guardar` persists only the team row; memberships (dorsal + posición) go through `PlantelRepositoryPort` and are rehydrated on load. |
 
 ## Data flow
 
@@ -69,10 +70,14 @@ application/gestor → application/port/out (NotificadorPizarraPort) → adapter
 |----------|---------|
 | Enums | `Posicion`, `EstadoPartido`, `EstadoSet`, `TipoFundamento`, `TipoSustitucion`, `TipoLado`, `RolUsuario` |
 | Match | `Partido`, `SetPartido`, `Marcador`, `Cambios`, `CantSets`, `Lado` |
-| Team | `Equipo`, `Jugador`, `Plantel`, `Alineacion`, `AlineacionJugador`, `ResultadoAsignacion` |
+| Team | `Equipo`, `Jugador`, `MiembroPlantel`, `Alineacion`, `AlineacionJugador`, `ResultadoAsignacion` |
 | Events | `Evento`, `Sustitucion` |
 | Identity | `Usuario`, `Admin`, `Planillero` |
 | Projection | `Estadistica` |
+
+`MiembroPlantel` (`record MiembroPlantel(Jugador jugador, int dorsal, Posicion posicion)`) is the roster membership: dorsal and posición belong to the membership, not to `Jugador`, so a player can have a different number and role in each team. `Equipo` owns `List<MiembroPlantel>`.
+
+`EquipoRepositoryPortImpl.guardar` persists only the team row; memberships are written exclusively through `PlantelRepositoryPort` (`asignar`, `desasignar`, `actualizarMiembro`) and rehydrated with `listarActivosPorEquipo` when the team is loaded.
 
 ## Error taxonomy
 
