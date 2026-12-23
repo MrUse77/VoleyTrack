@@ -170,4 +170,45 @@ class PlantelPersistenciaIntegrationTest {
 
         assertThat(equipo.getMiembrosActivos()).isEmpty();
     }
+
+    @Test
+    void elEquipoRehidrataElMiembroConDorsalYPosicion() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+
+        Equipo equipo = equipoRepo.buscarPorId(equipoId).orElseThrow();
+
+        assertThat(equipo.getMiembros()).hasSize(1);
+        assertThat(equipo.getMiembros().getFirst().dorsal()).isEqualTo(7);
+        assertThat(equipo.getMiembros().getFirst().posicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
+    }
+
+    @Test
+    void unJugadorPuedeTenerDorsalYPosicionDistintosEnDosEquipos() {
+        Equipo otro = equipoRepo.guardar(new Equipo(UUID.randomUUID(), "Club Otro", "DT2"));
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.asignar(otro.getId(), jugadorId, 9, Posicion.LIBERO);
+
+        MiembroPlantel primero = plantelRepo.listarActivosPorEquipo(equipoId).getFirst();
+        MiembroPlantel segundo = plantelRepo.listarActivosPorEquipo(otro.getId()).getFirst();
+        assertThat(primero.dorsal()).isEqualTo(7);
+        assertThat(primero.posicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
+        assertThat(segundo.dorsal()).isEqualTo(9);
+        assertThat(segundo.posicion()).isEqualTo(Posicion.LIBERO);
+    }
+
+    @Test
+    void actualizarMiembroDeUnEquipoNoAfectaAlOtroEquipo() {
+        Equipo otro = equipoRepo.guardar(new Equipo(UUID.randomUUID(), "Club Otro", "DT2"));
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.asignar(otro.getId(), jugadorId, 9, Posicion.LIBERO);
+
+        plantelRepo.actualizarMiembro(equipoId, jugadorId, 10, Posicion.CENTRAL);
+
+        MiembroPlantel primero = plantelRepo.listarActivosPorEquipo(equipoId).getFirst();
+        MiembroPlantel segundo = plantelRepo.listarActivosPorEquipo(otro.getId()).getFirst();
+        assertThat(primero.dorsal()).isEqualTo(10);
+        assertThat(primero.posicion()).isEqualTo(Posicion.CENTRAL);
+        assertThat(segundo.dorsal()).isEqualTo(9);
+        assertThat(segundo.posicion()).isEqualTo(Posicion.LIBERO);
+    }
 }

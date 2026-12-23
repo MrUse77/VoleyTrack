@@ -1,7 +1,9 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
+import com.mrusedev.voleytrack.application.dto.in.AsignarJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.in.EditarEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarMiembroDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
 import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorEquipoPort;
@@ -56,9 +58,32 @@ public class EquipoController {
   public EquipoDTO actualizarEquipo(@PathVariable UUID equipoId, @RequestBody EditarEquipoDTO equipoActualizado) {
     return gestorEquipoPort.actualizarEquipo(equipoId, equipoActualizado);
   }
+
+
   @DeleteMapping("/{equipoId}")
   public ResponseEntity<Void> darDeBajaEquipo(@PathVariable UUID equipoId) {
     gestorEquipoPort.darDeBajaEquipo(equipoId);
+    return ResponseEntity.noContent().build();
+  }
+  @PostMapping("/{equipoId}/jugadores")
+  public ResponseEntity<MiembroPlantelDTO> asignarJugador(
+      @PathVariable UUID equipoId, @RequestBody AsignarJugadorDTO pedido) {
+    MiembroPlantelDTO creado = gestorEquipoPort.asignarJugador(equipoId, pedido);
+    return ResponseEntity.created(
+            URI.create("/api/equipos/" + equipoId + "/jugadores/" + creado.id()))
+        .body(creado);
+  }
+
+  @PutMapping("/{equipoId}/jugadores/{jugadorId}")
+  public MiembroPlantelDTO actualizarMiembro(
+      @PathVariable UUID equipoId,
+      @PathVariable UUID jugadorId,
+      @RequestBody EditarMiembroDTO pedido) {
+    return gestorEquipoPort.actualizarMiembro(equipoId, jugadorId, pedido);
+  }
+  @DeleteMapping("/{equipoId}/jugadores/{jugadorId}")
+  public ResponseEntity<Void> desasignarJugador(@PathVariable UUID equipoId,@PathVariable UUID jugadorId) {
+     gestorEquipoPort.desasignarJugador(equipoId, jugadorId);
     return ResponseEntity.noContent().build();
   }
 }

@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -23,6 +24,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -245,5 +247,147 @@ class EquipoControllerTest {
 		mockMvc.perform(delete("/api/equipos/{equipoId}", id))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.mensaje").value("Equipo no encontrado: " + id));
+	}
+
+	@Test
+	void asignarJugadorDevuelve201ConElMiembro() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		when(gestorEquipoPort.asignarJugador(eq(equipoId), any()))
+				.thenReturn(new MiembroPlantelDTO(jugadorId, "Ana", "Perez", "2000-01-01", "LIBERO", 8, true));
+
+		mockMvc.perform(post("/api/equipos/{equipoId}/jugadores", equipoId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"jugadorId":"%s","dorsal":8,"posicion":"LIBERO"}""".formatted(jugadorId)))
+				.andExpect(status().isCreated())
+				.andExpect(header().string("Location", containsString("/api/equipos/" + equipoId + "/jugadores/" + jugadorId)))
+				.andExpect(jsonPath("$.id").value(jugadorId.toString()))
+				.andExpect(jsonPath("$.nombre").value("Ana"))
+				.andExpect(jsonPath("$.dorsal").value(8))
+				.andExpect(jsonPath("$.posicion").value("LIBERO"))
+				.andExpect(jsonPath("$.activo").value(true));
+
+		verify(gestorEquipoPort).asignarJugador(eq(equipoId), any());
+	}
+
+	@Test
+	void asignarJugadorConEquipoInexistenteDevuelve404ConMensaje() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		when(gestorEquipoPort.asignarJugador(eq(equipoId), any()))
+				.thenThrow(new RecursoNoEncontradoException("Equipo no encontrado: " + equipoId));
+
+		mockMvc.perform(post("/api/equipos/{equipoId}/jugadores", equipoId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"jugadorId":"%s","dorsal":8,"posicion":"LIBERO"}""".formatted(jugadorId)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.mensaje").value("Equipo no encontrado: " + equipoId));
+	}
+
+	@Test
+	void asignarJugadorConDorsalDuplicadoDevuelve409() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		when(gestorEquipoPort.asignarJugador(eq(equipoId), any()))
+				.thenThrow(new com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException(
+						"El dorsal 8 está repetido en el plantel del equipo"));
+
+		mockMvc.perform(post("/api/equipos/{equipoId}/jugadores", equipoId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"jugadorId":"%s","dorsal":8,"posicion":"LIBERO"}""".formatted(jugadorId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.mensaje").value("El dorsal 8 está repetido en el plantel del equipo"));
+	}
+
+	@Test
+	void asignarJugadorConPosicionInvalidaDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		when(gestorEquipoPort.asignarJugador(eq(equipoId), any()))
+				.thenThrow(new IllegalArgumentException("Posición inválida: VOLADOR"));
+
+		mockMvc.perform(post("/api/equipos/{equipoId}/jugadores", equipoId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"jugadorId":"%s","dorsal":8,"posicion":"VOLADOR"}""".formatted(jugadorId)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400));
+	}
+
+	@Test
+	void actualizarMiembroDevuelve200ConElMiembroActualizado() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		when(gestorEquipoPort.actualizarMiembro(eq(equipoId), eq(jugadorId), any()))
+				.thenReturn(new MiembroPlantelDTO(jugadorId, "Ana", "Perez", "2000-01-01", "LIBERO", 9, true));
+
+		mockMvc.perform(put("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"dorsal":9,"posicion":"LIBERO"}"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(jugadorId.toString()))
+				.andExpect(jsonPath("$.dorsal").value(9))
+				.andExpect(jsonPath("$.posicion").value("LIBERO"));
+
+		verify(gestorEquipoPort).actualizarMiembro(eq(equipoId), eq(jugadorId), any());
+	}
+
+	@Test
+	void actualizarMiembroInexistenteDevuelve404ConMensaje() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		when(gestorEquipoPort.actualizarMiembro(eq(equipoId), eq(jugadorId), any()))
+				.thenThrow(new RecursoNoEncontradoException(
+						"El jugador no pertenece al equipo: " + jugadorId));
+
+		mockMvc.perform(put("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"dorsal":9,"posicion":"LIBERO"}"""))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.mensaje").value("El jugador no pertenece al equipo: " + jugadorId));
+	}
+
+	@Test
+	void actualizarMiembroConDorsalDuplicadoDevuelve409() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		when(gestorEquipoPort.actualizarMiembro(eq(equipoId), eq(jugadorId), any()))
+				.thenThrow(new com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException(
+						"El dorsal 9 está repetido en el plantel del equipo"));
+
+		mockMvc.perform(put("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId)
+						.contentType(APPLICATION_JSON)
+						.content("""
+								{"dorsal":9,"posicion":"LIBERO"}"""))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.mensaje").value("El dorsal 9 está repetido en el plantel del equipo"));
+	}
+
+	@Test
+	void desasignarJugadorDevuelve204() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+
+		mockMvc.perform(delete("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId))
+				.andExpect(status().isNoContent());
+
+		verify(gestorEquipoPort).desasignarJugador(equipoId, jugadorId);
+	}
+
+	@Test
+	void desasignarJugadorNoMiembroDevuelve404ConMensaje() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorId = UUID.randomUUID();
+		doThrow(new RecursoNoEncontradoException("El jugador no pertenece al equipo: " + jugadorId))
+				.when(gestorEquipoPort).desasignarJugador(equipoId, jugadorId);
+
+		mockMvc.perform(delete("/api/equipos/{equipoId}/jugadores/{jugadorId}", equipoId, jugadorId))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.mensaje").value("El jugador no pertenece al equipo: " + jugadorId));
 	}
 }

@@ -53,6 +53,7 @@ public class Equipo {
                 .toList();
     }
 
+
     /**
      * Suma un jugador al plantel validando la regla del CU-11: un dorsal no se repite entre los
      * jugadores activos del equipo. Devuelve el motivo cuando no lo agrega.
@@ -111,8 +112,9 @@ public class Equipo {
                         "El jugador no pertenece al equipo: " + jugador.getId()));
     }
 
-    public void removerJugador(Jugador jugador) {
-        miembros.removeIf(m -> m.jugador().equals(jugador));
+    public boolean removerJugador(Jugador jugador) {
+
+        return miembros.removeIf(m -> m.jugador().equals(jugador));
     }
 
     public void desactivar() {

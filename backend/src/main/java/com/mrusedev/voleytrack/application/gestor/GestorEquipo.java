@@ -1,10 +1,13 @@
 package com.mrusedev.voleytrack.application.gestor;
 
+import com.mrusedev.voleytrack.application.dto.in.AsignarJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.in.CrearJugadorEnEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.in.EditarEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarMiembroDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoActivoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
+import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException;
 import com.mrusedev.voleytrack.application.port.in.GestorEquipoPort;
@@ -75,6 +78,8 @@ public class GestorEquipo implements GestorEquipoPort {
     return aDTO(guardado);
   }
 
+
+
   @Override
   public EquipoDTO obtenerEquipo(UUID id) {
     return aDTO(
@@ -133,6 +138,85 @@ public class GestorEquipo implements GestorEquipoPort {
 
     }
 
+    @Override
+    @Transactional
+    public MiembroPlantelDTO asignarJugador(UUID equipoId, AsignarJugadorDTO pedido) {
+      Equipo equipo  =
+        equipoRepo
+            .buscarPorId(equipoId)
+            .orElseThrow(() -> new RecursoNoEncontradoException("Equipo no encontrado: " + equipoId));
+      if(!equipo.isActivo()){
+        throw new ReglaDeNegocioException("El equipo está inactivo");
+      }
+      Jugador jugador = jugadorRepo.buscarPorId(pedido.jugadorId()).orElseThrow(()->new RecursoNoEncontradoException("Jugador no encontrado: "+pedido.jugadorId()));
+      if(!jugador.isActivo()){
+        throw new ReglaDeNegocioException("El jugador está inactivo");
+      }
+      Posicion pos= Posicion.desde(pedido.posicion());
+      ResultadoAsignacion res = equipo.agregarJugador(jugador, pedido.dorsal(), pos);
+      if(res==ResultadoAsignacion.DORSAL_DUPLICADO){
+        throw new ReglaDeNegocioException("El dorsal "+pedido.dorsal()+" está repetido en el plantel del equipo");
+      }else if(res == ResultadoAsignacion.YA_EN_EL_PLANTEL){
+        throw new ReglaDeNegocioException("El jugador ya pertenece al equipo");
+      }
+      plantelRepo.asignar(equipoId, pedido.jugadorId(), pedido.dorsal(), pos);
+
+      return aMiembroDTO(jugador, pedido.posicion(), pedido.dorsal());
+
+    }
+  @Override
+  @Transactional
+  public void desasignarJugador(UUID equipoId, UUID jugadorId){
+      Equipo equipo  =
+        equipoRepo
+            .buscarPorId(equipoId)
+            .orElseThrow(() -> new RecursoNoEncontradoException("Equipo no encontrado: " + equipoId));
+      if(!equipo.isActivo()){
+        throw new ReglaDeNegocioException("El equipo está inactivo");
+      }
+      Jugador jugador = jugadorRepo.buscarPorId(jugadorId).orElseThrow(()->new RecursoNoEncontradoException("Jugador no encontrado: "+jugadorId));
+        if (!jugador.isActivo()) {
+            throw new ReglaDeNegocioException("El jugador está inactivo");
+        }
+    if(!equipo.removerJugador(jugador)){
+      throw new RecursoNoEncontradoException("El jugador no pertenece al equipo: " + jugadorId);
+    }
+    plantelRepo.desasignar(equipoId, jugadorId);
+  }
+
+  @Override
+  @Transactional
+  public MiembroPlantelDTO actualizarMiembro(UUID equipoId, UUID jugadorId, EditarMiembroDTO pedido){
+      Equipo equipo  =
+        equipoRepo
+            .buscarPorId(equipoId)
+            .orElseThrow(() -> new RecursoNoEncontradoException("Equipo no encontrado: " + equipoId));
+      if(!equipo.isActivo()){
+        throw new ReglaDeNegocioException("El equipo está inactivo");
+      }
+      Jugador jugador = jugadorRepo.buscarPorId(jugadorId).orElseThrow(()->new RecursoNoEncontradoException("Jugador no encontrado: "+jugadorId));
+        if (!jugador.isActivo()) {
+            throw new ReglaDeNegocioException("El jugador está inactivo");
+        }
+    Posicion posicion = Posicion.desde(pedido.posicion());
+    int dorsal = pedido.dorsal();
+
+    ResultadoAsignacion resultado;
+    try {
+      resultado = equipo.actualizarMiembro(jugador, dorsal, posicion);
+    } catch (IllegalStateException e) {
+      throw new RecursoNoEncontradoException(e.getMessage());
+    }
+
+    if (resultado == ResultadoAsignacion.DORSAL_DUPLICADO) {
+      throw new ReglaDeNegocioException(
+        "El dorsal " + dorsal + " está repetido en el plantel del equipo");
+    }
+
+    plantelRepo.actualizarMiembro(equipoId, jugadorId, dorsal, posicion);
+    return aMiembroDTO(jugador, pedido.posicion(), pedido.dorsal());
+  }
+
   private static Jugador jugadorDe(CrearJugadorEnEquipoDTO pedido) {
     return new Jugador(
         UUID.randomUUID(),
@@ -145,8 +229,13 @@ public class GestorEquipo implements GestorEquipoPort {
     return new EquipoActivoDTO(equipo.getId(), equipo.getNombreClub(), equipo.getEntrenador());
   }
 
+  private static MiembroPlantelDTO aMiembroDTO( Jugador jugador, String posicion, int dorsal) {
+    return new MiembroPlantelDTO(jugador.getId(), jugador.getNombre(), jugador.getApellido(), jugador.getFechaNacimiento().toString(),posicion, dorsal, jugador.isActivo());
+  }
+
   private static EquipoDTO aDTO(Equipo equipo) {
     return new EquipoDTO(equipo.getId(), equipo.getNombreClub(), equipo.getEntrenador(), equipo.isActivo());
   }
+
 
 }

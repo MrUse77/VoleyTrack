@@ -6,15 +6,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.mrusedev.voleytrack.application.dto.in.AsignarJugadorDTO;
 import com.mrusedev.voleytrack.application.dto.in.CrearEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.in.CrearJugadorEnEquipoDTO;
 import com.mrusedev.voleytrack.application.dto.in.EditarEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.in.EditarMiembroDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoActivoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquipoDTO;
+import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException;
 import com.mrusedev.voleytrack.application.port.out.EquipoRepositoryPort;
@@ -289,5 +293,259 @@ class GestorEquipoTest {
 
         assertThatCode(() -> gestor.darDeBajaEquipo(id)).doesNotThrowAnyException();
         assertThat(equipo.isActivo()).isFalse();
+    }
+
+    private static Jugador jugadorPersistido(UUID id, String nombre) {
+        return new Jugador(id, nombre, "Perez", LocalDate.of(2000, 1, 1));
+    }
+
+    @Test
+    void asignarJugadorDevuelveElMiembroYLoPersiste() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+        when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        MiembroPlantelDTO dto =
+                gestor.asignarJugador(equipoId, new AsignarJugadorDTO(jugadorId, 8, "LIBERO"));
+
+        assertThat(dto.id()).isEqualTo(jugadorId);
+        assertThat(dto.nombre()).isEqualTo("Ana");
+        assertThat(dto.apellido()).isEqualTo("Perez");
+        assertThat(dto.fechaNacimiento()).isEqualTo("2000-01-01");
+        assertThat(dto.posicion()).isEqualTo("LIBERO");
+        assertThat(dto.dorsal()).isEqualTo(8);
+        assertThat(dto.activo()).isTrue();
+        verify(plantelRepo).asignar(equipoId, jugadorId, 8, Posicion.LIBERO);
+        assertThat(equipo.dorsalDe(jugador)).isEqualTo(8);
+    }
+
+    @Test
+    void asignarJugadorConEquipoInexistenteLanzaRecursoNoEncontrado() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(
+                        () -> gestor.asignarJugador(
+                                equipoId, new AsignarJugadorDTO(jugadorId, 8, "LIBERO")))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Equipo no encontrado: " + equipoId);
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void asignarJugadorConEquipoInactivoLanzaReglaDeNegocio() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        equipo.desactivar();
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+
+        assertThatThrownBy(
+                        () -> gestor.asignarJugador(
+                                equipoId, new AsignarJugadorDTO(jugadorId, 8, "LIBERO")))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El equipo está inactivo");
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void asignarJugadorConJugadorInexistenteLanzaRecursoNoEncontrado() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(equipoId))
+                .thenReturn(Optional.of(new Equipo(equipoId, "Club Local", "DT")));
+        when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(
+                        () -> gestor.asignarJugador(
+                                equipoId, new AsignarJugadorDTO(jugadorId, 8, "LIBERO")))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Jugador no encontrado: " + jugadorId);
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void asignarJugadorConJugadorInactivoLanzaReglaDeNegocio() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        jugador.desactivar();
+        when(equipoRepo.buscarPorId(equipoId))
+                .thenReturn(Optional.of(new Equipo(equipoId, "Club Local", "DT")));
+        when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        assertThatThrownBy(
+                        () -> gestor.asignarJugador(
+                                equipoId, new AsignarJugadorDTO(jugadorId, 8, "LIBERO")))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El jugador está inactivo");
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void asignarJugadorConDorsalDuplicadoLanzaReglaDeNegocio() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        equipo.agregarJugador(
+                jugadorPersistido(UUID.randomUUID(), "Beto"), 8, Posicion.PUNTA_RECEPTOR);
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+        when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        assertThatThrownBy(
+                        () -> gestor.asignarJugador(
+                                equipoId, new AsignarJugadorDTO(jugadorId, 8, "LIBERO")))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El dorsal 8 está repetido en el plantel del equipo");
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void asignarJugadorQueYaPerteneceAlEquipoLanzaReglaDeNegocio() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        equipo.agregarJugador(jugador, 7, Posicion.PUNTA_RECEPTOR);
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+        when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        assertThatThrownBy(
+                        () -> gestor.asignarJugador(
+                                equipoId, new AsignarJugadorDTO(jugadorId, 8, "LIBERO")))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El jugador ya pertenece al equipo");
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void asignarJugadorConPosicionDesconocidaNoPersiste() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        lenient()
+                .when(equipoRepo.buscarPorId(equipoId))
+                .thenReturn(Optional.of(new Equipo(equipoId, "Club Local", "DT")));
+        lenient()
+                .when(jugadorRepo.buscarPorId(jugadorId))
+                .thenReturn(Optional.of(jugadorPersistido(jugadorId, "Ana")));
+
+        assertThatThrownBy(
+                        () -> gestor.asignarJugador(
+                                equipoId, new AsignarJugadorDTO(jugadorId, 8, "VOLADOR")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Posición inválida: VOLADOR");
+        verify(plantelRepo, never()).asignar(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void desasignarJugadorQuitaLaMembresia() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        equipo.agregarJugador(jugador, 7, Posicion.PUNTA_RECEPTOR);
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+        lenient().when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        gestor.desasignarJugador(equipoId, jugadorId);
+
+        verify(plantelRepo).desasignar(equipoId, jugadorId);
+    }
+
+    @Test
+    void desasignarJugadorQueNoPerteneceAlEquipoLanzaRecursoNoEncontrado() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(equipoId))
+                .thenReturn(Optional.of(new Equipo(equipoId, "Club Local", "DT")));
+        lenient()
+                .when(jugadorRepo.buscarPorId(jugadorId))
+                .thenReturn(Optional.of(jugadorPersistido(jugadorId, "Ana")));
+
+        assertThatThrownBy(() -> gestor.desasignarJugador(equipoId, jugadorId))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("El jugador no pertenece al equipo: " + jugadorId);
+        verify(plantelRepo, never()).desasignar(any(), any());
+    }
+
+    @Test
+    void actualizarMiembroDevuelveElMiembroActualizado() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        equipo.agregarJugador(jugador, 7, Posicion.PUNTA_RECEPTOR);
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+        when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        MiembroPlantelDTO dto =
+                gestor.actualizarMiembro(
+                        equipoId, jugadorId, new EditarMiembroDTO(9, "LIBERO"));
+
+        assertThat(dto.id()).isEqualTo(jugadorId);
+        assertThat(dto.dorsal()).isEqualTo(9);
+        assertThat(dto.posicion()).isEqualTo("LIBERO");
+        verify(plantelRepo).actualizarMiembro(equipoId, jugadorId, 9, Posicion.LIBERO);
+        assertThat(equipo.dorsalDe(jugador)).isEqualTo(9);
+    }
+
+    @Test
+    void actualizarMiembroConDorsalDuplicadoLanzaReglaDeNegocio() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        equipo.agregarJugador(jugador, 7, Posicion.PUNTA_RECEPTOR);
+        equipo.agregarJugador(
+                jugadorPersistido(UUID.randomUUID(), "Beto"), 9, Posicion.CENTRAL);
+        when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+        when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        assertThatThrownBy(
+                        () -> gestor.actualizarMiembro(
+                                equipoId, jugadorId, new EditarMiembroDTO(9, "LIBERO")))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El dorsal 9 está repetido en el plantel del equipo");
+        verify(plantelRepo, never()).actualizarMiembro(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void actualizarMiembroDeJugadorQueNoPerteneceLanzaRecursoNoEncontrado() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(equipoId))
+                .thenReturn(Optional.of(new Equipo(equipoId, "Club Local", "DT")));
+        when(jugadorRepo.buscarPorId(jugadorId))
+                .thenReturn(Optional.of(jugadorPersistido(jugadorId, "Ana")));
+
+        assertThatThrownBy(
+                        () -> gestor.actualizarMiembro(
+                                equipoId, jugadorId, new EditarMiembroDTO(9, "LIBERO")))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("El jugador no pertenece al equipo: " + jugadorId);
+        verify(plantelRepo, never()).actualizarMiembro(any(), any(), anyInt(), any());
+    }
+
+    @Test
+    void actualizarMiembroConPosicionDesconocidaNoPersiste() {
+        UUID equipoId = UUID.randomUUID();
+        UUID jugadorId = UUID.randomUUID();
+        Jugador jugador = jugadorPersistido(jugadorId, "Ana");
+        Equipo equipo = new Equipo(equipoId, "Club Local", "DT");
+        equipo.agregarJugador(jugador, 7, Posicion.PUNTA_RECEPTOR);
+        lenient().when(equipoRepo.buscarPorId(equipoId)).thenReturn(Optional.of(equipo));
+        lenient().when(jugadorRepo.buscarPorId(jugadorId)).thenReturn(Optional.of(jugador));
+
+        assertThatThrownBy(
+                        () -> gestor.actualizarMiembro(
+                                equipoId, jugadorId, new EditarMiembroDTO(9, "VOLADOR")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Posición inválida: VOLADOR");
+        verify(plantelRepo, never()).actualizarMiembro(any(), any(), anyInt(), any());
     }
 }
