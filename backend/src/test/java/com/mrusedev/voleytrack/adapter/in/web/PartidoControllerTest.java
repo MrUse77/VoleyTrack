@@ -1,22 +1,34 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
+import com.mrusedev.voleytrack.application.dto.in.CrearPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.DatosInicioPartidoDTO;
+import com.mrusedev.voleytrack.application.dto.out.PartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PizarraEnVivoDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
 import com.mrusedev.voleytrack.application.port.in.GestorPizarraPort;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -95,5 +107,117 @@ class PartidoControllerTest {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.status").value(409))
 				.andExpect(jsonPath("$.error").value("Conflict"));
+	}
+
+	@Test
+	void crearPartidoDevuelve201ConElPartidoCreado() throws Exception {
+		UUID localId = UUID.randomUUID();
+		UUID visitanteId = UUID.randomUUID();
+		UUID partidoId = UUID.randomUUID();
+		LocalDateTime fechaHora = LocalDateTime.of(2026, 12, 23, 18, 30);
+		when(gestorPartidoPort.crearPartido(any(CrearPartidoDTO.class)))
+				.thenReturn(new PartidoDTO(partidoId, localId, "Club A", visitanteId, "Club B",
+						fechaHora, "PROGRAMADO"));
+
+		mockMvc.perform(post("/api/partidos")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoLocalId":"%s","equipoVisitanteId":"%s","fechaHora":"2026-12-23T18:30:00"}"""
+							.formatted(localId, visitanteId)))
+				.andExpect(status().isCreated())
+				.andExpect(header().string("Location", containsString("/api/partidos/" + partidoId)))
+				.andExpect(jsonPath("$.id").value(partidoId.toString()))
+				.andExpect(jsonPath("$.equipoLocalId").value(localId.toString()))
+				.andExpect(jsonPath("$.equipoLocalNombre").value("Club A"))
+				.andExpect(jsonPath("$.equipoVisitanteId").value(visitanteId.toString()))
+				.andExpect(jsonPath("$.equipoVisitanteNombre").value("Club B"))
+				.andExpect(jsonPath("$.fechaHora").value("2026-12-23T18:30:00"))
+				.andExpect(jsonPath("$.estado").value("PROGRAMADO"));
+
+		ArgumentCaptor<CrearPartidoDTO> captor = ArgumentCaptor.forClass(CrearPartidoDTO.class);
+		verify(gestorPartidoPort).crearPartido(captor.capture());
+		CrearPartidoDTO enviado = captor.getValue();
+		assertThat(enviado.equipoLocalId()).isEqualTo(localId);
+		assertThat(enviado.equipoVisitanteId()).isEqualTo(visitanteId);
+		assertThat(enviado.fechaHora()).isEqualTo(fechaHora);
+	}
+
+	@Test
+	void crearPartidoSinEquipoLocalDevuelve400() throws Exception {
+		mockMvc.perform(post("/api/partidos")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoVisitanteId":"%s","fechaHora":"2026-12-23T18:30:00"}"""
+							.formatted(UUID.randomUUID())))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorPartidoPort);
+	}
+
+	@Test
+	void crearPartidoSinEquipoVisitanteDevuelve400() throws Exception {
+		mockMvc.perform(post("/api/partidos")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoLocalId":"%s","fechaHora":"2026-12-23T18:30:00"}"""
+							.formatted(UUID.randomUUID())))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorPartidoPort);
+	}
+
+	@Test
+	void crearPartidoSinFechaHoraDevuelve400() throws Exception {
+		mockMvc.perform(post("/api/partidos")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoLocalId":"%s","equipoVisitanteId":"%s"}"""
+							.formatted(UUID.randomUUID(), UUID.randomUUID())))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorPartidoPort);
+	}
+
+	@Test
+	void crearPartidoConEquipoInexistenteDevuelve404ConMensaje() throws Exception {
+		UUID localId = UUID.randomUUID();
+		UUID visitanteId = UUID.randomUUID();
+		when(gestorPartidoPort.crearPartido(any(CrearPartidoDTO.class)))
+				.thenThrow(new RecursoNoEncontradoException("Equipo no encontrado: " + localId));
+
+		mockMvc.perform(post("/api/partidos")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoLocalId":"%s","equipoVisitanteId":"%s","fechaHora":"2026-12-23T18:30:00"}"""
+							.formatted(localId, visitanteId)))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.status").value(404))
+				.andExpect(jsonPath("$.error").value("Not Found"))
+				.andExpect(jsonPath("$.mensaje").value("Equipo no encontrado: " + localId));
+	}
+
+	@Test
+	void crearPartidoConEquiposIgualesDevuelve409ConMensaje() throws Exception {
+		UUID localId = UUID.randomUUID();
+		when(gestorPartidoPort.crearPartido(any(CrearPartidoDTO.class)))
+				.thenThrow(new ReglaDeNegocioException(
+						"El equipo local y el equipo visitante no pueden ser el mismo"));
+
+		mockMvc.perform(post("/api/partidos")
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoLocalId":"%s","equipoVisitanteId":"%s","fechaHora":"2026-12-23T18:30:00"}"""
+							.formatted(localId, localId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.error").value("Conflict"))
+				.andExpect(jsonPath("$.mensaje")
+						.value("El equipo local y el equipo visitante no pueden ser el mismo"));
 	}
 }

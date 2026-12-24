@@ -31,6 +31,17 @@ public class Partido {
         this.lados = List.of(ladoLocal, ladoVisitante);
         this.sets = new ArrayList<>();
     }
+    public Partido( LocalDateTime fechaHora, Equipo equipoLocal, Equipo equipoVisitante, int cantSets) {
+        this.id = UUID.randomUUID();
+        this.fechaHora = fechaHora;
+        this.estado = EstadoPartido.PROGRAMADO;
+        this.cantSets = new CantSets(cantSets);
+
+        Lado ladoLocal = new Lado(TipoLado.LOCAL, equipoLocal);
+        Lado ladoVisitante = new Lado(TipoLado.VISITANTE, equipoVisitante);
+        this.lados = List.of(ladoLocal, ladoVisitante);
+        this.sets = new ArrayList<>();
+    }
 
     public UUID getId() { return id; }
 

@@ -1,5 +1,6 @@
 package com.mrusedev.voleytrack.application.port.in;
 
+import com.mrusedev.voleytrack.application.dto.in.CrearPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.DatosInicioPartidoDTO;
@@ -8,11 +9,15 @@ import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
 import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.dto.in.JugadorEnPosicion;
 import com.mrusedev.voleytrack.application.dto.out.OpcionesPuntoDTO;
+import com.mrusedev.voleytrack.application.dto.out.PartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PizarraEnVivoDTO;
 import java.util.List;
 import java.util.UUID;
 
 public interface GestorPartidoPort {
+
+    PartidoDTO crearPartido(CrearPartidoDTO pedido);
+    List<PartidoDTO> listarPartidos();
 
   DatosInicioPartidoDTO cargarDatosInicio(UUID partidoId);
 

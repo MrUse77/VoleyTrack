@@ -1,12 +1,14 @@
 package com.mrusedev.voleytrack.application.port.in;
 
+import com.mrusedev.voleytrack.application.dto.in.CrearPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquiposDTO;
 import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
 import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.dto.out.OpcionesPuntoDTO;
-import com.mrusedev.voleytrack.application.gestor.GestorPartidoImpl;
+import com.mrusedev.voleytrack.application.dto.out.PartidoDTO;
+import com.mrusedev.voleytrack.application.gestor.GestorPartido;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -43,6 +45,7 @@ class GestorPartidoPortContractTest {
         assertSignature("cargarOpcionesPunto", OpcionesPuntoDTO.class, UUID.class, UUID.class);
         assertSignature("confirmarPunto", ConfirmacionDTO.class,
                 UUID.class, UUID.class, UUID.class, String.class);
+        assertSignature("crearPartido", PartidoDTO.class, CrearPartidoDTO.class);
 
         Arrays.stream(GestorPartidoPort.class.getDeclaredMethods())
                 .flatMap(method -> Arrays.stream(method.getGenericParameterTypes()))
@@ -52,12 +55,12 @@ class GestorPartidoPortContractTest {
                 .map(Method::getGenericReturnType)
                 .map(type -> type.getTypeName())
                 .forEach(type -> assertThat(type).doesNotContain("com.mrusedev.voleytrack.domain"));
-        Arrays.stream(GestorPartidoImpl.class.getDeclaredMethods())
+        Arrays.stream(GestorPartido.class.getDeclaredMethods())
                 .filter(method -> Modifier.isPublic(method.getModifiers()))
                 .flatMap(method -> Arrays.stream(method.getGenericParameterTypes()))
                 .map(type -> type.getTypeName())
                 .forEach(type -> assertThat(type).doesNotContain("com.mrusedev.voleytrack.domain"));
-        Arrays.stream(GestorPartidoImpl.class.getDeclaredMethods())
+        Arrays.stream(GestorPartido.class.getDeclaredMethods())
                 .filter(method -> Modifier.isPublic(method.getModifiers()))
                 .map(Method::getGenericReturnType)
                 .map(type -> type.getTypeName())

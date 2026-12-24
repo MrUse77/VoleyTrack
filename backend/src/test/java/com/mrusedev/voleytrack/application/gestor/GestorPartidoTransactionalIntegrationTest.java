@@ -36,7 +36,7 @@ class GestorPartidoTransactionalIntegrationTest {
     private JugadorRepositoryPort jugadorRepo;
 
     @Autowired
-    private GestorPartidoImpl gestor;
+    private GestorPartido gestor;
 
     /** Replaced with a mock so guardar() throws — simulates a DB failure
      *  that must roll back the entire @Transactional unit. */

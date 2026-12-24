@@ -15,9 +15,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
+import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -43,7 +46,7 @@ class GestorPartidoTest {
     @Mock private GestorPizarraPort gestorPizarra;
 
     @InjectMocks
-    private GestorPartidoImpl gestor;
+    private GestorPartido gestor;
 
     private Equipo equipoLocal;
     private Equipo equipoVisitante;
@@ -712,5 +715,94 @@ class GestorPartidoTest {
         assertThatThrownBy(() -> gestor.cargarOpcionesPunto(set.getId(), equipoId))
                 .isInstanceOf(RecursoNoEncontradoException.class)
                 .hasMessage("Equipo no encontrado: " + equipoId);
+    }
+
+    // ── RF-6: crearPartido ──
+
+    @Test
+    void crearPartidoCreaPartidoProgramadoYPersisteConLadosCorrectos() {
+        LocalDateTime fechaHora = LocalDateTime.of(2026, 12, 30, 20, 0);
+        when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
+        when(equipoRepo.buscarPorId(equipoVisitante.getId())).thenReturn(Optional.of(equipoVisitante));
+        when(partidoRepo.guardar(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        PartidoDTO dto = gestor.crearPartido(
+                new CrearPartidoDTO(equipoLocal.getId(), equipoVisitante.getId(), fechaHora, null));
+
+        assertThat(dto.id()).isNotNull();
+        assertThat(dto.equipoLocalId()).isEqualTo(equipoLocal.getId());
+        assertThat(dto.equipoLocalNombre()).isEqualTo("Club Local");
+        assertThat(dto.equipoVisitanteId()).isEqualTo(equipoVisitante.getId());
+        assertThat(dto.equipoVisitanteNombre()).isEqualTo("Club Visitante");
+        assertThat(dto.fechaHora()).isEqualTo(fechaHora);
+        assertThat(dto.estado()).isEqualTo("PROGRAMADO");
+
+        ArgumentCaptor<Partido> captor = ArgumentCaptor.forClass(Partido.class);
+        verify(partidoRepo).guardar(captor.capture());
+        Partido guardado = captor.getValue();
+        assertThat(guardado.getEstado()).isEqualTo(EstadoPartido.PROGRAMADO);
+        assertThat(guardado.getFechaHora()).isEqualTo(fechaHora);
+        assertThat(guardado.getCantSets().getCantidad()).isEqualTo(5);
+        Lado ladoLocal = guardado.getLados().stream()
+                .filter(l -> l.getTipo() == TipoLado.LOCAL).findFirst().orElseThrow();
+        Lado ladoVisitante = guardado.getLados().stream()
+                .filter(l -> l.getTipo() == TipoLado.VISITANTE).findFirst().orElseThrow();
+        assertThat(ladoLocal.getEquipo().getId()).isEqualTo(equipoLocal.getId());
+        assertThat(ladoVisitante.getEquipo().getId()).isEqualTo(equipoVisitante.getId());
+    }
+
+    @Test
+    void crearPartidoConEquipoLocalInexistenteLanzaRecursoNoEncontradoYSinGuardar() {
+        UUID localId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(localId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                localId, equipoVisitante.getId(), LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Equipo no encontrado: " + localId);
+
+        verify(partidoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void crearPartidoConEquipoVisitanteInexistenteLanzaRecursoNoEncontradoYSinGuardar() {
+        UUID visitanteId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
+        when(equipoRepo.buscarPorId(visitanteId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                equipoLocal.getId(), visitanteId, LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Equipo no encontrado: " + visitanteId);
+
+        verify(partidoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void crearPartidoConMismoEquipoLocalYVisitanteLanzaReglaDeNegocioExceptionYSinGuardar() {
+        UUID mismoEquipoId = equipoLocal.getId();
+        when(equipoRepo.buscarPorId(mismoEquipoId)).thenReturn(Optional.of(equipoLocal));
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                mismoEquipoId, mismoEquipoId, LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El equipo local y el equipo visitante no pueden ser el mismo");
+
+        verify(partidoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void crearPartidoConEquipoInactivoLanzaReglaDeNegocioExceptionYSinGuardar() {
+        equipoVisitante.desactivar();
+        when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
+        when(equipoRepo.buscarPorId(equipoVisitante.getId())).thenReturn(Optional.of(equipoVisitante));
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                equipoLocal.getId(), equipoVisitante.getId(),
+                LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El equipo está inactivo");
+
+        verify(partidoRepo, never()).guardar(any());
     }
 }
