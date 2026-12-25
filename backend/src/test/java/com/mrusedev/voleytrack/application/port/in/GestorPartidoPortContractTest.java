@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
@@ -46,6 +47,11 @@ class GestorPartidoPortContractTest {
         assertSignature("confirmarPunto", ConfirmacionDTO.class,
                 UUID.class, UUID.class, UUID.class, String.class);
         assertSignature("crearPartido", PartidoDTO.class, CrearPartidoDTO.class);
+        Method listarPartidos = method("listarPartidos", String.class, LocalDate.class);
+        assertThat(listarPartidos.getReturnType()).isEqualTo(List.class);
+        assertThat(listarPartidos.getGenericReturnType().getTypeName())
+                .isEqualTo("java.util.List<com.mrusedev.voleytrack.application.dto.out.PartidoDTO>");
+        assertSignature("obtenerPartido", PartidoDTO.class, UUID.class);
 
         Arrays.stream(GestorPartidoPort.class.getDeclaredMethods())
                 .flatMap(method -> Arrays.stream(method.getGenericParameterTypes()))

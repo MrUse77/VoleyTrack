@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -219,5 +220,83 @@ class PartidoControllerTest {
 				.andExpect(jsonPath("$.error").value("Conflict"))
 				.andExpect(jsonPath("$.mensaje")
 						.value("El equipo local y el equipo visitante no pueden ser el mismo"));
+	}
+
+	@Test
+	void listarPartidosSinFiltrosDevuelve200ConElListado() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		UUID localId = UUID.randomUUID();
+		UUID visitanteId = UUID.randomUUID();
+		when(gestorPartidoPort.listarPartidos(null, null))
+				.thenReturn(List.of(new PartidoDTO(partidoId, localId, "Club A", visitanteId, "Club B",
+						LocalDateTime.of(2026, 12, 23, 18, 30), "PROGRAMADO")));
+
+		mockMvc.perform(get("/api/partidos"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$[0].id").value(partidoId.toString()))
+				.andExpect(jsonPath("$[0].equipoLocalId").value(localId.toString()))
+				.andExpect(jsonPath("$[0].equipoLocalNombre").value("Club A"))
+				.andExpect(jsonPath("$[0].equipoVisitanteId").value(visitanteId.toString()))
+				.andExpect(jsonPath("$[0].equipoVisitanteNombre").value("Club B"))
+				.andExpect(jsonPath("$[0].fechaHora").value("2026-12-23T18:30:00"))
+				.andExpect(jsonPath("$[0].estado").value("PROGRAMADO"));
+
+		verify(gestorPartidoPort).listarPartidos(null, null);
+	}
+
+	@Test
+	void listarPartidosConFiltrosDelegaEstadoYFecha() throws Exception {
+		when(gestorPartidoPort.listarPartidos("EN_CURSO", LocalDate.of(2026, 12, 23)))
+				.thenReturn(List.of());
+
+		mockMvc.perform(get("/api/partidos")
+					.param("estado", "EN_CURSO")
+					.param("fecha", "2026-12-23"))
+				.andExpect(status().isOk());
+
+		verify(gestorPartidoPort).listarPartidos("EN_CURSO", LocalDate.of(2026, 12, 23));
+	}
+
+	@Test
+	void listarPartidosConEstadoInvalidoDevuelve400ConMensaje() throws Exception {
+		when(gestorPartidoPort.listarPartidos("X", null))
+				.thenThrow(new IllegalArgumentException("Estado de partido inválido: X"));
+
+		mockMvc.perform(get("/api/partidos")
+					.param("estado", "X"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").value("Estado de partido inválido: X"));
+	}
+
+	@Test
+	void detalleDevuelve200ConElPartido() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		UUID localId = UUID.randomUUID();
+		UUID visitanteId = UUID.randomUUID();
+		when(gestorPartidoPort.obtenerPartido(partidoId))
+				.thenReturn(new PartidoDTO(partidoId, localId, "Club A", visitanteId, "Club B",
+						LocalDateTime.of(2026, 12, 23, 18, 30), "PROGRAMADO"));
+
+		mockMvc.perform(get("/api/partidos/{partidoId}", partidoId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.id").value(partidoId.toString()))
+				.andExpect(jsonPath("$.equipoLocalNombre").value("Club A"))
+				.andExpect(jsonPath("$.equipoVisitanteNombre").value("Club B"))
+				.andExpect(jsonPath("$.estado").value("PROGRAMADO"));
+	}
+
+	@Test
+	void detalleInexistenteDevuelve404ConMensaje() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		when(gestorPartidoPort.obtenerPartido(partidoId))
+				.thenThrow(new RecursoNoEncontradoException("Partido no encontrado: " + partidoId));
+
+		mockMvc.perform(get("/api/partidos/{partidoId}", partidoId))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.status").value(404))
+				.andExpect(jsonPath("$.error").value("Not Found"))
+				.andExpect(jsonPath("$.mensaje").value("Partido no encontrado: " + partidoId));
 	}
 }

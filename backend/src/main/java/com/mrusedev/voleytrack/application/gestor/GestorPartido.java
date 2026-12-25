@@ -38,6 +38,8 @@ import com.mrusedev.voleytrack.domain.Partido;
 import com.mrusedev.voleytrack.domain.SetPartido;
 import com.mrusedev.voleytrack.domain.TipoFundamento;
 import com.mrusedev.voleytrack.domain.TipoLado;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
@@ -361,6 +363,33 @@ public class GestorPartido implements GestorPartidoPort {
         return this.aDTO(partido, local, visitante);
     }
 
+    @Override
+    public List<PartidoDTO> listarPartidos(String estado, LocalDate fecha){
+        EstadoPartido estadoFiltro = estado == null ? null : parsearEstado(estado);
+        Stream<Partido> p = partidoRepo.buscarTodos().stream();
+        if(estadoFiltro != null){
+            p = p.filter(par -> par.getEstado() == estadoFiltro);
+        }
+        if(fecha!=null){
+            p = p.filter(par -> par.getFechaHora().toLocalDate().equals(fecha));
+        }
+        return p.map(GestorPartido::aDTO).toList();
+    }
+    @Override
+    public PartidoDTO obtenerPartido(UUID partidoId){
+        Partido p = buscarPartido(partidoId);
+        Lado local = p.getLados().get(0), visitante = p.getLados().get(1);
+        return this.aDTO(p,local.getEquipo(),visitante.getEquipo());
+    }
+
+    private EstadoPartido parsearEstado(String estado) {
+        try {
+            return EstadoPartido.valueOf(estado);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Estado de partido inválido: " + estado);
+        }
+    }
+
     private Partido buscarPartido(UUID partidoId) {
         return partidoRepo
             .buscarPorId(partidoId)
@@ -446,13 +475,21 @@ public class GestorPartido implements GestorPartidoPort {
             alineacionJugador.isEsTitular());
     }
 
+    private static PartidoDTO aDTO(Partido partido) {
+        Lado local = partido.getLados().stream()
+                .filter(l -> l.getTipo() == TipoLado.LOCAL)
+                .findFirst()
+                .orElseThrow();
+        Lado visitante = partido.getLados().stream()
+                .filter(l -> l.getTipo() == TipoLado.VISITANTE)
+                .findFirst()
+                .orElseThrow();
+        return aDTO(partido, local.getEquipo(), visitante.getEquipo());
+    }
+
     private static PartidoDTO aDTO(Partido partido, Equipo local, Equipo visitante) {
         return new PartidoDTO(partido.getId(), local.getId(), local.getNombreClub(), visitante.getId(), visitante.getNombreClub(), partido.getFechaHora(), partido.getEstado().toString());
     }
 
 
-    @Override
-    public List<PartidoDTO> listarPartidos() {
-        return null;
-    }
 }

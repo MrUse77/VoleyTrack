@@ -805,4 +805,115 @@ class GestorPartidoTest {
 
         verify(partidoRepo, never()).guardar(any());
     }
+
+    // ── RF-7: listarPartidos / obtenerPartido ──
+
+    @Test
+    void listarPartidosSinFiltrosDevuelveTodosLosPartidos() {
+        Partido enCurso = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCurso.iniciar();
+        Partido programado = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        when(partidoRepo.buscarTodos()).thenReturn(List.of(enCurso, programado));
+
+        List<PartidoDTO> partidos = gestor.listarPartidos(null, null);
+
+        assertThat(partidos).hasSize(2);
+        assertThat(partidos).extracting(PartidoDTO::estado)
+                .containsExactly("EN_CURSO", "PROGRAMADO");
+    }
+
+    @Test
+    void listarPartidosFiltraPorEstado() {
+        Partido enCurso = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCurso.iniciar();
+        Partido programado = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        when(partidoRepo.buscarTodos()).thenReturn(List.of(enCurso, programado));
+
+        List<PartidoDTO> partidos = gestor.listarPartidos("EN_CURSO", null);
+
+        assertThat(partidos).hasSize(1);
+        assertThat(partidos.get(0).id()).isEqualTo(enCurso.getId());
+        assertThat(partidos.get(0).estado()).isEqualTo("EN_CURSO");
+    }
+
+    @Test
+    void listarPartidosFiltraPorFechaDelDia() {
+        Partido del20 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 20, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        Partido del21 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 21, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        when(partidoRepo.buscarTodos()).thenReturn(List.of(del20, del21));
+
+        List<PartidoDTO> partidos = gestor.listarPartidos(null, LocalDate.of(2026, 12, 20));
+
+        assertThat(partidos).hasSize(1);
+        assertThat(partidos.get(0).id()).isEqualTo(del20.getId());
+        assertThat(partidos.get(0).fechaHora()).isEqualTo(LocalDateTime.of(2026, 12, 20, 20, 0));
+    }
+
+    @Test
+    void listarPartidosCombinaFiltroDeEstadoYFecha() {
+        Partido enCursoDel20 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 20, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCursoDel20.iniciar();
+        Partido programadoDel20 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 20, 21, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        Partido enCursoDel21 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 21, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCursoDel21.iniciar();
+        when(partidoRepo.buscarTodos())
+                .thenReturn(List.of(enCursoDel20, programadoDel20, enCursoDel21));
+
+        List<PartidoDTO> partidos =
+                gestor.listarPartidos("EN_CURSO", LocalDate.of(2026, 12, 20));
+
+        assertThat(partidos).hasSize(1);
+        assertThat(partidos.get(0).id()).isEqualTo(enCursoDel20.getId());
+    }
+
+    @Test
+    void listarPartidosConEstadoInvalidoLanzaIllegalArgumentException() {
+        assertThatThrownBy(() -> gestor.listarPartidos("INVALIDO", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Estado de partido inválido: INVALIDO");
+
+        verifyNoInteractions(partidoRepo);
+    }
+
+    @Test
+    void obtenerPartidoDevuelveDTOConDatosDelPartido() {
+        LocalDateTime fechaHora = LocalDateTime.of(2026, 12, 30, 20, 0);
+        Partido partido = new Partido(UUID.randomUUID(), fechaHora,
+                equipoLocal, equipoVisitante, new CantSets(5));
+        when(partidoRepo.buscarPorId(partido.getId())).thenReturn(Optional.of(partido));
+
+        PartidoDTO dto = gestor.obtenerPartido(partido.getId());
+
+        assertThat(dto.id()).isEqualTo(partido.getId());
+        assertThat(dto.equipoLocalId()).isEqualTo(equipoLocal.getId());
+        assertThat(dto.equipoLocalNombre()).isEqualTo("Club Local");
+        assertThat(dto.equipoVisitanteId()).isEqualTo(equipoVisitante.getId());
+        assertThat(dto.equipoVisitanteNombre()).isEqualTo("Club Visitante");
+        assertThat(dto.fechaHora()).isEqualTo(fechaHora);
+        assertThat(dto.estado()).isEqualTo("PROGRAMADO");
+    }
+
+    @Test
+    void obtenerPartidoInexistenteLanzaRecursoNoEncontrado() {
+        UUID id = UUID.randomUUID();
+        when(partidoRepo.buscarPorId(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.obtenerPartido(id))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Partido no encontrado: " + id);
+    }
 }
