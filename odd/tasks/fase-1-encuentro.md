@@ -1,6 +1,6 @@
 # Feature: Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
 
-**Status:** F1-1 cerrado (286 tests verdes); F1-2 en curso (tests RED); F1-3..F1-7 en espera.
+**Status:** F1-2 cerrado (298 tests verdes); F1-3 en curso (tests RED); F1-4..F1-7 en espera.
 **Branch:** `feat/gestion-plantel` (desde `main`; Fase 0 commiteada en `d8b7a6d`). `docs/limpieza-documentacion` publicada aparte.
 **Fuentes:** `MVP.md` (Fase 1) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-6, RF-7, RF-11, RN-05, RN-06) · `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10, #11).
 
@@ -45,7 +45,7 @@
 | ID | Tarea | Specs | Commit sugerido |
 |----|-------|-------|-----------------|
 | F1-1 | RF-6: alta de partido (`POST /api/partidos`) | S1 | `feat(partido): crear partido` — **hecho** |
-| F1-2 | RF-7: listado y detalle (`GET /api/partidos`, `GET /api/partidos/{partidoId}`) | S2 | `feat(partido): listar y obtener partidos` — **tests RED listos** |
+| F1-2 | RF-7: listado y detalle (`GET /api/partidos`, `GET /api/partidos/{partidoId}`) | S2 | `feat(partido): listar y obtener partidos` — **hecho** |
 | F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **tests RED listos** |
 | F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **test RED listo** |
 | F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **test RED listo** |
@@ -67,11 +67,11 @@ Regla general: un commit por tarea, tests junto con el código, y `cd backend &&
 
 ### F1-2 — RF-7: listado y detalle
 
-- [ ] `GestorPartidoPort.listarPartidos(String estado, LocalDate fecha)` y `obtenerPartido(UUID)` + implementación en `GestorPartido`.
-- [ ] `listarPartidos`: validar `estado` antes de buscar (`EstadoPartido`) → `IllegalArgumentException("Estado de partido inválido: <valor>")` (400); traer `PartidoRepositoryPort.buscarTodos()`; filtrar por estado y/o `fechaHora.toLocalDate().equals(fecha)` (combinables); mapear a `PartidoDTO`.
-- [ ] `obtenerPartido`: buscar por id, 404 `"Partido no encontrado: <id>"`, mapear a `PartidoDTO`.
-- [ ] Endpoints en `PartidoController`: `GET /api/partidos` con parámetros opcionales `estado` y `fecha` (`yyyy-MM-dd`, `@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)`); `GET /api/partidos/{partidoId}` → 200/404. Lista vacía → 200 `[]`; sin orden exigido.
-- [ ] Tests (ya escritos en RED): controller (sin filtros, con filtros, estado inválido → 400, detalle 200/404) y gestor (sin filtros, por estado, por fecha, combinados, estado inválido, 404).
+- [x] `GestorPartidoPort.listarPartidos(String estado, LocalDate fecha)` y `obtenerPartido(UUID)` + implementación en `GestorPartido`.
+- [x] `listarPartidos`: validar `estado` antes de buscar (`EstadoPartido`) → `IllegalArgumentException("Estado de partido inválido: <valor>")` (400); traer `PartidoRepositoryPort.buscarTodos()`; filtrar por estado y/o `fechaHora.toLocalDate().equals(fecha)` (combinables); mapear a `PartidoDTO`.
+- [x] `obtenerPartido`: buscar por id, 404 `"Partido no encontrado: <id>"`, mapear a `PartidoDTO`.
+- [x] Endpoints en `PartidoController`: `GET /api/partidos` con parámetros opcionales `estado` y `fecha` (`yyyy-MM-dd`, `@DateTimeFormat(iso = DateTimeFormat.ISO.DATE)`); `GET /api/partidos/{partidoId}` → 200/404. Lista vacía → 200 `[]`; sin orden exigido.
+- [x] Tests: controller (sin filtros, con filtros, estado inválido → 400, detalle 200/404) y gestor (sin filtros, por estado, por fecha, combinados, estado inválido, 404) — 298 tests verdes.
 
 **Listo cuando:** el listado filtrado y el detalle responden por API con tests en verde.
 
@@ -159,3 +159,4 @@ Errores con el contrato existente `ApiError(status, error, mensaje)`: 404 `Recur
 - L4 — 2026-12-23 — Tests RED escritos (solo `backend/src/test`): `PartidoControllerTest` (+11), `PreparacionPartidoControllerTest` (+7), `GestorPartidoPortContractTest` (4 firmas nuevas), `GestorPartidoTest` (+19), `PartidoTest` (+2), `PartidoMapperTest` (nuevo, 3), `PartidoPersistenciaIntegrationTest` (+2) y `GestorPartidoTransactionalIntegrationTest` (+1 con `@MockitoSpyBean`). `./gradlew compileTestJava`: falla con 71 errores por los DTOs/métodos nuevos aún inexistentes en producción (RED esperado). Producción sin cambios; falta la implementación del usuario (L2).
 - L5 — 2026-12-23 — «Podes usar la misma estructura de la fase 0 en la fase 1 de las tareas_» → feature doc reorganizado con la estructura de `odd/tasks/fase-0-plantel.md` (Specs por RF/RN, Estado de partida, Tasks + secciones por tarea, Contrato HTTP propuesto, Decisiones a confirmar y Log); las deudas #3/#8/#9/#10/#11 pasan a tareas y estado de partida; sin cambios en tests ni producción.
 - L6 — 2026-12-24 — F1-1 cerrado: `POST /api/partidos` (201 + `Location`, `PROGRAMADO`, `cantSets` opcional default 5), UUID generado en `Partido`, rename `GestorPartidoImpl` → `GestorPartido`, decoradores de Bean Validation en DTOs activos (`ConfirmacionPuntoDTO`, `JugadorEnPosicion`, requests de `PreparacionPartidoController`) y `@Valid` en sus controllers; 286 tests verdes.
+- L7 — 2026-12-25 — F1-2 cerrado: `GET /api/partidos` con filtros opcionales `estado`/`fecha` (validación del estado antes de tocar el repo, estado inválido → 400), `GET /api/partidos/{partidoId}` (200/404; `@PathVariable` corregido), overload `aDTO(Partido)`; 298 tests verdes.
