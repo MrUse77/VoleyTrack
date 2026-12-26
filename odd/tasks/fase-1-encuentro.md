@@ -1,6 +1,6 @@
 # Feature: Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
 
-**Status:** F1-2 cerrado (298 tests verdes); F1-3 en curso (tests RED); F1-4..F1-7 en espera.
+**Status:** F1-3 cerrado (311 tests verdes); F1-4 en curso (test RED); F1-5..F1-7 en espera.
 **Branch:** `feat/gestion-plantel` (desde `main`; Fase 0 commiteada en `d8b7a6d`). `docs/limpieza-documentacion` publicada aparte.
 **Fuentes:** `MVP.md` (Fase 1) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-6, RF-7, RF-11, RN-05, RN-06) · `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10, #11).
 
@@ -46,7 +46,7 @@
 |----|-------|-------|-----------------|
 | F1-1 | RF-6: alta de partido (`POST /api/partidos`) | S1 | `feat(partido): crear partido` — **hecho** |
 | F1-2 | RF-7: listado y detalle (`GET /api/partidos`, `GET /api/partidos/{partidoId}`) | S2 | `feat(partido): listar y obtener partidos` — **hecho** |
-| F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **tests RED listos** |
+| F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **hecho** |
 | F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **test RED listo** |
 | F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **test RED listo** |
 | F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **tests RED listos** |
@@ -77,11 +77,11 @@ Regla general: un commit por tarea, tests junto con el código, y `cd backend &&
 
 ### F1-3 — RF-11: sustituciones por set
 
-- [ ] `RegistrarSustitucionDTO(UUID equipoId, UUID jugadorSaleId, UUID jugadorEntraId)` con `@NotNull` y mensajes `"El equipo es obligatorio"`, `"El jugador que sale es obligatorio"`, `"El jugador que entra es obligatorio"`; `SustitucionRegistradaDTO(UUID id, UUID equipoId, UUID jugadorSaleId, UUID jugadorEntraId, String tipo, int cambiosRestantes)`.
-- [ ] `GestorPartidoPort.registrarSustitucion(UUID partidoId, UUID setId, RegistrarSustitucionDTO)` y `GestorPartido` `@Transactional`: cargar partido y set (404 con los mensajes existentes de `buscarPartido`/`buscarSet`); resolver el equipo dentro del partido/set; validar que `jugadorSaleId` y `jugadorEntraId` estén en el plantel activo del equipo (`PlantelRepositoryPort.listarActivosPorEquipo`) → 409 `"El jugador no pertenece al equipo: <jugadorId>"`; determinar `TipoSustitucion.LIBERO` si alguno de los dos ocupa `Posicion.LIBERO` en ese plantel, si no `REGULAR`.
-- [ ] Llamar `SetPartido.realizarSustitucion(equipo, jugadorEntra, jugadorSale, tipo)` dentro de try/catch de `IllegalStateException` → `ReglaDeNegocioException` preservando `"No se puede realizar sustitución: el set no está en curso"` y `"No quedan cambios disponibles"`; persistir fuera del try `SetRepositoryPort.guardar(set, partidoId)` y `SustitucionRepositoryPort.guardar(sustitucion, setId)`; devolver `SustitucionRegistradaDTO` con `tipo.name()` y `cambiosRestantes` (`Cambios` del equipo en el set: regular 6→5, líbero queda en 6).
-- [ ] Endpoint `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones` en `PreparacionPartidoController` con `@Valid` → 201 `SustitucionRegistradaDTO`; 400/404/409 vía handler.
-- [ ] Tests (ya escritos en RED): controller (201, 400 por cada campo faltante, 409 límite, 409 set no `EN_CURSO`) y gestor (regular, líbero sale/entra, RN-05 con 6 consumidos, set `PENDIENTE`, jugador fuera del plantel, partido inexistente).
+- [x] `RegistrarSustitucionDTO(UUID equipoId, UUID jugadorSaleId, UUID jugadorEntraId)` con `@NotNull` y mensajes `"El equipo es obligatorio"`, `"El jugador que sale es obligatorio"`, `"El jugador que entra es obligatorio"`; `SustitucionRegistradaDTO(UUID id, UUID equipoId, UUID jugadorSaleId, UUID jugadorEntraId, String tipo, int cambiosRestantes)`.
+- [x] `GestorPartidoPort.registrarSustitucion(UUID partidoId, UUID setId, RegistrarSustitucionDTO)` y `GestorPartido` `@Transactional`: cargar partido y set (404 con los mensajes existentes de `buscarPartido`/`buscarSet` y verificar que el set pertenece al partido); resolver el equipo en los lados del partido; validar que `jugadorSaleId` y `jugadorEntraId` estén en el plantel activo del equipo (`Equipo.getMiembrosActivos()`) → 409 `"El jugador no pertenece al equipo: <jugadorId>"`; determinar `TipoSustitucion.LIBERO` si alguno de los dos ocupa `Posicion.LIBERO` en ese plantel, si no `REGULAR`.
+- [x] Llamar `SetPartido.realizarSustitucion(equipo, jugadorEntra, jugadorSale, tipo)` dentro de try/catch de `IllegalStateException` → `ReglaDeNegocioException` preservando `"No se puede realizar sustitución: el set no está en curso"` y `"No quedan cambios disponibles"`; persistir fuera del try `SetRepositoryPort.guardar(set, partidoId)` y `SustitucionRepositoryPort.guardar(sustitucion, setId)`; devolver `SustitucionRegistradaDTO` con `tipo.name()` y `cambiosRestantes` (vía `SetPartido.cambiosRestantes(equipo)`: regular 6→5, líbero queda en 6).
+- [x] Endpoint `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones` en `PreparacionPartidoController` con `@Valid` → 201 `SustitucionRegistradaDTO`; 400/404/409 vía handler.
+- [x] Tests: controller (201, 400 por cada campo faltante, 409 límite, 409 set no `EN_CURSO`) y gestor (regular, líbero sale/entra, RN-05 con 6 consumidos, set `PENDIENTE`, jugador fuera del plantel, partido inexistente) — 311 tests verdes.
 
 **Listo cuando:** se registra una sustitución por API respetando RN-05/RN-06 (6 cambios por set, líbero no descuenta) y los tests de F1-3 pasan.
 
@@ -160,3 +160,4 @@ Errores con el contrato existente `ApiError(status, error, mensaje)`: 404 `Recur
 - L5 — 2026-12-23 — «Podes usar la misma estructura de la fase 0 en la fase 1 de las tareas_» → feature doc reorganizado con la estructura de `odd/tasks/fase-0-plantel.md` (Specs por RF/RN, Estado de partida, Tasks + secciones por tarea, Contrato HTTP propuesto, Decisiones a confirmar y Log); las deudas #3/#8/#9/#10/#11 pasan a tareas y estado de partida; sin cambios en tests ni producción.
 - L6 — 2026-12-24 — F1-1 cerrado: `POST /api/partidos` (201 + `Location`, `PROGRAMADO`, `cantSets` opcional default 5), UUID generado en `Partido`, rename `GestorPartidoImpl` → `GestorPartido`, decoradores de Bean Validation en DTOs activos (`ConfirmacionPuntoDTO`, `JugadorEnPosicion`, requests de `PreparacionPartidoController`) y `@Valid` en sus controllers; 286 tests verdes.
 - L7 — 2026-12-25 — F1-2 cerrado: `GET /api/partidos` con filtros opcionales `estado`/`fecha` (validación del estado antes de tocar el repo, estado inválido → 400), `GET /api/partidos/{partidoId}` (200/404; `@PathVariable` corregido), overload `aDTO(Partido)`; 298 tests verdes.
+- L8 — 2026-12-26 — F1-3 cerrado: `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones` (201) en `PreparacionPartidoController`; `tipo` inferido del plantel activo (`LIBERO` no descuenta, `REGULAR` 6→5), persistencia de set y sustitución, `SustitucionRegistradaDTO` con `cambiosRestantes`; 311 tests verdes.

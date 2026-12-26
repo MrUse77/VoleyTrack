@@ -2,6 +2,7 @@ package com.mrusedev.voleytrack.application.gestor;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.in.JugadorEnPosicion;
+import com.mrusedev.voleytrack.application.dto.in.RegistrarSustitucionDTO;
 import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
 import com.mrusedev.voleytrack.application.dto.out.CambioPizarraDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
@@ -13,6 +14,7 @@ import com.mrusedev.voleytrack.application.dto.out.OpcionesPuntoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PizarraEnVivoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PuntoRegistradoDTO;
+import com.mrusedev.voleytrack.application.dto.out.SustitucionRegistradaDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
@@ -35,9 +37,12 @@ import com.mrusedev.voleytrack.domain.Jugador;
 import com.mrusedev.voleytrack.domain.Lado;
 import com.mrusedev.voleytrack.domain.MiembroPlantel;
 import com.mrusedev.voleytrack.domain.Partido;
+import com.mrusedev.voleytrack.domain.Posicion;
 import com.mrusedev.voleytrack.domain.SetPartido;
+import com.mrusedev.voleytrack.domain.Sustitucion;
 import com.mrusedev.voleytrack.domain.TipoFundamento;
 import com.mrusedev.voleytrack.domain.TipoLado;
+import com.mrusedev.voleytrack.domain.TipoSustitucion;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -382,6 +387,48 @@ public class GestorPartido implements GestorPartidoPort {
         return this.aDTO(p,local.getEquipo(),visitante.getEquipo());
     }
 
+
+    @Override
+    @Transactional
+    public SustitucionRegistradaDTO registrarSustitucion(UUID partidoId, UUID setId, RegistrarSustitucionDTO pedido) {
+        Partido p = buscarPartido(partidoId);
+        SetPartido s = buscarSet(setId);
+        if (!buscarPartidoIdDeSet(setId).equals(partidoId)) {
+            throw new RecursoNoEncontradoException("Set no encontrado: " + setId);
+        }
+        Equipo e = p.getLados().stream()
+                .map(Lado::getEquipo)
+                .filter(equipo -> equipo.getId().equals(pedido.equipoId()))
+                .findFirst()
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "Equipo no encontrado en el partido: " + pedido.equipoId()));
+        MiembroPlantel miembroEntra = e.getMiembrosActivos().stream()
+                .filter(ma -> ma.jugador().getId().equals(pedido.jugadorEntraId()))
+                .findFirst()
+                .orElseThrow(() -> new ReglaDeNegocioException(
+                        "El jugador no pertenece al equipo: " + pedido.jugadorEntraId()));
+        MiembroPlantel miembroSale = e.getMiembrosActivos().stream()
+                .filter(ma -> ma.jugador().getId().equals(pedido.jugadorSaleId()))
+                .findFirst()
+                .orElseThrow(() -> new ReglaDeNegocioException(
+                        "El jugador no pertenece al equipo: " + pedido.jugadorSaleId()));
+        TipoSustitucion tipo =
+                (miembroEntra.posicion() == Posicion.LIBERO
+                        || miembroSale.posicion() == Posicion.LIBERO)
+                        ? TipoSustitucion.LIBERO
+                        : TipoSustitucion.REGULAR;
+        Sustitucion sus;
+        try {
+            sus = s.realizarSustitucion(
+                    e, miembroEntra.jugador(), miembroSale.jugador(), tipo);
+        } catch (IllegalStateException err) {
+            throw new ReglaDeNegocioException(err.getMessage());
+        }
+        setRepo.guardar(s, p.getId());
+        sustitucionRepo.guardar(sus, s.getId());
+        return aDTO(sus, s.cambiosRestantes(e));
+    }
+
     private EstadoPartido parsearEstado(String estado) {
         try {
             return EstadoPartido.valueOf(estado);
@@ -490,6 +537,9 @@ public class GestorPartido implements GestorPartidoPort {
     private static PartidoDTO aDTO(Partido partido, Equipo local, Equipo visitante) {
         return new PartidoDTO(partido.getId(), local.getId(), local.getNombreClub(), visitante.getId(), visitante.getNombreClub(), partido.getFechaHora(), partido.getEstado().toString());
     }
-
-
+    
+    private SustitucionRegistradaDTO aDTO(Sustitucion sus, int cambiosRestantes){
+        return new SustitucionRegistradaDTO(sus.getId(), sus.getEquipo().getId(), sus.getJugadorSale().getId(), sus.getJugadorEntra().getId(), sus.getTipo().name(), cambiosRestantes);
+    }
+    
 }

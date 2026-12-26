@@ -3,7 +3,9 @@ package com.mrusedev.voleytrack.adapter.in.web;
 import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
+import com.mrusedev.voleytrack.application.dto.out.SustitucionRegistradaDTO;
 import com.mrusedev.voleytrack.application.dto.in.JugadorEnPosicion;
+import com.mrusedev.voleytrack.application.dto.in.RegistrarSustitucionDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
@@ -65,5 +67,14 @@ public class PreparacionPartidoController {
     ConfirmacionDTO confirmacion =
         gestorPartidoPort.confirmarInicioPartido(partidoId, request.setId());
     return ResponseEntity.ok(confirmacion);
+  }
+
+  @PostMapping("/{partidoId}/sets/{setId}/sustituciones")
+  public ResponseEntity<SustitucionRegistradaDTO> registrarSustitucion(
+      @PathVariable UUID partidoId,
+      @PathVariable UUID setId,
+      @Valid @RequestBody RegistrarSustitucionDTO sustitucion) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(gestorPartidoPort.registrarSustitucion(partidoId, setId, sustitucion));
   }
 }

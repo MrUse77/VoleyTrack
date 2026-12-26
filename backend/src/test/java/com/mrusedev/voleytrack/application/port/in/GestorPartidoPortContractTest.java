@@ -1,6 +1,7 @@
 package com.mrusedev.voleytrack.application.port.in;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearPartidoDTO;
+import com.mrusedev.voleytrack.application.dto.in.RegistrarSustitucionDTO;
 import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquiposDTO;
@@ -8,6 +9,7 @@ import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
 import com.mrusedev.voleytrack.application.dto.out.MiembroPlantelDTO;
 import com.mrusedev.voleytrack.application.dto.out.OpcionesPuntoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PartidoDTO;
+import com.mrusedev.voleytrack.application.dto.out.SustitucionRegistradaDTO;
 import com.mrusedev.voleytrack.application.gestor.GestorPartido;
 import org.junit.jupiter.api.Test;
 
@@ -52,6 +54,8 @@ class GestorPartidoPortContractTest {
         assertThat(listarPartidos.getGenericReturnType().getTypeName())
                 .isEqualTo("java.util.List<com.mrusedev.voleytrack.application.dto.out.PartidoDTO>");
         assertSignature("obtenerPartido", PartidoDTO.class, UUID.class);
+        assertSignature("registrarSustitucion", SustitucionRegistradaDTO.class,
+                UUID.class, UUID.class, RegistrarSustitucionDTO.class);
 
         Arrays.stream(GestorPartidoPort.class.getDeclaredMethods())
                 .flatMap(method -> Arrays.stream(method.getGenericParameterTypes()))

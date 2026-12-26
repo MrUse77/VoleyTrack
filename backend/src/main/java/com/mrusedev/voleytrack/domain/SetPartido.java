@@ -129,6 +129,9 @@ public class SetPartido {
         }
         throw new IllegalArgumentException("El equipo no pertenece a este set");
     }
+    public int cambiosRestantes(Equipo equipo) {
+        return getCambios(equipo).quedanDisponibles();
+    }
 
     /** Restores persisted events after reconstruction (idempotent). */
     public void restaurarEventos(List<Evento> eventos) {
