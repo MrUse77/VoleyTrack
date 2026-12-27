@@ -1,6 +1,6 @@
 # Feature: Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
 
-**Status:** F1-7 cerrado (321 tests verdes); F1-8 pendiente (cierre de fase).
+**Status:** Fase 1 cerrada — F1-1..F1-7 commiteados y F1-8 documentado; 322 tests verdes.
 **Branch:** `feat/gestion-plantel` (desde `main`; Fase 0 commiteada en `d8b7a6d`). `docs/limpieza-documentacion` publicada aparte.
 **Fuentes:** `MVP.md` (Fase 1) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-6, RF-7, RF-11, RN-05, RN-06) · `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10, #11).
 
@@ -44,14 +44,14 @@
 
 | ID | Tarea | Specs | Commit sugerido |
 |----|-------|-------|-----------------|
-| F1-1 | RF-6: alta de partido (`POST /api/partidos`) | S1 | `feat(partido): crear partido` — **hecho** |
-| F1-2 | RF-7: listado y detalle (`GET /api/partidos`, `GET /api/partidos/{partidoId}`) | S2 | `feat(partido): listar y obtener partidos` — **hecho** |
-| F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **hecho** |
-| F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **hecho** |
-| F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **hecho** |
-| F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **hecho** |
-| F1-7 | Deuda #9/#10: roundtrip de `Sustitucion` y rollback de `confirmarInicioPartido` | — | `test(persistencia): cubrir sustituciones y rollback de inicio` — **hecho** |
-| F1-8 | Cierre: suite verde, deuda y estado actualizados | — | `docs(fase-1): cerrar encuentro y registro en vivo` — pendiente |
+| F1-1 | RF-6: alta de partido (`POST /api/partidos`) | S1 | `feat(partido): crear partido` — **hecho en `15dbe26`** |
+| F1-2 | RF-7: listado y detalle (`GET /api/partidos`, `GET /api/partidos/{partidoId}`) | S2 | `feat(partido): listar y obtener partidos` — **hecho en `9828d19`** (⌦ docs `a76c9bf`) |
+| F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **hecho en `216fd3f`** |
+| F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **hecho en `38adb8d`** |
+| F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **hecho en `bc759fc`** |
+| F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **hecho en `ca52797`** |
+| F1-7 | Deuda #9/#10: roundtrip de `Sustitucion` y rollback de `confirmarInicioPartido` | — | `test(persistencia): cubrir sustituciones y rollback de inicio` — **hecho en `46abf43`** |
+| F1-8 | Cierre: suite verde, deuda y estado actualizados | — | `docs(fase-1): cerrar encuentro y registro en vivo` — **hecho** |
 
 Regla general: un commit por tarea, tests junto con el código, y `cd backend && ./gradlew cleanTest test` en verde antes de cada commit. Si una tarea crece, partir el commit (código+tests de una operación es una unidad). El agente escribe tests y documentación; el código de producción lo escribe el usuario (L2).
 
@@ -117,10 +117,10 @@ Regla general: un commit por tarea, tests junto con el código, y `cd backend &&
 
 ### F1-8 — Cierre de fase
 
-- [ ] Correr `cd backend && ./gradlew cleanTest test` y dejar la suite completa verde; verificar que `git status` no muestre archivos ajenos a la fase.
-- [ ] Commits por tarea cuando el usuario los pida, con hashes registrados en la tabla de Tasks.
-- [ ] Actualizar `backend/TECHNICAL_DEBT.md` (#3, #8 y #11 resueltos; #9 y #10 cubiertos por tests; tabla de severidad y checklist), `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (estado RF-6, RF-7, RF-11), `MVP.md` (tildar Fase 1) y la rama `docs/limpieza-documentacion` si corresponde.
-- [ ] Verificar el golden path de backend por HTTP: crear partido → iniciar → anotar → sustituir.
+- [x] Correr `cd backend && ./gradlew cleanTest test` y dejar la suite completa verde (322 tests); verificar que `git status` no muestre archivos ajenos a la fase.
+- [x] Commits por tarea con hashes registrados en la tabla de Tasks (F1-1..F1-7) y commit de cierre F1-8.
+- [x] Actualizar `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10 y #11 resueltos; resumen de severidad y checklist), `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (estado RF-6, RF-7, RF-11), `MVP.md` (Fase 1 tildada) y la rama `docs/limpieza-documentacion`.
+- [x] Verificar el golden path de backend por HTTP: crear partido → iniciar → anotar → sustituir (`PartidoFlujoHttpIntegrationTest`).
 
 **Listo cuando:** Fase 1 cerrada con suite verde, tareas commiteadas y documentación al día.
 
@@ -165,3 +165,4 @@ Errores con el contrato existente `ApiError(status, error, mensaje)`: 404 `Recur
 - L10 — 2026-12-26 — F1-5 cerrado: guardas de nulo en `PartidoMapper.toDomain` con `IllegalStateException` y ids; `PartidoMapperTest` (3 tests); 315 tests verdes.
 - L11 — 2026-12-26 — F1-6 cerrado: `Partido.iniciarSet()` rechaza partido `FINALIZADO` o lado con `setsParaGanar` alcanzado (`"El partido ya está finalizado"`) antes del máximo de sets; `contarSetsGanados` reutilizado por `verificarFinPartido`; tests dominio + 409 HTTP; 319 tests verdes.
 - L12 — 2026-12-26 — F1-7 cerrado: tests de integración de roundtrip de `Sustitucion` (id/equipo/jugadores/tipo/timestamp y contador 5) y rollback de `confirmarInicioPartido` con `@MockitoSpyBean` sobre `SetRepositoryPort` (partido `PROGRAMADO`, set `PENDIENTE`); 321 tests verdes.
+- L13 — 2026-12-26 — F1-8 cerrado: `PartidoFlujoHttpIntegrationTest` verifica por HTTP crear partido → crear set → iniciar → anotar → sustituir (322 tests verdes); `TECHNICAL_DEBT.md` marca #3/#8/#9/#10/#11 resueltos, `VoleyTrack.md` actualiza RF-6/RF-7/RF-11 y `MVP.md` tilda Fase 1; `docs/limpieza-documentacion` sincronizada.

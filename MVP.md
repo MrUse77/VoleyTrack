@@ -1,6 +1,6 @@
 # Plan MVP — VoleyTrack
 
-> Guía de trabajo hacia el MVP. Estado de partida verificado al 2026-12-21.
+> Guía de trabajo hacia el MVP. Estado de partida verificado al 2026-12-26.
 > Requisitos canónicos: `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF, RNF, RN + estado por RF).
 > Arquitectura: `backend/ARCHITECTURE.md` · Deuda: `backend/TECHNICAL_DEBT.md` · Stack/estado: `AGENTS.md`.
 
@@ -21,9 +21,10 @@
 
 ## Estado de partida
 
-- **Backend:** dominio (25 clases), persistencia (Flyway `V1`/`V2`/`V3`), API REST de partido en curso (13 endpoints) y WebSocket `/ws/partidos/*` operativos. Sin auth; estadísticas (`Estadistica`) sin implementar; sin endpoints de usuarios.
+- **Backend:** dominio (25 clases), persistencia (Flyway `V1`/`V2`/`V3`), API REST de plantel, encuentro y partido en curso (con sustituciones) y WebSocket `/ws/partidos/*` operativos. Sin auth; estadísticas (`Estadistica`) sin implementar; sin endpoints de usuarios.
 - **Modelo de plantel (2026-12-21):** el dorsal y la posición pertenecen a la membresía jugador↔equipo (`miembro_plantel.dorsal` y `miembro_plantel.posicion`), no a `jugadores`; un jugador puede tener dorsal y posición distintos en equipos distintos. `MiembroPlantel(jugador, dorsal, posicion)` es el record de dominio y `MiembroPlantelDTO` la vista por equipo.
-- **Fase 0 cerrada (backend):** F0-1..F0-6 commiteados (`580e992`, `89b7700`, `46570ff`, `e74ea25`, `c5b62c6`, `3ba61e0`) y F0-7 documentado (deuda #2/#12); 275 tests verdes. Siguiente: Fase 1.
+- **Fase 0 cerrada (backend):** F0-1..F0-6 commiteados (`580e992`, `89b7700`, `46570ff`, `e74ea25`, `c5b62c6`, `3ba61e0`) y F0-7 documentado (deuda #2/#12); 275 tests verdes.
+- **Fase 1 cerrada (backend):** F1-1..F1-7 commiteados (`15dbe26`, `9828d19`, `216fd3f`, `38adb8d`, `bc759fc`, `ca52797`, `46abf43`); golden path HTTP cubierto por `PartidoFlujoHttpIntegrationTest`; 322 tests verdes. Siguiente: Fase 2.
 - **Frontend:** UI completa sobre `frontend/src/fixtures/`; `boundary.test.ts` prohíbe transporte de red. Torneos: páginas post-MVP sin backend.
 - **Operación:** sin `Dockerfile` de la app, CI, Actuator, CORS ni perfiles.
 
@@ -48,13 +49,13 @@ Objetivo: CRUD de equipos, jugadores y plantel completo por API.
 
 Objetivo: crear/listar partido, iniciarlo, anotar y registrar sustituciones por API.
 
-- [ ] **M1.1** RF-6: `POST /api/partidos` (equipo local, visitante, fecha y hora; validaciones de equipos y estado inicial).
-- [ ] **M1.2** RF-7: `GET /api/partidos` (listado para selección del planillero; filtros mínimos por estado/fecha) y `GET /api/partidos/{id}`.
-- [ ] **M1.3** RF-11: endpoint de sustituciones por set (p. ej. `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones`); validar RN-05/RN-06 (6 cambios por set, líbero no descuenta) y responder 409 con mensaje.
-- [ ] **M1.4** Deuda #8: `ORDER BY num_set ASC` en `SetSpringDataRepository.findByPartidoId` + test de recarga con 3 sets.
-- [ ] **M1.5** Deuda #3: guardas en `PartidoMapper.toDomain` (error claro si falta un equipo, no NPE al anotar).
-- [ ] **M1.6** Deuda #11: `Partido.iniciarSet()` rechaza partido `FINALIZADO` (o lado que ya alcanzó los sets para ganar) → `ReglaDeNegocioException` → 409 + test.
-- [ ] **M1.7** Deuda #9/#10: tests de ida y vuelta de `Sustitucion` y de rollback de `confirmarInicioPartido`.
+- [x] **M1.1** RF-6: `POST /api/partidos` (equipo local, visitante, fecha y hora; validaciones de equipos y estado inicial). (Commit `15dbe26`.)
+- [x] **M1.2** RF-7: `GET /api/partidos` (listado para selección del planillero; filtros mínimos por estado/fecha) y `GET /api/partidos/{id}`. (Commit `9828d19`.)
+- [x] **M1.3** RF-11: endpoint de sustituciones por set (p. ej. `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones`); validar RN-05/RN-06 (6 cambios por set, líbero no descuenta) y responder 409 con mensaje. (Commit `216fd3f`.)
+- [x] **M1.4** Deuda #8: `ORDER BY num_set ASC` en `SetSpringDataRepository` (`findByPartidoIdOrderByNumSetAsc`) + test de recarga con 3 sets. (Commit `38adb8d`.)
+- [x] **M1.5** Deuda #3: guardas en `PartidoMapper.toDomain` (error claro si falta un equipo, no NPE al anotar). (Commit `bc759fc`.)
+- [x] **M1.6** Deuda #11: `Partido.iniciarSet()` rechaza partido `FINALIZADO` (o lado que ya alcanzó los sets para ganar) → `ReglaDeNegocioException` → 409 + test. (Commit `ca52797`.)
+- [x] **M1.7** Deuda #9/#10: tests de ida y vuelta de `Sustitucion` y de rollback de `confirmarInicioPartido`. (Commit `46abf43`.)
 
 **Listo cuando:** el golden path de backend funciona por HTTP (crear partido → iniciar → anotar → sustituir).
 

@@ -6,6 +6,7 @@
 >
 > **Actualizado el 2026-10-10**: se revisó el estado de cada ítem contra la rama `feat/api` y se agregaron los hallazgos 11 y 12.
 > **Actualizado el 2026-12-23**: #2 y #12 quedaron resueltos con la Fase 0 (CRUD de plantel); #1 actualizado al estado actual.
+> **Actualizado el 2026-12-26**: #3, #8, #9, #10 y #11 quedaron resueltos con la Fase 1 (encuentro, sustituciones y cobertura de persistencia).
 
 ## Camino rápido
 
@@ -19,25 +20,25 @@
 |---|-----------|-----|---------|----------------|
 | 1 | Capa web | **Resuelto.** No había controladores REST — `adapter/in/web/` sólo tenía `package-info.java`. Hoy hay 5 controladores REST (Equipo, Jugador, Partido, PreparacionPartido, Set) con endpoints de CRUD de plantel y de partido. | Ya no aplica. | — |
 | 2 | Identidad de dominio | **Resuelto.** `Equipo` y `Jugador` tienen `equals`/`hashCode` por `UUID id`, con tests (`EquipoTest`, `JugadorTest`). | Ya no aplica. | — |
-| 3 | Reconstrucción | `PartidoRepositoryPortImpl.buscarPorId` pasa `null` como Equipo al `PartidoMapper.toDomain` cuando `equipoRepo.buscarPorId()` viene vacío. | Una fila corrupta o incompleta produce un `Partido` con Equipos nulos dentro de `Lado`, y revienta con NPE **en el momento de anotar**, no al cargar. | Agregar guardas de nulo en `PartidoMapper.toDomain` (lanzar `IllegalStateException` con los IDs), o hacer que `buscarPorId` devuelva `Optional.empty()` si falta alguno de los dos equipos. |
+| 3 | Reconstrucción | **Resuelto.** `PartidoMapper.toDomain` lanza `IllegalStateException` con el ID del equipo faltante (`No se encontró el equipo local/visitante del partido: <id>`) antes de construir el `Partido`; test `PartidoMapperTest`. | Ya no aplica. | — |
 | 4 | Observabilidad | No hay dependencia de Spring Boot Actuator — falta `spring-boot-starter-actuator` en `build.gradle`. | Sin endpoint de salud, sin probes de readiness/liveness, sin métricas. Un orquestador no puede saber si la app está viva. | Agregar `spring-boot-starter-actuator` y exponer `/actuator/health`. El `docker-compose` ya hace healthcheck de PostgreSQL: la app debería tener el suyo. |
 | 5 | Fidelidad de la base de test | Los tests usan H2 con `MODE=PostgreSQL`, `spring.flyway.enabled=false` y el DDL de un `schema.sql` mantenido a mano — **no** de la migración `V1__esquema_inicial.sql`. Los ENUM de PostgreSQL se reemplazan por `varchar` sin `CHECK`; no hay `jsonb` ni `BIGSERIAL`; las tablas que todavía no ejercitan tests (`pizarra_en_vivo`, `timeline`, `usuarios`) ni figuran. | **Confirmado en la práctica el 2026-10-10**: este desvío escondió que **todas las escrituras con columnas enum fallaban** contra PostgreSQL real (`column "estado" is of type estado_set_enum but expression is of type character varying`). Los 125 tests estaban verdes y la app no podía escribir una fila. Se resolvió agregando `?stringtype=unspecified` a la URL del datasource, pero la causa de fondo sigue. | Habilitar Flyway en el perfil de test (`spring.flyway.enabled=true`) apuntando a la misma ruta de migraciones. Considerar un perfil de tests de integración con **Testcontainers** sobre PostgreSQL real. Como mínimo, un smoke test que corra `flyway migrate` y valide el esquema. |
 | 6 | CI/CD | No hay pipeline — no hay `.github/workflows` ni `Dockerfile` de la app. | Cada cambio se compila y testea a mano. Sin barrera automática en los PRs. El `docker-compose.yml` sólo levanta PostgreSQL. | Agregar un workflow de GitHub Actions que corra `./gradlew test` en push/PR. Agregar un `Dockerfile` multi-stage para la app y sumarla al `docker-compose`. |
 | 7 | Documentación desactualizada | `ENVIRONMENT.md` línea 39 dice "Flyway está deshabilitado en el perfil de test hasta que exista la primera migración real" — pero `V1__esquema_inicial.sql` ya existe. | Quien retome el proyecto puede creer que Flyway está deshabilitado a propósito y no darse cuenta de que hay que reactivarlo. | Actualizar `ENVIRONMENT.md` al estado real: la migración V1 existe; documentar el hueco de H2. |
-| 8 | Recarga de persistencia | **Diferido.** `SetSpringDataRepository.findByPartidoId()` devuelve los sets **sin `ORDER BY`**. `Partido.getSetActual()` usa `sets.getLast()`, confiando en el orden de inserción. `reconstruirSets()` hace `addAll()` preservando el orden que devuelva la base. | Si la base devuelve los sets en orden arbitrario (ej. [3, 1, 2]), `getSetActual()` elige el set equivocado. Todo el anotado posterior — `anotarPunto()`, `confirmarPunto()` — opera sobre contexto viejo. **Impacto realista: tras un segundo `buscarPorId` en medio de un partido, la app puede seguir anotando en un set ya terminado.** | Agregar `ORDER BY num_set ASC` a `findByPartidoId` (preferido: el orden se resuelve en la capa de datos) o ordenar explícitamente en `buscarPorPartido()`. Verificar con un test que cargue un partido con 3 sets persistidos y afirme que `getSetActual().getNumeroSet()` es el más alto. |
-| 9 | Recarga de persistencia | **Diferido.** `SetRepositoryPortImpl.toDomain()` rehidrata `sustituciones` vía `sustitucionRepo.buscarPorSet()` y `set.restaurarSustituciones()`. El camino existe y es invocable, pero no tiene aserción de ida y vuelta. | No hay prueba automática de que `guardar()` → `buscarPorId()` restaure fielmente una `Sustitucion`. Una regresión (campo faltante en el mapper, FK mal) borra el historial de cambios en silencio. **Como las sustituciones llevan el límite de 6 cambios, perderlas al recargar permite que un equipo se pase del tope.** | Test de integración: crear una `Sustitucion` en un set, guardar set y sustitución, recargar por `setRepo.buscarPorId()` y afirmar que `getSustituciones()` contiene una entrada equivalente. |
-| 10 | Fronteras transaccionales | **Diferido.** `confirmarInicioPartido` es `@Transactional` con la persistencia fuera del try-catch (mismo patrón que `confirmarPunto`), pero `GestorPartidoTransactionalIntegrationTest` cubre el rollback **sólo** de `confirmarPunto`. | El proxy de Spring está probado para un solo método. Si la frontera transaccional de `confirmarInicioPartido` se rompe, los `guardar()` no revierten y queda un partido a medio iniciar en la base. El test unitario de Mockito no ejercita el proxy: sólo verifica que la excepción se propaga, no que la transacción vuelva atrás. | Replicar el test existente `confirmarPuntoRollsBackAllStateWhenEventoPersistenceFails`: iniciar un partido, hacer que un puerto lance, llamar a `gestor.confirmarInicioPartido()`, recargar de la base real y afirmar que no quedó estado parcial. |
-| 11 | Reglas de negocio | **Hallazgo 2026-10-10.** `Partido.iniciarSet()` valida **cuántos** sets hay (`sets.size() >= cantSets.getCantidad()`) pero **no mira el estado del partido**. | Con un partido al mejor de 3 puesto 2-0, `verificarFinPartido()` lo deja en `FINALIZADO`; sin embargo `sets.size()` es 2 contra un máximo de 3, así que `iniciarSet()` **crea el tercer set sin chistar**: queda un partido terminado con un set nuevo en curso. Y si se pide un cuarto set, ahí sí lanza `IllegalStateException`, que hoy no está mapeada y saldría como **500** en lugar de error de negocio. | Hacer que `iniciarSet()` rechace si el partido ya está `FINALIZADO` (o, más al hueso, si algún lado ya alcanzó `setsParaGanar()`). Mapear la excepción a un error de negocio (409). Agregar el test que documenta la regla. **Dejado anotado por decisión del autor.** |
+| 8 | Recarga de persistencia | **Resuelto.** `SetSpringDataRepository.findByPartidoIdOrderByNumSetAsc` ordena por `num_set ASC`; `SetRepositoryPortImpl.buscarPorPartido` lo usa; test de integración con sets persistidos 3,1,2 → `[1,2,3]` y `getSetActual().getNumeroSet()==3` (`PartidoPersistenciaIntegrationTest`). | Ya no aplica. | — |
+| 9 | Recarga de persistencia | **Resuelto.** Test de integración `sustitucionRoundTripPreservaIdEquipoJugadoresTipoYTimestamp` en `PartidoPersistenciaIntegrationTest`: guarda set (`cambios_local` 5) y sustitución, recarga por `SetRepositoryPort.buscarPorId` y verifica id, equipo, jugadores, tipo, timestamp (truncado a millis) y contador. | Ya no aplica. | — |
+| 10 | Fronteras transaccionales | **Resuelto.** Test `confirmarInicioPartidoRollsBackAllStateWhenSetPersistenceFails` en `GestorPartidoTransactionalIntegrationTest` con `@MockitoSpyBean` sobre `SetRepositoryPort`: falla el guardado del set después de guardar el partido y verifica en la base real que el partido sigue `PROGRAMADO` y el set `PENDIENTE`. | Ya no aplica. | — |
+| 11 | Reglas de negocio | **Resuelto.** `Partido.iniciarSet()` rechaza el pedido si el partido está `FINALIZADO` o si algún lado ya alcanzó `setsParaGanar()`, lanzando `IllegalStateException("El partido ya está finalizado")` antes de crear el set; `GestorPartido.crearSet` lo mapea a `ReglaDeNegocioException` (409). Tests en `PartidoTest` y `PreparacionPartidoControllerTest`. | Ya no aplica. | — |
 | 12 | Persistencia | **Resuelto (por diseño).** `EquipoRepositoryPortImpl.guardar` persiste sólo el equipo; las membresías se escriben siempre por `PlantelRepositoryPort` (`asignar`, `desasignar`, `actualizarMiembro`) y se rehidratan con `listarActivosPorEquipo` al cargar el equipo. `GestorEquipo` usa ese camino en crear/asignar/actualizar/desasignar. | Ya no aplica. | Mantener la regla: no escribir el plantel vía `EquipoRepositoryPort.guardar`. |
 
 ## Resumen por severidad
 
 | Severidad | Ítems |
 |-----------|-------|
-| **Alta** (bloquea el uso en runtime) | #3 (NPE por equipo nulo), #8 (recarga de sets sin orden) |
-| **Media** (bugs silenciosos / corrupción de datos) | #5 (fidelidad del schema de test), #11 (set creado en partido terminado) |
+| **Alta** (bloquea el uso en runtime) | Ninguno |
+| **Media** (bugs silenciosos / corrupción de datos) | #5 (fidelidad del schema de test) |
 | **Baja** (operacional / documentación) | #4 (observabilidad), #6 (CI/CD), #7 (docs desactualizadas) |
-| **Diferido** (hallazgos de revisión, sin arreglar) | #8, #9, #10 |
+| **Diferido** (hallazgos de revisión, sin arreglar) | Ninguno |
 
 ## Checklist de verificación
 
@@ -45,12 +46,12 @@
 - [x] `Equipo a = new Equipo(id, "A", null); Equipo b = new Equipo(id, "A", null); assert a.equals(b);` pasa (ítem #2, `Equipo`)
 - [x] `Jugador` con el mismo ID compara por igualdad (ítem #2, `Jugador`)
 - [x] Las membresías del plantel se escriben vía `PlantelRepositoryPort`; `EquipoRepositoryPort.guardar` persiste sólo el equipo (ítem #12)
-- [ ] Cargar un `Partido` cuya FK de equipo apunta a una fila inexistente lanza un error claro, no NPE al anotar (ítem #3)
+- [x] Cargar un `Partido` cuya FK de equipo apunta a una fila inexistente lanza un error claro, no NPE al anotar (ítem #3)
 - [ ] `curl localhost:8080/actuator/health` devuelve `{"status":"UP"}` (ítem #4)
 - [ ] Los tests de integración corren contra PostgreSQL real (Flyway o Testcontainers) (ítem #5)
 - [ ] GitHub muestra un check verde en el PR (ítem #6)
 - [ ] `ENVIRONMENT.md` ya no afirma que Flyway está deshabilitado (ítem #7)
-- [ ] `findByPartidoId` devuelve los sets ordenados por `num_set ASC` (ítem #8)
-- [ ] Un test de integración prueba que una `Sustitucion` sobrevive el ida y vuelta guardar → cargar (ítem #9)
-- [ ] Un test de integración prueba que `confirmarInicioPartido` revierte ante fallo de persistencia (ítem #10)
-- [ ] `iniciarSet()` rechaza crear un set en un partido `FINALIZADO` (ítem #11)
+- [x] `findByPartidoId` devuelve los sets ordenados por `num_set ASC` (ítem #8)
+- [x] Un test de integración prueba que una `Sustitucion` sobrevive el ida y vuelta guardar → cargar (ítem #9)
+- [x] Un test de integración prueba que `confirmarInicioPartido` revierte ante fallo de persistencia (ítem #10)
+- [x] `iniciarSet()` rechaza crear un set en un partido `FINALIZADO` (ítem #11)
