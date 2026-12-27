@@ -1,6 +1,6 @@
 # Feature: Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
 
-**Status:** F1-4 cerrado (312 tests verdes); F1-5..F1-7 pendientes.
+**Status:** F1-5 cerrado (315 tests verdes); F1-6..F1-7 pendientes.
 **Branch:** `feat/gestion-plantel` (desde `main`; Fase 0 commiteada en `d8b7a6d`). `docs/limpieza-documentacion` publicada aparte.
 **Fuentes:** `MVP.md` (Fase 1) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-6, RF-7, RF-11, RN-05, RN-06) · `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10, #11).
 
@@ -48,7 +48,7 @@
 | F1-2 | RF-7: listado y detalle (`GET /api/partidos`, `GET /api/partidos/{partidoId}`) | S2 | `feat(partido): listar y obtener partidos` — **hecho** |
 | F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **hecho** |
 | F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **hecho** |
-| F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **test RED listo** |
+| F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **hecho** |
 | F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **tests RED listos** |
 | F1-7 | Deuda #9/#10: roundtrip de `Sustitucion` y rollback de `confirmarInicioPartido` | — | `test(persistencia): cubrir sustituciones y rollback de inicio` — **tests RED listos** |
 | F1-8 | Cierre: suite verde, deuda y estado actualizados | — | `docs(fase-1): cerrar encuentro y registro en vivo` — pendiente |
@@ -95,8 +95,8 @@ Regla general: un commit por tarea, tests junto con el código, y `cd backend &&
 
 ### F1-5 — Deuda #3: guardas en `PartidoMapper.toDomain`
 
-- [ ] `PartidoMapper.toDomain(entity, local, visitante)` lanza `IllegalStateException` con mensaje `"No se encontró el equipo local del partido: <equipoLocalId>"` si `local == null`, y `"No se encontró el equipo visitante del partido: <equipoVisitanteId>"` si `visitante == null`; nunca deja un `Partido` con equipos nulos.
-- [ ] Tests unitarios (ya escritos en RED en `PartidoMapperTest`): local nulo, visitante nulo y mapeo positivo.
+- [x] `PartidoMapper.toDomain(entity, local, visitante)` lanza `IllegalStateException` con mensaje `"No se encontró el equipo local del partido: <equipoLocalId>"` si `local == null`, y `"No se encontró el equipo visitante del partido: <equipoVisitanteId>"` si `visitante == null`; nunca deja un `Partido` con equipos nulos.
+- [x] Tests unitarios en `PartidoMapperTest`: local nulo, visitante nulo y mapeo positivo — 315 tests verdes.
 
 **Listo cuando:** `PartidoMapperTest` pasa y el fallo deja de ser un NPE diferido al anotar.
 
@@ -162,3 +162,4 @@ Errores con el contrato existente `ApiError(status, error, mensaje)`: 404 `Recur
 - L7 — 2026-12-25 — F1-2 cerrado: `GET /api/partidos` con filtros opcionales `estado`/`fecha` (validación del estado antes de tocar el repo, estado inválido → 400), `GET /api/partidos/{partidoId}` (200/404; `@PathVariable` corregido), overload `aDTO(Partido)`; 298 tests verdes.
 - L8 — 2026-12-26 — F1-3 cerrado: `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones` (201) en `PreparacionPartidoController`; `tipo` inferido del plantel activo (`LIBERO` no descuenta, `REGULAR` 6→5), persistencia de set y sustitución, `SustitucionRegistradaDTO` con `cambiosRestantes`; 311 tests verdes.
 - L9 — 2026-12-26 — F1-4 cerrado: `findByPartidoIdOrderByNumSetAsc`, `SetRepositoryPortImpl.buscarPorPartido` ordenado; test de recarga con sets persistidos 3,1,2 → `[1,2,3]` y `getSetActual().getNumeroSet()==3`; 312 tests verdes.
+- L10 — 2026-12-26 — F1-5 cerrado: guardas de nulo en `PartidoMapper.toDomain` con `IllegalStateException` y ids; `PartidoMapperTest` (3 tests); 315 tests verdes.
