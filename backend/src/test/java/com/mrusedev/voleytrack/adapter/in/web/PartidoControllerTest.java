@@ -2,6 +2,11 @@ package com.mrusedev.voleytrack.adapter.in.web;
 
 import com.mrusedev.voleytrack.application.dto.in.CrearPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.DatosInicioPartidoDTO;
+import com.mrusedev.voleytrack.application.dto.out.EstadisticaEquipoDTO;
+import com.mrusedev.voleytrack.application.dto.out.EstadisticaJugadorDTO;
+import com.mrusedev.voleytrack.application.dto.out.EstadisticaSetDTO;
+import com.mrusedev.voleytrack.application.dto.out.EstadisticaValoresDTO;
+import com.mrusedev.voleytrack.application.dto.out.EstadisticasPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PizarraEnVivoDTO;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
@@ -69,6 +74,17 @@ class PartidoControllerTest {
 				.andExpect(jsonPath("$.mensaje").value("Partido no encontrado: " + partidoId));
 	}
 
+	private EstadisticaValoresDTO valores(int ataques, int bloqueos, int saques,
+			int erroresNoForzados, int erroresSaque, int puntos, int ataquePorcentaje) {
+		return new EstadisticaValoresDTO(ataques, bloqueos, saques,
+				erroresNoForzados + erroresSaque, 0, 0,
+				erroresNoForzados, erroresSaque, puntos, ataquePorcentaje);
+	}
+
+	private EstadisticaValoresDTO valoresEnCero() {
+		return valores(0, 0, 0, 0, 0, 0, 0);
+	}
+
 	@Test
 	void pizarraDevuelveEstadoEnVivo() throws Exception {
 		UUID partidoId = UUID.randomUUID();
@@ -96,6 +112,61 @@ class PartidoControllerTest {
 				.andExpect(jsonPath("$.equipoSaqueId").value(visitanteId.toString()))
 				.andExpect(jsonPath("$.estadoPartido").value("EN_CURSO"))
 				.andExpect(jsonPath("$.ultimosEventos[0].tipoFundamento").value("ATAQUE"));
+	}
+
+	@Test
+	void estadisticasDevuelveLaProyeccionDelPartido() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		UUID localId = UUID.randomUUID();
+		UUID visitanteId = UUID.randomUUID();
+		UUID jugadorLocalId = UUID.randomUUID();
+		when(gestorPizarraPort.obtenerEstadisticas(partidoId))
+				.thenReturn(new EstadisticasPartidoDTO(
+						partidoId,
+						new EstadisticaEquipoDTO(localId, "Club A",
+								valores(2, 1, 1, 1, 0, 4, 50),
+								List.of(new EstadisticaJugadorDTO(jugadorLocalId, "Jugador", "Local",
+										valores(2, 0, 0, 0, 0, 2, 100)))),
+						new EstadisticaEquipoDTO(visitanteId, "Club B", valoresEnCero(), List.of()),
+						List.of(new EstadisticaSetDTO(1, false, "EN_CURSO",
+								new EstadisticaEquipoDTO(localId, "Club A",
+										valores(2, 1, 1, 1, 0, 4, 50), List.of()),
+								new EstadisticaEquipoDTO(visitanteId, "Club B", valoresEnCero(),
+										List.of())))));
+
+		mockMvc.perform(get("/api/partidos/{partidoId}/estadisticas", partidoId))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.partidoId").value(partidoId.toString()))
+				.andExpect(jsonPath("$.equipoLocal.equipoId").value(localId.toString()))
+				.andExpect(jsonPath("$.equipoLocal.nombre").value("Club A"))
+				.andExpect(jsonPath("$.equipoLocal.totales.ataques").value(2))
+				.andExpect(jsonPath("$.equipoLocal.totales.errores").value(1))
+				.andExpect(jsonPath("$.equipoLocal.totales.puntosJugados").value(0))
+				.andExpect(jsonPath("$.equipoLocal.totales.puntos").value(4))
+				.andExpect(jsonPath("$.equipoLocal.totales.ataquePorcentaje").value(50))
+				.andExpect(jsonPath("$.equipoLocal.jugadores[0].jugadorId")
+						.value(jugadorLocalId.toString()))
+				.andExpect(jsonPath("$.equipoLocal.jugadores[0].valores.puntosJugados").value(0))
+				.andExpect(jsonPath("$.equipoLocal.jugadores[0].valores.puntos").value(2))
+				.andExpect(jsonPath("$.sets[0].numeroSet").value(1))
+				.andExpect(jsonPath("$.sets[0].estado").value("EN_CURSO"))
+				.andExpect(jsonPath("$.sets[0].equipoLocal.totales.ataques").value(2))
+				.andExpect(jsonPath("$.sets[0].equipoLocal.totales.puntos").value(4));
+
+		verify(gestorPizarraPort).obtenerEstadisticas(partidoId);
+	}
+
+	@Test
+	void estadisticasInexistenteDevuelve404ConMensaje() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		when(gestorPizarraPort.obtenerEstadisticas(partidoId))
+				.thenThrow(new RecursoNoEncontradoException("Partido no encontrado: " + partidoId));
+
+		mockMvc.perform(get("/api/partidos/{partidoId}/estadisticas", partidoId))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.status").value(404))
+				.andExpect(jsonPath("$.error").value("Not Found"))
+				.andExpect(jsonPath("$.mensaje").value("Partido no encontrado: " + partidoId));
 	}
 
 	@Test

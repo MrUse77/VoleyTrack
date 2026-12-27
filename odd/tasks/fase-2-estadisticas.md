@@ -1,6 +1,6 @@
 # Feature: Fase 2 — Estadísticas en vivo (RF-14)
 
-**Status:** F2-2 cerrado (330 tests verdes); F2-3 en curso (tests RED); F2-4..F2-5 pendientes.
+**Status:** F2-3 cerrado (337 tests verdes); F2-4 en curso (tests RED); F2-5 pendiente.
 **Branch:** `feat/gestion-plantel` (Fase 1 cerrada en `7b0964c`; `origin` al día).
 **Fuentes:** `MVP.md` (Fase 2) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-14, RNF-01, RNF-02) · `frontend/src/fixtures/` (expectativas de UI) · `backend/TECHNICAL_DEBT.md` (#5 para H2).
 
@@ -29,13 +29,14 @@
 
 ## Decisiones confirmadas (2026-12-26, respuestas del usuario)
 
-1. **Contadores:** se exponen las **4 categorías RF-14** como principales (`ATK=ATAQUE`, `BLOQ=BLOQUEO`, `SAQ=SAQUE`, `ENF=ERROR_NO_FORZADO+ERROR_SAQUE`) **+ desglose de los 7 tipos** (`DEFENSA`, `RECEPCION`, `ERROR_NO_FORZADO` y `ERROR_SAQUE` separados). `puntos` = `ATAQUE + BLOQUEO + SAQUE` (los errores no son puntos del jugador).
+1. **Contadores:** se exponen las **4 categorías RF-14** como principales (`ATK=ATAQUE`, `BLOQ=BLOQUEO`, `SAQ=SAQUE`, `ENF=ERROR_NO_FORZADO+ERROR_SAQUE`) **+ desglose** de `RECEPCION`, `ERROR_NO_FORZADO` y `ERROR_SAQUE` separados. `DEFENSA` queda fuera de la proyección como deuda técnica #16 (no se expone `defensas`). `puntos` = `ATAQUE + BLOQUEO + SAQUE` (los errores no son puntos del jugador).
 2. **Eficacia simple (MVP):** `ataquePorcentaje = puntos == 0 ? 0 : Math.round(ataques * 100f / puntos)`; no se registran intentos ni errores de ataque (los eventos son puntos/acciones registradas). `ENF` se cuenta; no hay eficacia por intento.
 3. **Desglose:** totales del partido por equipo y por jugador, más desglose por **cada set jugado** (equipo y jugador), **incluido el set actual en curso**. Se incluyen sólo jugadores con al menos un evento en ese ámbito (no filas en cero del plantel completo).
 4. **Transporte en vivo:** las estadísticas viajan **dentro de `PizarraEnVivoDTO`** (y por lo tanto en `CambioPizarraDTO`/snapshot inicial y en el push afterCommit de cada punto) y además se expone `GET /api/partidos/{partidoId}/estadisticas`.
 5. **Proyección derivada al leer:** se calcula desde los eventos persistidos del `Partido` (misma fuente que el marcador); no se crea tabla `estadisticas` ni proyección materializada. Así el rollback del punto revierte eventos/marcador y las estadísticas quedan consistentes (RNF-02).
 6. **Atribución de equipo:** `Evento` incorpora `Equipo equipo` (el equipo al que se acredita el punto, tomado de `lado.getEquipo()` en `SetPartido.registrarPunto`). Los totales por equipo agrupan por `evento.getEquipo().getId()`; los jugadores de ese equipo agrupan por `evento.jugador` dentro de los eventos acreditados a ese equipo. Se migra con `V4__evento_equipo.sql` (+ `schema.sql` de test y `backend/schema.sql`); la columna `equipo_id` queda nullable para filas históricas y los eventos sin equipo se ignoran en la proyección.
 7. **Alcance:** sólo backend/API/WS en Fase 2; no se cablea frontend ni se agregan intentos al modelo de punto. `Estadistica` se completa con getters derivados y se reutiliza como acumulador por jugador/set; la proyección por equipo/set la arma `GestorPizarra` (Information Expert RF-13/RF-14).
+8. **Defensa y `puntosJugados` (2026-12-26):** la estadística de defensas queda diferida como deuda técnica #16 (difícil de medir en tiempo real). Se quita `defensas` de `EstadisticaValoresDTO` y en su lugar se agrega `puntosJugados` como placeholder **0** en Fase 2 (todavía no se calcula). Cuando se implemente, contará por jugador los puntos jugados con los 6 en cancha: el jugador reemplazado por el líbero no cuenta mientras está afuera y el líbero sí cuenta.
 
 ## Contrato HTTP y de aplicación
 
@@ -44,7 +45,7 @@
 ```java
 public record EstadisticaValoresDTO(
     int ataques, int bloqueos, int saques, int errores,
-    int defensas, int recepciones, int erroresNoForzados, int erroresSaque,
+    int puntosJugados, int recepciones, int erroresNoForzados, int erroresSaque,
     int puntos, int ataquePorcentaje) {}
 
 public record EstadisticaJugadorDTO(
@@ -63,7 +64,7 @@ public record EstadisticasPartidoDTO(
     EstadisticaEquipoDTO equipoVisitante, List<EstadisticaSetDTO> sets) {}
 ```
 
-- `errores = erroresNoForzados + erroresSaque`; `puntos = ataques + bloqueos + saques`; `ataquePorcentaje` según decisión 2 (entero 0..100).
+- `errores = erroresNoForzados + erroresSaque`; `puntos = ataques + bloqueos + saques`; `ataquePorcentaje` según decisión 2 (entero 0..100); `puntosJugados` es placeholder `0` en Fase 2 (decisión 8; no se expone `defensas`, deuda #16).
 - `equipoLocal`/`equipoVisitante` de `EstadisticasPartidoDTO`: totales del partido completo y jugadores con eventos acreditados al equipo en todo el partido.
 - `sets`: todos los sets de `partido.getSets()` en orden (incluido el actual `EN_CURSO`/`PENDIENTE`, o lista vacía si no hay sets); cada `EstadisticaSetDTO` tiene `estado` como nombre del enum, y cada equipo sus totales/jugadores de ese set.
 - `jugadores`: sólo jugadores con `>= 1` evento en ese ámbito, agrupados por equipo acreditado; sin orden garantizado (tests usan orden independiente o un único jugador). Un equipo sin eventos devuelve `totales` en cero y `jugadores: []`.
@@ -91,7 +92,7 @@ public record EstadisticasPartidoDTO(
 |----|-------|-------|-----------------|
 | F2-1 | Modelo de evento con equipo + migración V4/schema | S1, S3 | `feat(eventos): registrar equipo en cada punto` — **hecho** |
 | F2-2 | Dominio `Estadistica`: puntos, errores y ataque % + tests | S1 | `feat(estadisticas): calcular puntos y eficacia de ataque` — **hecho** |
-| F2-3 | Proyección por partido/set/jugador + DTOs + endpoint GET | S1 | `feat(estadisticas): proyectar y exponer estadisticas del partido` |
+| F2-3 | Proyección por partido/set/jugador + DTOs + endpoint GET | S1 | `feat(estadisticas): proyectar y exponer estadisticas del partido` — **hecho** |
 | F2-4 | Estadísticas en pizarra/snapshot WS + RNF-01/02 + golden path | S1–S3 | `feat(pizarra): incluir estadisticas en el snapshot en vivo` |
 | F2-5 | Cierre: suite verde, docs RF-14/MVP/deuda y commits | — | `docs(fase-2): cerrar estadisticas en vivo` |
 
@@ -108,18 +109,18 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 ### F2-2 — Dominio `Estadistica`
 
 - [x] Agregar `getErrores()` (`erroresNoForzados + erroresSaque`), `getPuntos()` (`ataques + bloqueos + saques`) y `getAtaquePorcentaje()` (`puntos == 0 ? 0 : Math.round(ataques * 100f / puntos)`) a `Estadistica`.
-- [x] Crear `EstadisticaTest`: incremento de los 7 tipos, puntos (excluye errores/DEF/REC), errores (suma ambos), ataque % redondeado y caso sin puntos.
+- [x] Crear `EstadisticaTest`: incremento de los 6 tipos activos (DEFENSA diferida #16), puntos (excluye recepciones/errores), errores (suma ambos), ataque % redondeado y caso sin puntos.
 - [x] Tests en verde; suite completa verde — 330 tests verdes.
 
 **Listo cuando:** `EstadisticaTest` cubre las fórmulas y la suite sigue verde.
 
 ### F2-3 — Proyección y endpoint
 
-- [ ] Crear los 5 DTOs de salida (`EstadisticaValoresDTO`, `EstadisticaJugadorDTO`, `EstadisticaEquipoDTO`, `EstadisticaSetDTO`, `EstadisticasPartidoDTO`).
-- [ ] Implementar en `GestorPizarra` el cálculo de `EstadisticasPartidoDTO` según el contrato (totales partido por equipo/jugador; sets en orden incluido el actual; jugadores por set; sólo con eventos; `equipoId` nulo ignorado; `Estadistica` como acumulador por jugador/set) y `GestorPizarraPort.obtenerEstadisticas(UUID)`.
-- [ ] Endpoint `GET /api/partidos/{partidoId}/estadisticas` en `PartidoController` (200/404).
-- [ ] Tests: `GestorPizarraTest` (categorías/desglose 7, puntos/% ataque, por set incluido el actual, jugadores, equipo sin eventos, partido inexistente/404) y controller (200/404 JSON).
-- [ ] Tests en verde; suite completa verde.
+- [x] Crear los 5 DTOs de salida (`EstadisticaValoresDTO`, `EstadisticaJugadorDTO`, `EstadisticaEquipoDTO`, `EstadisticaSetDTO`, `EstadisticasPartidoDTO`) con los campos del contrato (`EstadisticaValoresDTO` incluye `puntosJugados` en lugar de `defensas`; placeholder 0 en F2).
+- [x] Implementar en `GestorPizarra` el cálculo de `EstadisticasPartidoDTO` según el contrato (totales partido por equipo/jugador; sets en orden incluido el actual; jugadores por set; sólo con eventos; `equipoId` nulo ignorado; `Estadistica` como acumulador por jugador/set) y `GestorPizarraPort.obtenerEstadisticas(UUID)`.
+- [x] Endpoint `GET /api/partidos/{partidoId}/estadisticas` en `PartidoController` (200/404).
+- [x] Tests: `GestorPizarraTest` (categorías/desglose, puntos/% ataque, por set incluido el actual, jugadores, equipo sin eventos, partido inexistente/404) y controller (200/404 JSON) — 337 tests verdes (incluye `EstadisticaTest` actualizado por #16 y `puntosJugados` en 0).
+- [x] Tests en verde; suite completa verde.
 
 **Listo cuando:** el endpoint devuelve el DTO completo coherente con eventos y marcador.
 
@@ -150,3 +151,5 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 - L5 — 2026-12-26 — Ajuste F2-1 tras implementación del dominio: `Evento` enlaza `Equipo equipo` (`getEquipo()`), no `UUID equipoId`; tests F2-1 actualizados a `getEquipo()`/`getEquipo().getId()`. Pendiente de producción: `EventoRepositoryPortImpl` debe resolver `Equipo` por ID (hoy no compila `EventoMapper.toDomain(..., Equipo)`), y falta crear `V4__evento_equipo.sql` + columna `equipo_id` en `schema.sql`/`backend/schema.sql`.
 - L6 — 2026-12-26 — F2-1 cerrado: `Evento.equipo` enlazado a `Equipo`, `EventoRepositoryPortImpl` resuelve el equipo por ID, migración `V4__evento_equipo.sql` + `equipo_id` en schemas; tests F2-1 actualizados; 323 tests verdes.
 - L7 — 2026-12-26 — F2-2 cerrado: `Estadistica` con `getPuntos()`, `getErrores()` y `getAtaquePorcentaje()`; `EstadisticaTest` (7 tests); 330 tests verdes.
+- L8 — 2026-12-26 — Ajuste de alcance pedido por el usuario: defensa diferida como deuda técnica #16; `EstadisticaValoresDTO` reemplaza `defensas` por `puntosJugados` (placeholder 0 en F2; futuro conteo de puntos jugados con los 6 en cancha y libero); tests F2-3 actualizados (`GestorPizarraTest`, `PartidoControllerTest`) y `TECHNICAL_DEBT.md` #16.
+- L9 — 2026-12-27 — F2-3 cerrado: DTOs de estadísticas con nombres/orden del contrato (`EstadisticaValoresDTO` con `puntosJugados` en 0), proyección en `GestorPizarra` (`obtenerEstadisticas`, mapas equipo→jugador→Estadistica, totales por equipo con % calculado sobre el total), endpoint `GET /api/partidos/{id}/estadisticas`, `Partido.getLocal()/getVisitante()`; `Estadistica` sin `defensas` y sin contar `puntosJugados` por evento; 337 tests verdes.

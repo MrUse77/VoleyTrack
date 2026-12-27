@@ -35,11 +35,10 @@ class EstadisticaTest {
     // ── Contadores crudos ──
 
     @Test
-    void incrementarCadaTipoFundamentoActualizaSuContadorCrud() {
+    void incrementarCadaTipoFundamentoActivoActualizaSuContadorCrud() {
         incrementar(TipoFundamento.ATAQUE, 1);
         incrementar(TipoFundamento.BLOQUEO, 1);
         incrementar(TipoFundamento.SAQUE, 1);
-        incrementar(TipoFundamento.DEFENSA, 1);
         incrementar(TipoFundamento.RECEPCION, 1);
         incrementar(TipoFundamento.ERROR_NO_FORZADO, 1);
         incrementar(TipoFundamento.ERROR_SAQUE, 1);
@@ -47,7 +46,6 @@ class EstadisticaTest {
         assertThat(estadistica.getAtaques()).isEqualTo(1);
         assertThat(estadistica.getBloqueos()).isEqualTo(1);
         assertThat(estadistica.getSaques()).isEqualTo(1);
-        assertThat(estadistica.getDefensas()).isEqualTo(1);
         assertThat(estadistica.getRecepciones()).isEqualTo(1);
         assertThat(estadistica.getErroresNoForzados()).isEqualTo(1);
         assertThat(estadistica.getErroresSaque()).isEqualTo(1);
@@ -56,11 +54,10 @@ class EstadisticaTest {
     // ── getPuntos ──
 
     @Test
-    void getPuntosSumaAtaquesBloqueosYSaquesYExcluyeDefensasRecepcionesYErrores() {
+    void getPuntosSumaAtaquesBloqueosYSaquesYExcluyeRecepcionesYErrores() {
         incrementar(TipoFundamento.ATAQUE, 2);
         incrementar(TipoFundamento.BLOQUEO, 1);
         incrementar(TipoFundamento.SAQUE, 1);
-        incrementar(TipoFundamento.DEFENSA, 3);
         incrementar(TipoFundamento.RECEPCION, 2);
         incrementar(TipoFundamento.ERROR_NO_FORZADO, 1);
         incrementar(TipoFundamento.ERROR_SAQUE, 1);

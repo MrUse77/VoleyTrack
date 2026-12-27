@@ -14,7 +14,7 @@ public class Estadistica {
     private int ataques;
     private int bloqueos;
     private int saques;
-    private int defensas;
+    private int puntosJugados;
     private int recepciones;
     private int erroresNoForzados;
     private int erroresSaque;
@@ -26,7 +26,7 @@ public class Estadistica {
         this.ataques = 0;
         this.bloqueos = 0;
         this.saques = 0;
-        this.defensas = 0;
+        this.puntosJugados = 0;
         this.recepciones = 0;
         this.erroresNoForzados = 0;
         this.erroresSaque = 0;
@@ -44,8 +44,6 @@ public class Estadistica {
 
     public int getSaques() { return saques; }
 
-    public int getDefensas() { return defensas; }
-
     public int getRecepciones() { return recepciones; }
 
     public int getErroresNoForzados() { return erroresNoForzados; }
@@ -61,7 +59,6 @@ public class Estadistica {
             case ATAQUE -> ataques++;
             case BLOQUEO -> bloqueos++;
             case SAQUE -> saques++;
-            case DEFENSA -> defensas++;
             case RECEPCION -> recepciones++;
             case ERROR_NO_FORZADO -> erroresNoForzados++;
             case ERROR_SAQUE -> erroresSaque++;
@@ -80,9 +77,6 @@ public class Estadistica {
         this.saques = saques;
     }
 
-    public void setDefensas(int defensas) {
-        this.defensas = defensas;
-    }
 
     public void setRecepciones(int recepciones) {
         this.recepciones = recepciones;
@@ -104,5 +98,13 @@ public class Estadistica {
     public int getAtaquePorcentaje(){
         int puntos = getPuntos();
         return puntos == 0 ? 0 : Math.round(ataques*100f/puntos);
+    }
+
+    public int getPuntosJugados() {
+        return puntosJugados;
+    }
+
+    public void setPuntosJugados(int puntosJugados) {
+        this.puntosJugados = puntosJugados;
     }
 }
