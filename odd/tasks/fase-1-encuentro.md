@@ -1,6 +1,6 @@
 # Feature: Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
 
-**Status:** F1-6 cerrado (319 tests verdes); F1-7 pendiente.
+**Status:** F1-7 cerrado (321 tests verdes); F1-8 pendiente (cierre de fase).
 **Branch:** `feat/gestion-plantel` (desde `main`; Fase 0 commiteada en `d8b7a6d`). `docs/limpieza-documentacion` publicada aparte.
 **Fuentes:** `MVP.md` (Fase 1) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-6, RF-7, RF-11, RN-05, RN-06) · `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10, #11).
 
@@ -50,7 +50,7 @@
 | F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **hecho** |
 | F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **hecho** |
 | F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **hecho** |
-| F1-7 | Deuda #9/#10: roundtrip de `Sustitucion` y rollback de `confirmarInicioPartido` | — | `test(persistencia): cubrir sustituciones y rollback de inicio` — **tests RED listos** |
+| F1-7 | Deuda #9/#10: roundtrip de `Sustitucion` y rollback de `confirmarInicioPartido` | — | `test(persistencia): cubrir sustituciones y rollback de inicio` — **hecho** |
 | F1-8 | Cierre: suite verde, deuda y estado actualizados | — | `docs(fase-1): cerrar encuentro y registro en vivo` — pendiente |
 
 Regla general: un commit por tarea, tests junto con el código, y `cd backend && ./gradlew cleanTest test` en verde antes de cada commit. Si una tarea crece, partir el commit (código+tests de una operación es una unidad). El agente escribe tests y documentación; el código de producción lo escribe el usuario (L2).
@@ -110,8 +110,8 @@ Regla general: un commit por tarea, tests junto con el código, y `cd backend &&
 
 ### F1-7 — Deuda #9/#10: roundtrip y rollback
 
-- [ ] Deuda #9: el test de integración (ya escrito en RED) guarda set + `Sustitucion`, recarga por `SetRepositoryPort.buscarPorId(setId)` y afirma que `getSustituciones()` contiene una entrada equivalente (id, equipo, jugadores, tipo y timestamp); corregir producción sólo si el test revela un defecto real.
-- [ ] Deuda #10: `confirmarInicioPartidoRollsBackAllStateWhenSetPersistenceFails` (ya escrito en RED) usa `@MockitoSpyBean` sobre `SetRepositoryPort`, hace fallar el guardado del set después de guardar el partido y recarga de la base real para verificar que el partido sigue `PROGRAMADO` y el set `PENDIENTE`; corregir la frontera transaccional sólo si el test falla.
+- [x] Deuda #9: test de integración guarda set + `Sustitucion` (`REGULAR`, contador 5), recarga por `SetRepositoryPort.buscarPorId(setId)` y afirma que `getSustituciones()` contiene una entrada equivalente (id, equipo, jugadores, tipo y timestamp truncado a millis).
+- [x] Deuda #10: `confirmarInicioPartidoRollsBackAllStateWhenSetPersistenceFails` usa `@MockitoSpyBean` sobre `SetRepositoryPort`, hace fallar el guardado del set después de guardar el partido y recarga de la base real verificando que el partido sigue `PROGRAMADO` y el set `PENDIENTE` — 321 tests verdes.
 
 **Listo cuando:** ambos tests de integración pasan contra la base real.
 
@@ -164,3 +164,4 @@ Errores con el contrato existente `ApiError(status, error, mensaje)`: 404 `Recur
 - L9 — 2026-12-26 — F1-4 cerrado: `findByPartidoIdOrderByNumSetAsc`, `SetRepositoryPortImpl.buscarPorPartido` ordenado; test de recarga con sets persistidos 3,1,2 → `[1,2,3]` y `getSetActual().getNumeroSet()==3`; 312 tests verdes.
 - L10 — 2026-12-26 — F1-5 cerrado: guardas de nulo en `PartidoMapper.toDomain` con `IllegalStateException` y ids; `PartidoMapperTest` (3 tests); 315 tests verdes.
 - L11 — 2026-12-26 — F1-6 cerrado: `Partido.iniciarSet()` rechaza partido `FINALIZADO` o lado con `setsParaGanar` alcanzado (`"El partido ya está finalizado"`) antes del máximo de sets; `contarSetsGanados` reutilizado por `verificarFinPartido`; tests dominio + 409 HTTP; 319 tests verdes.
+- L12 — 2026-12-26 — F1-7 cerrado: tests de integración de roundtrip de `Sustitucion` (id/equipo/jugadores/tipo/timestamp y contador 5) y rollback de `confirmarInicioPartido` con `@MockitoSpyBean` sobre `SetRepositoryPort` (partido `PROGRAMADO`, set `PENDIENTE`); 321 tests verdes.
