@@ -1,11 +1,11 @@
 # Stack y Arquitectura — VoleyTrack
 
-> Snapshot verificado del worktree al 2026-12-23. Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`. Arquitectura en detalle: `backend/ARCHITECTURE.md`. Deuda conocida: `backend/TECHNICAL_DEBT.md`. **Fase 0 cerrada en backend (RF-1..RF-5).**
+> Snapshot verificado del worktree al 2026-12-26. Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`. Arquitectura en detalle: `backend/ARCHITECTURE.md`. Deuda conocida: `backend/TECHNICAL_DEBT.md`. **Fase 0 cerrada en backend (RF-1..RF-5) y Fase 1 cerrada (RF-6, RF-7, RF-11).**
 
 ## Alcance del MVP
 
 - **Torneos fuera del MVP** (también excluidos en la spec de requisitos). El frontend tiene páginas de torneos como exploración de diseño post-MVP, sin backend.
-- Faltantes funcionales del backend (detalle en el estado por RF de `VoleyTrack.md`): RF-6 (crear partido), RF-7 (listado de partidos), RF-11 (endpoint de sustituciones), RF-14 (estadísticas), RF-15..RF-19 (auth y mails).
+- Faltantes funcionales del backend (detalle en el estado por RF de `VoleyTrack.md`): RF-14 (estadísticas), RF-15..RF-19 (auth y mails).
 
 ## Backend
 
@@ -19,10 +19,10 @@
 | **Arquitectura** | Hexagonal (Ports & Adapters) + GRASP | ✅ |
 | **Testing** | JUnit 5 + AssertJ + Mockito | ✅ |
 
-Evidencia del worktree (2026-12-23):
+Evidencia del worktree (2026-12-26):
 
-- `backend/src`: 142 `.java` en `src/main` y 33 en `src/test` (275 tests).
-- `adapter/in/web/`: 5 controllers REST (`EquipoController`, `JugadorController`, `PartidoController`, `PreparacionPartidoController`, `SetController`) + `ApiExceptionHandler`; 23 endpoints.
+- `backend/src`: 145 `.java` en `src/main` y 35 en `src/test` (322 tests).
+- `adapter/in/web/`: 5 controllers REST (`EquipoController`, `JugadorController`, `PartidoController`, `PreparacionPartidoController`, `SetController`) + `ApiExceptionHandler`; 27 endpoints.
 - `adapter/in/websocket/`: `PartidoWebSocketHandler` + `WebSocketConfig` (`/ws/partidos/*`), con push vía `NotificadorPizarraPortImpl`.
 - Migraciones Flyway: `V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`.
 - **Sin Spring Security** ni endpoints de usuarios: `GestorUsuariosImpl`, `GestorPlanillero` y `GestorEmail` están vacíos.
@@ -60,8 +60,8 @@ RN-01 a RN-06 implementadas y testeadas (ver `DocsAnalisis/DocsAnalisis/VoleyTra
 
 ## Próximos pasos (camino a MVP)
 
-1. Completar API REST faltante en el backend (RF-6, RF-7, RF-11, RF-14).
+1. Completar API REST faltante en el backend (RF-14).
 2. Implementar autenticación y usuarios: Spring Security, login, cambio de contraseña, alta de planillero y mails (RF-15..RF-19, RNF-03/04).
 3. Integrar el frontend con la API REST y el WebSocket (hoy todo sobre fixtures; revisar `boundary.test.ts`).
 4. Operación mínima: `Dockerfile`, CI, Actuator/health, CORS y perfiles.
-5. Resolver deuda diferida de `backend/TECHNICAL_DEBT.md` (#3, #5, #8, #9, #10, #11).
+5. Resolver deuda restante de `backend/TECHNICAL_DEBT.md` (#4, #5, #6, #7).
