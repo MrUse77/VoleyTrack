@@ -311,6 +311,15 @@ class GestorPizarraTest {
     }
 
     @Test
+    void obtenerPizarraIncluyeLasMismasEstadisticasQueObtenerEstadisticas() {
+        dadoPartidoConEventosEnDosSets();
+        when(partidoRepo.buscarPorId(partido.getId())).thenReturn(Optional.of(partido));
+
+        assertThat(gestor.obtenerPizarra(partido.getId()).estadisticas())
+                .isEqualTo(gestor.obtenerEstadisticas(partido.getId()));
+    }
+
+    @Test
     void obtenerPizarraInexistenteLanzaRecursoNoEncontrado() {
         UUID partidoId = UUID.randomUUID();
         when(partidoRepo.buscarPorId(partidoId)).thenReturn(Optional.empty());

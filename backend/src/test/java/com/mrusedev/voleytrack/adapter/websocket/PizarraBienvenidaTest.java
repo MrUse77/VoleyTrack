@@ -39,7 +39,8 @@ class PizarraBienvenidaTest {
                 local,
                 "EN_CURSO",
                 "EN_CURSO",
-                List.of(new PizarraEnVivoDTO.EventoPizarraDTO(jugador, "Perez", "ATAQUE")));
+                List.of(new PizarraEnVivoDTO.EventoPizarraDTO(jugador, "Perez", "ATAQUE")),
+                null);
     }
 
     @Test

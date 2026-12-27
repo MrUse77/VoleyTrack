@@ -41,7 +41,8 @@ class NotificadorPizarraPortImplTransaccionalTest {
                         local,
                         "EN_JUEGO",
                         "EN_JUEGO",
-                        List.of(new PizarraEnVivoDTO.EventoPizarraDTO(jugador, "Perez", "ATAQUE")));
+                        List.of(new PizarraEnVivoDTO.EventoPizarraDTO(jugador, "Perez", "ATAQUE")),
+                        null);
         return new CambioPizarraDTO(
                 "PUNTO_REGISTRADO",
                 new PuntoRegistradoDTO(local, jugador, "Perez", "Juan", "ATAQUE", 1),

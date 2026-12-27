@@ -1,6 +1,6 @@
 # Feature: Fase 2 — Estadísticas en vivo (RF-14)
 
-**Status:** F2-3 cerrado (337 tests verdes); F2-4 en curso (tests RED); F2-5 pendiente.
+**Status:** F2-4 cerrado (338 tests verdes); F2-5 en curso (cierre).
 **Branch:** `feat/gestion-plantel` (Fase 1 cerrada en `7b0964c`; `origin` al día).
 **Fuentes:** `MVP.md` (Fase 2) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-14, RNF-01, RNF-02) · `frontend/src/fixtures/` (expectativas de UI) · `backend/TECHNICAL_DEBT.md` (#5 para H2).
 
@@ -93,7 +93,7 @@ public record EstadisticasPartidoDTO(
 | F2-1 | Modelo de evento con equipo + migración V4/schema | S1, S3 | `feat(eventos): registrar equipo en cada punto` — **hecho** |
 | F2-2 | Dominio `Estadistica`: puntos, errores y ataque % + tests | S1 | `feat(estadisticas): calcular puntos y eficacia de ataque` — **hecho** |
 | F2-3 | Proyección por partido/set/jugador + DTOs + endpoint GET | S1 | `feat(estadisticas): proyectar y exponer estadisticas del partido` — **hecho** |
-| F2-4 | Estadísticas en pizarra/snapshot WS + RNF-01/02 + golden path | S1–S3 | `feat(pizarra): incluir estadisticas en el snapshot en vivo` |
+| F2-4 | Estadísticas en pizarra/snapshot WS + RNF-01/02 + golden path | S1–S3 | `feat(pizarra): incluir estadisticas en el snapshot en vivo` — **hecho** |
 | F2-5 | Cierre: suite verde, docs RF-14/MVP/deuda y commits | — | `docs(fase-2): cerrar estadisticas en vivo` |
 
 Regla general: un commit por tarea, tests junto con el código, `cd backend && ./gradlew cleanTest test` en verde antes de cada commit. El agente delega y verifica; los commits se registran en esta tabla.
@@ -126,10 +126,10 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 
 ### F2-4 — Pizarra en vivo, WS y consistencia
 
-- [ ] Agregar `estadisticas` a `PizarraEnVivoDTO` (último componente) y completarlo en `GestorPizarra.obtenerPizarra`; actualizar todas las construcciones existentes y `PizarraJson`/`NotificadorPizarraPortImpl` tests; verificar que el JSON WS incluye `estadisticas` y que el snapshot inicial las trae.
-- [ ] Extender `PartidoFlujoHttpIntegrationTest` (o test de integración HTTP) para verificar `GET /api/partidos/{id}/estadisticas` y `GET /api/partidos/{id}/pizarra` después de un punto (local `ataques=1`, `puntos=1`, `ataquePorcentaje=100`).
-- [ ] RNF-02: extender `GestorPartidoTransactionalIntegrationTest` (o test de integración) para afirmar que tras el rollback de un punto fallido las estadísticas proyectadas siguen en cero (sin eventos persistidos).
-- [ ] Tests en verde; suite completa verde.
+- [x] Agregar `estadisticas` a `PizarraEnVivoDTO` (último componente) y completarlo en `GestorPizarra.obtenerPizarra` reutilizando la proyección privada de un `Partido` (sin doble llamada a la base); actualizar todas las construcciones existentes y `PizarraJson`/`NotificadorPizarraPortImpl` tests; verificar que el JSON WS incluye `estadisticas` y que el snapshot inicial las trae.
+- [x] Extender `PartidoFlujoHttpIntegrationTest` para verificar `GET /api/partidos/{id}/estadisticas` y `GET /api/partidos/{id}/pizarra` después de un punto (local `ataques=1`, `puntos=1`, `ataquePorcentaje=100`).
+- [x] RNF-02: extender `GestorPartidoTransactionalIntegrationTest` para afirmar que tras el rollback de un punto fallido las estadísticas proyectadas siguen en cero (sin eventos persistidos).
+- [x] Tests en verde; suite completa verde — 338 tests verdes.
 
 **Listo cuando:** pizarra/snapshot inicial/push afterCommit incluyen estadísticas y el fallo de persistencia no deja estadísticas parciales.
 
@@ -153,3 +153,4 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 - L7 — 2026-12-26 — F2-2 cerrado: `Estadistica` con `getPuntos()`, `getErrores()` y `getAtaquePorcentaje()`; `EstadisticaTest` (7 tests); 330 tests verdes.
 - L8 — 2026-12-26 — Ajuste de alcance pedido por el usuario: defensa diferida como deuda técnica #16; `EstadisticaValoresDTO` reemplaza `defensas` por `puntosJugados` (placeholder 0 en F2; futuro conteo de puntos jugados con los 6 en cancha y libero); tests F2-3 actualizados (`GestorPizarraTest`, `PartidoControllerTest`) y `TECHNICAL_DEBT.md` #16.
 - L9 — 2026-12-27 — F2-3 cerrado: DTOs de estadísticas con nombres/orden del contrato (`EstadisticaValoresDTO` con `puntosJugados` en 0), proyección en `GestorPizarra` (`obtenerEstadisticas`, mapas equipo→jugador→Estadistica, totales por equipo con % calculado sobre el total), endpoint `GET /api/partidos/{id}/estadisticas`, `Partido.getLocal()/getVisitante()`; `Estadistica` sin `defensas` y sin contar `puntosJugados` por evento; 337 tests verdes.
+- L10 — 2026-12-27 — F2-4 cerrado: `PizarraEnVivoDTO` incluye `estadisticas` (10º componente); `GestorPizarra.obtenerPizarra` reutiliza la proyección privada de `Partido` sin doble consulta a la base; tests WS/JSON/golden path HTTP/RNF-02 y `Estadistica`/`GestorPizarra` verdes; 338 tests verdes.

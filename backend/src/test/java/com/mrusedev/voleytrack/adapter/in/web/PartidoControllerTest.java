@@ -85,6 +85,19 @@ class PartidoControllerTest {
 		return valores(0, 0, 0, 0, 0, 0, 0);
 	}
 
+	/** Proyección mínima real, para probar la serialización del JSON. */
+	private EstadisticasPartidoDTO estadisticasDePrueba(UUID partidoId, UUID localId,
+			UUID visitanteId) {
+		EstadisticaValoresDTO totalesLocal = valores(1, 0, 0, 0, 0, 1, 100);
+		EstadisticaEquipoDTO local = new EstadisticaEquipoDTO(localId, "Club A", totalesLocal,
+				List.of(new EstadisticaJugadorDTO(UUID.randomUUID(), "Jugador", "Local",
+						totalesLocal)));
+		EstadisticaEquipoDTO visitante = new EstadisticaEquipoDTO(visitanteId, "Club B",
+				valoresEnCero(), List.of());
+		return new EstadisticasPartidoDTO(partidoId, local, visitante,
+				List.of(new EstadisticaSetDTO(1, false, "EN_CURSO", local, visitante)));
+	}
+
 	@Test
 	void pizarraDevuelveEstadoEnVivo() throws Exception {
 		UUID partidoId = UUID.randomUUID();
@@ -100,7 +113,8 @@ class PartidoControllerTest {
 				"EN_CURSO",
 				"EN_CURSO",
 				List.of(new PizarraEnVivoDTO.EventoPizarraDTO(
-						UUID.randomUUID(), "Jugador Local", "ATAQUE")));
+						UUID.randomUUID(), "Jugador Local", "ATAQUE")),
+				estadisticasDePrueba(partidoId, localId, visitanteId));
 		when(gestorPizarraPort.obtenerPizarra(partidoId)).thenReturn(pizarra);
 
 		mockMvc.perform(get("/api/partidos/{partidoId}/pizarra", partidoId))
@@ -111,7 +125,10 @@ class PartidoControllerTest {
 				.andExpect(jsonPath("$.setActual.limitePuntos").value(25))
 				.andExpect(jsonPath("$.equipoSaqueId").value(visitanteId.toString()))
 				.andExpect(jsonPath("$.estadoPartido").value("EN_CURSO"))
-				.andExpect(jsonPath("$.ultimosEventos[0].tipoFundamento").value("ATAQUE"));
+				.andExpect(jsonPath("$.ultimosEventos[0].tipoFundamento").value("ATAQUE"))
+				.andExpect(jsonPath("$.estadisticas.partidoId").value(partidoId.toString()))
+				.andExpect(jsonPath("$.estadisticas.equipoLocal.totales.ataques").value(1))
+				.andExpect(jsonPath("$.estadisticas.sets[0].estado").value("EN_CURSO"));
 	}
 
 	@Test

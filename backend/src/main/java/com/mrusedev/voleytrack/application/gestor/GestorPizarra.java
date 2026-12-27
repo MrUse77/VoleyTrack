@@ -83,7 +83,9 @@ public class GestorPizarra implements GestorPizarraPort {
             equipoSaqueId,
             partido.getEstado().name(),
             estadoSet,
-            ultimosEventos(partido));
+            ultimosEventos(partido),
+            obtenerEstadisticas(partido)
+        );
     }
 
     private int contarSetsGanados(Partido partido, TipoLado tipo) {
@@ -149,7 +151,10 @@ public class GestorPizarra implements GestorPizarraPort {
 
     @Override
     public EstadisticasPartidoDTO obtenerEstadisticas(UUID partidoId) {
-        Partido p = buscarPartido(partidoId);
+        return obtenerEstadisticas(buscarPartido(partidoId));
+    }
+
+    private EstadisticasPartidoDTO obtenerEstadisticas(Partido p) {
         Equipo local = p.getLocal(), visitante = p.getVisitante();
         UUID localId = local.getId(), visitanteId = visitante.getId();
         Map<UUID, Map<UUID, Estadistica>> totalPartido = mapaEquipos(localId, visitanteId);
@@ -173,31 +178,6 @@ public class GestorPizarra implements GestorPizarraPort {
              equipoDTO(p.getVisitante(), totalPartido);
         return aDTO(p, setsDto, localTotal, visitanteTotal);
     }
-
-    private void acumularEventos(
-        List<Evento> eventos,
-        SetPartido set,
-        UUID localId,
-        UUID visitanteId,
-        Map<UUID, Map<UUID, Estadistica>> porEquipo) {
-
-        for (Evento eve : eventos) {
-            if (eve.getEquipo() == null || eve.getJugador() == null) {
-                continue;
-            }
-            UUID equipoId = eve.getEquipo().getId();
-            if (!equipoId.equals(localId) && !equipoId.equals(visitanteId)) {
-                continue;
-            }
-            Map<UUID, Estadistica> porJugador = porEquipo.get(equipoId);
-            Jugador jugador = eve.getJugador();
-            Estadistica stat = porJugador.computeIfAbsent(
-                jugador.getId(),
-                id -> new Estadistica(jugador, set));
-            stat.incrementar(eve.getTipoFundamento());
-        }
-    }
-
 
     private EstadisticaValoresDTO aValores(Estadistica stat) {
         return new EstadisticaValoresDTO(

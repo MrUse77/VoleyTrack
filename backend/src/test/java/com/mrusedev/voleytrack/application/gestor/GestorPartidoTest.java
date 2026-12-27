@@ -563,7 +563,8 @@ class GestorPartidoTest {
                         "EN_CURSO",
                         List.of(
                                 new PizarraEnVivoDTO.EventoPizarraDTO(
-                                        jugador.getId(), "Jugador Test", "ATAQUE")));
+                                        jugador.getId(), "Jugador Test", "ATAQUE")),
+                        null);
         when(gestorPizarra.obtenerPizarra(partido.getId())).thenReturn(pizarra);
 
         ConfirmacionDTO result = gestor.confirmarPunto(
