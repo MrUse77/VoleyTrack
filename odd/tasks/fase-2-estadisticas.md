@@ -1,6 +1,6 @@
 # Feature: Fase 2 — Estadísticas en vivo (RF-14)
 
-**Status:** F2-4 cerrado (338 tests verdes); F2-5 en curso (cierre).
+**Status:** Fase 2 cerrada — F2-1..F2-4 commiteados y F2-5 documentación; 338 tests verdes.
 **Branch:** `feat/gestion-plantel` (Fase 1 cerrada en `7b0964c`; `origin` al día).
 **Fuentes:** `MVP.md` (Fase 2) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-14, RNF-01, RNF-02) · `frontend/src/fixtures/` (expectativas de UI) · `backend/TECHNICAL_DEBT.md` (#5 para H2).
 
@@ -90,11 +90,11 @@ public record EstadisticasPartidoDTO(
 
 | ID | Tarea | Specs | Commit sugerido |
 |----|-------|-------|-----------------|
-| F2-1 | Modelo de evento con equipo + migración V4/schema | S1, S3 | `feat(eventos): registrar equipo en cada punto` — **hecho** |
-| F2-2 | Dominio `Estadistica`: puntos, errores y ataque % + tests | S1 | `feat(estadisticas): calcular puntos y eficacia de ataque` — **hecho** |
-| F2-3 | Proyección por partido/set/jugador + DTOs + endpoint GET | S1 | `feat(estadisticas): proyectar y exponer estadisticas del partido` — **hecho** |
-| F2-4 | Estadísticas en pizarra/snapshot WS + RNF-01/02 + golden path | S1–S3 | `feat(pizarra): incluir estadisticas en el snapshot en vivo` — **hecho** |
-| F2-5 | Cierre: suite verde, docs RF-14/MVP/deuda y commits | — | `docs(fase-2): cerrar estadisticas en vivo` |
+| F2-1 | Modelo de evento con equipo + migración V4/schema | S1, S3 | `feat(eventos): registrar equipo en cada punto` — **hecho en `09c07a0`** |
+| F2-2 | Dominio `Estadistica`: puntos, errores y ataque % + tests | S1 | `feat(estadisticas): calcular puntos y eficacia de ataque` — **hecho en `8292d7c`** |
+| F2-3 | Proyección por partido/set/jugador + DTOs + endpoint GET | S1 | `feat(estadisticas): proyectar y exponer estadisticas del partido` — **hecho en `9c5e9a8`** |
+| F2-4 | Estadísticas en pizarra/snapshot WS + RNF-01/02 + golden path | S1–S3 | `feat(pizarra): incluir estadisticas en el snapshot en vivo` — **hecho en `65bd5f3`** |
+| F2-5 | Cierre: suite verde, docs RF-14/MVP/deuda y commits | — | `docs(fase-2): cerrar estadisticas en vivo` — **hecho** |
 
 Regla general: un commit por tarea, tests junto con el código, `cd backend && ./gradlew cleanTest test` en verde antes de cada commit. El agente delega y verifica; los commits se registran en esta tabla.
 
@@ -135,10 +135,10 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 
 ### F2-5 — Cierre de fase
 
-- [ ] `cd backend && ./gradlew cleanTest test` completo en verde; `git status` sin archivos ajenos (`.openidea/` ignorado).
-- [ ] Commits por tarea con hashes registrados en la tabla de Tasks.
-- [ ] Actualizar `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-14 Implementado backend; preservar formato de tabla), `MVP.md` (Fases 1 cerrada / Fase 2 tildada), `odd/tasks/fase-2-estadisticas.md` (checks + Log), `backend/TECHNICAL_DEBT.md` si queda deuda nueva (no debería: proyección derivada) y rama `docs/limpieza-documentacion` (estado por RF/endpoints/ARCHITECTURE si corresponde).
-- [ ] Verificar golden path HTTP de estadísticas y documentar evidencia.
+- [x] `cd backend && ./gradlew cleanTest test` completo en verde (338 tests); `git status` sin archivos ajenos (`.openidea/` ignorado).
+- [x] Commits por tarea con hashes registrados en la tabla de Tasks (F2-1..F2-4) y cierre F2-5.
+- [x] Actualizar `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-14 Implementado backend; preservar formato de tabla), `MVP.md` (Fase 2 tildada con commits), `odd/tasks/fase-2-estadisticas.md` (checks + Log), `backend/TECHNICAL_DEBT.md` (#16 defensa diferida) y rama `docs/limpieza-documentacion` (estado RF-14/endpoints/tests).
+- [x] Verificar golden path HTTP de estadísticas: `PartidoFlujoHttpIntegrationTest` valida `GET /estadisticas` y `GET /pizarra` tras un punto (local `ataques=1`, `puntos=1`, `ataquePorcentaje=100`).
 
 **Listo cuando:** Fase 2 cerrada, RF-14 marcado Implementado (backend), suite verde y docs al día.
 
@@ -154,3 +154,4 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 - L8 — 2026-12-26 — Ajuste de alcance pedido por el usuario: defensa diferida como deuda técnica #16; `EstadisticaValoresDTO` reemplaza `defensas` por `puntosJugados` (placeholder 0 en F2; futuro conteo de puntos jugados con los 6 en cancha y libero); tests F2-3 actualizados (`GestorPizarraTest`, `PartidoControllerTest`) y `TECHNICAL_DEBT.md` #16.
 - L9 — 2026-12-27 — F2-3 cerrado: DTOs de estadísticas con nombres/orden del contrato (`EstadisticaValoresDTO` con `puntosJugados` en 0), proyección en `GestorPizarra` (`obtenerEstadisticas`, mapas equipo→jugador→Estadistica, totales por equipo con % calculado sobre el total), endpoint `GET /api/partidos/{id}/estadisticas`, `Partido.getLocal()/getVisitante()`; `Estadistica` sin `defensas` y sin contar `puntosJugados` por evento; 337 tests verdes.
 - L10 — 2026-12-27 — F2-4 cerrado: `PizarraEnVivoDTO` incluye `estadisticas` (10º componente); `GestorPizarra.obtenerPizarra` reutiliza la proyección privada de `Partido` sin doble consulta a la base; tests WS/JSON/golden path HTTP/RNF-02 y `Estadistica`/`GestorPizarra` verdes; 338 tests verdes.
+- L11 — 2026-12-27 — F2-5 cerrado: Fase 2 cerrada con F2-1..F2-4 commiteados y docs actualizadas (`VoleyTrack.md` RF-14 Implementado, `MVP.md` Fase 2 tildada, `TECHNICAL_DEBT.md` #16, feature doc y rama `docs/limpieza-documentacion`); 338 tests verdes.
