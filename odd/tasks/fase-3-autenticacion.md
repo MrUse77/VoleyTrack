@@ -1,6 +1,6 @@
 # Feature: Fase 3 — Autenticación y usuarios (RF-15, RF-17, RF-18)
 
-**Status:** F3-1 cerrado — 354 tests verdes; siguiente F3-2.
+**Status:** F3-2 cerrado — 390 tests verdes; siguiente F3-3.
 **Branch:** `feat/fase-3-autenticacion` (desde `main` `d9f865f`; issue #137).
 **Fuentes:** `MVP.md` (Fase 3, M3.1..M3.6) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-15..RF-18, RNF-03/RNF-04, CU-01..CU-04) · `backend/src` (esqueleto de usuarios/auth) · `backend/TECHNICAL_DEBT.md` (#5 H2) · `frontend/src/features/auth/`.
 
@@ -33,7 +33,7 @@
 ## Estado de partida (worktree sobre `main` `d9f865f`, 2026-12-27)
 
 - **Dominio:** `Usuario` abstracto (`Long id`, `nombre`, `apellido`, `email`, `password`, `dni`, `RolUsuario rol`), `Admin` y `Planillero` (con `telefono`). `RolUsuario` tiene `ADMIN`/`PLANILLERO`. No hay versión de token ni flag de cambio obligatorio; `password` es un `String` sin hashing en dominio.
-- **DTOs/ports esqueleto:** `IniciarSesionDTO(email, password)`, `SesionIniciadaDTO(String jwt)`, `CambiarContraseñaDTO(oldPassword, newPassword, newPassowrd2)` (typo), `PlanilleroDTO(nombre, apellido, int dni, String tel, email)`; `GestorUsuariosPort` declara `IniciarSesion`, `CambiarContraseña`, `CerrarSesion`; `GestorPlanilleroPort.crearPlanillero(PlanilleroDTO): void`; `GestorUsuariosImpl` es un `@Service` vacío; `GestorPlanillero`/`GestorEmail` vacíos; `GestorEmailPort` vacío.
+- **DTOs/ports esqueleto:** `IniciarSesionDTO(email, password)`, `SesionIniciadaDTO(String jwt)`, `CambiarContraseñaDTO(oldPassword, newPassword, newPassowrd2)` (typo), `PlanilleroDTO(nombre, apellido, int dni, String tel, email)`; `GestorUsuariosPort` declara `IniciarSesion`, `CambiarContraseña`, `CerrarSesion`; `GestorPlanilleroPort.crearPlanillero(PlanilleroDTO): void`; `GestorUsuarios` es un `@Service` vacío; `GestorPlanillero`/`GestorEmail` vacíos; `GestorEmailPort` vacío.
 - **Persistencia:** tabla `usuarios` (`id bigserial`, `email UNIQUE`, `rol rol_usuario_enum`, `telefono` nullable) en `V1__esquema_inicial.sql`; `UsuarioEntity`/`UsuarioMapper`/`UsuarioRepositoryPortImpl` mapean los campos actuales. `backend/src/test/resources/schema.sql` **omite** `usuarios` (deuda #5).
 - **Seguridad/HTTP/WS:** no hay `spring-boot-starter-security` en `backend/build.gradle`; todos los controllers están abiertos; WS `/ws/partidos/*` sin auth en `WebSocketConfig`; `ApiExceptionHandler` sólo mapea 404/409/400 con `ApiError(status, error, mensaje)`; no hay handlers 401/403.
 - **Bootstrap/entorno:** no hay seed de admin ni propiedades de JWT/admin en `application.properties`.
@@ -61,12 +61,12 @@
 |---|---|---|---|---|
 | `POST /api/usuarios/login` | Público | `IniciarSesionDTO(email, password)` | `200 SesionIniciadaDTO(jwt, debeCambiarPassword)` | `400` validación; `401` `ApiError(401, "Unauthorized", "Credenciales incorrectas")` |
 | `POST /api/usuarios/logout` | Bearer (autenticado; permitido con cambio pendiente) | — | `204` | `401` sin token/inválido/revocado |
-| `PUT /api/usuarios/password` | Bearer (autenticado; permitido con cambio pendiente) | `CambiarContraseñaDTO(oldPassword, newPassword, confirmPassword)` | `204` | `400` validación; `401`; `409` `"La contraseña actual es incorrecta"` o `"La contraseña nueva no coincide con la confirmación"` |
+| `PUT /api/usuarios/password` | Bearer (autenticado; permitido con cambio pendiente) | `CambiarContraseñaDTO(oldPassword, newPassword, newPassword2)` | `204` | `400` validación; `401`; `409` `"La contraseña actual es incorrecta"` o `"La contraseña nueva no coincide con la confirmación"` |
 | `POST /api/usuarios/planilleros` | Bearer ADMIN (rechaza cambio pendiente) | `PlanilleroDTO(nombre, apellido, dni, telefono, email)` | `201 PlanilleroCreadoDTO(id, nombre, apellido, dni, telefono, email, passwordTemporal)` | `400` validación; `401`; `403` rol; `409` `"El email ya está registrado: <email>"` |
 
 - **DTOs de entrada** (`application/dto/in`):
   - `IniciarSesionDTO(String email, String password)` con `@NotBlank` en ambos y `@Email` en email.
-  - `CambiarContraseñaDTO(String oldPassword, String newPassword, String confirmPassword)` (se corrige el typo `newPassowrd2`): `@NotBlank` en los tres; `@Size(min = 8)` en `newPassword` y `confirmPassword`.
+  - `CambiarContraseñaDTO(String oldPassword, String newPassword, String newPassword2)` (se corrige el typo `newPassowrd2`): `@NotBlank` en los tres; `@Size(min = 8)` en `newPassword` y `newPassword2`.
   - `PlanilleroDTO(String nombre, String apellido, String dni, String telefono, String email)` (se normaliza: `dni` String, `tel` → `telefono`): `@NotBlank` en nombre/apellido/dni/telefono/email y `@Email` en email.
 - **DTOs de salida** (`application/dto/out`):
   - `SesionIniciadaDTO(String jwt, boolean debeCambiarPassword)`.
@@ -113,7 +113,7 @@
   void cambiarContraseña(Long usuarioId, CambiarContraseñaDTO datos);
   void cerrarSesion(Long usuarioId);
   ```
-  `GestorUsuariosImpl` los implementa sobre `UsuarioRepositoryPort`, `PasswordHasher` (`Password.crear`/`verificar`) y emisión/validación JWT.
+  `GestorUsuarios` los implementa sobre `UsuarioRepositoryPort`, `PasswordHasher` (`Password.crear`/`verificar`) y emisión/validación JWT.
 - `GestorPlanilleroPort` (firma objetivo): `PlanilleroCreadoDTO crearPlanillero(PlanilleroDTO datos)`; `GestorPlanillero` genera la clave temporal, hashea y guarda el `Planillero` con `debeCambiarPassword=true`.
 - `GestorEmailPort`/`GestorEmail`: sin uso en F3 (mails fuera de alcance).
 
@@ -121,8 +121,8 @@
 
 | ID | Tarea | Specs | Commit sugerido |
 |----|-------|-------|-----------------|
-| F3-1 | Dominio/persistencia de versión de token, cambio obligatorio y `V5` | S4, S6 | `feat(usuarios): versionar sesiones y cambio obligatorio de contraseña` — **hecho** |
-| F3-2 | Seguridad JWT/BCrypt, login/logout/cambio, protección de rutas y errores 401/403 | S2–S5 | `feat(seguridad): autenticar con JWT y proteger escrituras` — pendiente |
+| F3-1 | Dominio/persistencia de versión de token, cambio obligatorio y `V5` | S4, S6 | `feat(usuarios): versionar sesiones y cambio obligatorio de contraseña` — **hecho en `26798c5`** |
+| F3-2 | Seguridad JWT/BCrypt, login/logout/cambio, protección de rutas y errores 401/403 | S2–S5 | `feat(seguridad): autenticar con JWT y proteger escrituras` — **hecho** |
 | F3-3 | Alta de planillero con clave temporal, cambio obligatorio y flujo de roles | S1, S4, S6 | `feat(usuarios): crear planillero con clave temporal` — pendiente |
 | F3-4 | Bootstrap del primer admin por propiedades + tests de arranque | S4, S5 | `feat(usuarios): aprovisionar admin inicial` — pendiente |
 | F3-5 | Cierre: suite verde, docs RF/RNF/MVP/ARCHITECTURE/ENVIRONMENT, issue/PR | — | `docs(fase-3): cerrar autenticacion y usuarios` — pendiente |
@@ -140,16 +140,30 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 
 ### F3-2 — Seguridad JWT/BCrypt, login/logout/cambio y protección de rutas
 
-- [ ] Agregar `spring-boot-starter-security`, configuración JWT (`app.jwt.*`), `V5`/propiedades y `GestorUsuariosImpl`/`UsuarioController` con login/logout/cambio; implementar adaptador BCrypt (Spring Security `BCryptPasswordEncoder`) que implemente la interfaz de dominio `PasswordHasher` (no hay `PasswordEncoderPort`); tests que verifiquen que el hash guardado se verifica vía `Password.verificar(raw, hasher)`; login/verificación de credenciales usan `Password.verificar` con el hasher BCrypt; adaptar `ApiExceptionHandler`/handlers de seguridad para 401/403 con `ApiError`; WS `/ws/partidos/*` y GETs públicos; mutaciones protegidas según matriz de roles y `debeCambiarPassword`.
-- [ ] Tests RED de integración HTTP/seguridad (`AutenticacionSeguridadIntegrationTest` o equivalente):
+- [x] Agregar `spring-boot-starter-security`, configuración JWT (`app.jwt.*`), `V5`/propiedades y `GestorUsuarios`/`UsuarioController` con login/logout/cambio; implementar adaptador BCrypt (Spring Security `BCryptPasswordEncoder`) que implemente la interfaz de dominio `PasswordHasher` (no hay `PasswordEncoderPort`); tests que verifiquen que el hash guardado se verifica vía `Password.verificar(raw, hasher)`; login/verificación de credenciales usan `Password.verificar` con el hasher BCrypt; adaptar `ApiExceptionHandler`/handlers de seguridad para 401/403 con `ApiError`; WS `/ws/partidos/*` y GETs públicos; mutaciones protegidas según matriz de roles y `debeCambiarPassword`.
+- [x] Tests RED de integración HTTP/seguridad (`AutenticacionSeguridadIntegrationTest` o equivalente):
   - login ok (email/contraseña) → 200 con `jwt` no vacío y `debeCambiarPassword=false`; credenciales inválidas (email inexistente/contraseña mal) → 401 `ApiError(401,"Unauthorized","Credenciales incorrectas")`; campos inválidos → 400.
   - usuario guardado con hash BCrypt (nunca en claro en DB); login con contraseña en claro funciona contra hash.
   - mutaciones públicas/protegidas: GETs de catálogo/partidos/pizarra/estadísticas sin token → 200 (públicos); POST/PUT/DELETE de escritura sin token → 401 `ApiError(401,"Unauthorized","No autenticado")`; token inválido/alterado → 401; token de planillero en ruta admin (`POST /api/equipos`, `POST /api/usuarios/planilleros`, etc.) → 403 `ApiError(403,"Forbidden","Acceso denegado")`; planillero/admin en rutas compartidas de partidos → no 401/403.
   - logout: 204, después el mismo token en una ruta autenticada → 401 (versión incrementada).
   - cambio de contraseña: 204; token usado queda 401; login con clave vieja 401, con clave nueva 200; contraseña actual incorrecta → 409 `"La contraseña actual es incorrecta"`; nueva/confirmación no coinciden → 409 `"La contraseña nueva no coincide con la confirmación"`; nueva < 8 → 400; sin token → 401.
   - usuario con `debeCambiarPassword=true` (sembrado en repositorio con flag): login 200 con `debeCambiarPassword=true`; mutación compartida/admin → 403 `"Debe cambiar la contraseña"`; `PUT /api/usuarios/password` permitido (204) y luego login normal; logout permitido.
-- [ ] Actualizar tests existentes de controllers/integración HTTP para la nueva seguridad (obtener token de admin/planillero sembrado o login; mantener públicos los GETs) y verificar que no se filtran credenciales/hashes en respuestas.
-- [ ] Tests en verde; suite completa verde.
+- [x] Tests RED escritos — `AutenticacionSeguridadIntegrationTest` (36 casos, clase `@SpringBootTest(properties = {app.admin.email=, app.admin.password=, app.jwt.secret=test-jwt-secret-key-para-autenticacion-32bytes, app.jwt.expiration-minutes=60})` + `@ActiveProfiles("test")` + `@AutoConfigureMockMvc` + `@Sql(/schema.sql, BEFORE_TEST_CLASS)`, usuarios sembrados por `UsuarioRepositoryPort` + `PasswordHasher` con `Password.crear`, emails únicos por test):
+  - [ ] login OK → 200 con `jwt` no vacío y `debeCambiarPassword=false` (`loginConCredencialesValidasDevuelve200ConJwtYFlagFalse`).
+  - [ ] email inexistente y contraseña incorrecta → 401 `ApiError(401,"Unauthorized","Credenciales incorrectas")` (`loginConEmailInexistenteOPasswordIncorrectaDevuelve401CredencialesIncorrectas`).
+  - [ ] campos inválidos (password vacía, email malformado) → 400 (`loginConCamposInvalidosDevuelve400`).
+  - [ ] la respuesta de login no expone password ni hash (`loginNoExponePasswordNiHash`).
+  - [ ] BCrypt: hash persistido ≠ clave en claro, empieza con `$2`, `verificar` true con la clave correcta y false con otra (`passwordSeAlmacenaHasheadaConBcryptYVerifica`).
+  - [ ] GETs públicos sin token → 200 (`lecturasPublicasSinTokenResponden200`); pizarra/estadísticas de partido inexistente → 404, no 401/403 (`pizarraYEstadisticasSinTokenDePartidoInexistenteResponden404`).
+  - [ ] 19 rutas de escritura sin token → 401 `ApiError(401,"Unauthorized","No autenticado")` (`escriturasSinTokenResponden401NoAutenticado`, `@ParameterizedTest` sobre `rutasProtegidas()`: equipos/jugadores CRUD + plantel, partidos/sets/alineación/saque/inicio/sustituciones, logout, password, planilleros).
+  - [ ] token alterado → 401 `"No autenticado"` (`tokenAlteradoResponde401NoAutenticado`).
+  - [ ] planillero en rutas admin (`POST /api/equipos`, `POST /api/jugadores`, `POST /api/usuarios/planilleros`) → 403 `ApiError(403,"Forbidden","Acceso denegado")` (`planilleroRecibe403AccesoDenegadoEnRutasDeAdmin`).
+  - [ ] admin y planillero alcanzan ruta compartida `POST /api/partidos` con body vacío → 400 (no 401/403) (`adminYPlanilleroAlcanzanRutasCompartidasDePartidos`).
+  - [ ] logout → 204 y el token queda 401 (`logoutInvalidaElToken`).
+  - [ ] cambio de contraseña feliz → 204, token usado 401, login viejo 401, login nuevo 200 flag false (`cambiarPasswordInvalidaTokenYPermiteLoginConLaNueva`); actual incorrecta → 409 `"La contraseña actual es incorrecta"`; nueva/confirmación distinta → 409 `"La contraseña nueva no coincide con la confirmación"`; nueva < 8 → 400; ADMIN también puede cambiar (`adminTambienPuedeCambiarSuPassword`).
+  - [ ] flujo de cambio obligatorio: planillero sembrado con flag → login 200 flag true → `POST /api/partidos` → 403 `"Debe cambiar la contraseña"` → logout 204 → re-login → `PUT password` 204 → token 401 → login nueva clave 200 flag false → `POST /api/partidos` body vacío → 400 (`usuarioConCambioObligatorioSoloPuedeCambiarPasswordOHacerLogout`).
+- [x] Actualizar tests existentes de controllers/integración HTTP para la nueva seguridad (obtener token de admin/planillero sembrado o login; mantener públicos los GETs) y verificar que no se filtran credenciales/hashes en respuestas.
+- [x] Tests en verde; suite completa verde.
 
 **Listo cuando:** login/logout/cambio funcionan con JWT/BCrypt/versión y todas las rutas de escritura responden 401/403 según matriz; lecturas y WS siguen públicas.
 
@@ -190,3 +204,6 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 - L5 — 2026-12-27 — El usuario propuso modelar `Password` como clase exclusiva; se eligió su opción recomendada: value object `Password` en dominio (record inmutable, envuelve sólo el hash, `toString()` enmascarado `Password(***)`) + port `PasswordEncoderPort` en application/out (adaptador BCrypt en F3-2); la clave en claro sólo vive en DTOs/encoder, sin Spring Security en dominio. Tests y contrato ajustados: `PasswordTest` nuevo (3 tests), `UsuarioSesionTest` y `UsuarioPersistenciaIntegrationTest` usan `new Password(...)` en constructores, `getPassword()`, `cambiarPassword(new Password(...))` y `getPassword().hash()`; doc actualizada (contrato dominio/persistencia, checklists F3-1/F3-2/F3-3).
 - L6 — 2026-12-27 — El usuario preguntó por qué `Password` no hasheaba; se decidió que `Password` sea el dueño del hasheo vía la interfaz pura de dominio `PasswordHasher` (`hashear`/`coincide` sobre `String`): `Password.crear(raw, hasher)` valida política y guarda el hash, `password.verificar(raw, hasher)` delega en `coincide`, y `Password.desdeHash(hash)` reconstruye desde persistencia. Se aclaró que la implementación BCrypt (Spring Security `spring-security-crypto`, `BCryptPasswordEncoder`) proviene de un adaptador de infraestructura (F3-2) y permanece fuera del dominio; no hay `PasswordEncoderPort`. Tests y contrato actualizados: `PasswordTest` reescrito (6 tests), `UsuarioSesionTest`/`UsuarioPersistenciaIntegrationTest` pasan a `Password.desdeHash(...)`; doc actualizada (decisión 7, dominio/persistencia, F3-1..F3-4).
 - L7 — 2026-12-27 — F3-1 cerrado: dominio `Password` (`crear`/`desdeHash`/`verificar`/`hash`/equals-hashCode/toString `Password(***)`), `PasswordHasher` en domain, `Usuario`/`Admin`/`Planillero` con `tokenVersion`/`debeCambiarPassword`/`cerrarSesion`/`cambiarPassword`, mapper/entity y `V5__auth_usuarios.sql` + `backend/schema.sql`; corregidos `Planillero` (rol PLANILLERO), `cambiarPassword` incondicional con incremento de versión, `UsuarioMapper.toEntity` con campos nuevos y bug de longitudes en `PasswordTest`. Suite completa: **354 tests verdes** (0 fallos/errores).
+- L8 — 2026-12-27 — F3-1 commiteado como `26798c5` (`feat(usuarios): versionar sesiones y cambio obligatorio de contraseña`, 705 líneas cambiadas por el autor en 1 commit; supera el corte de ~400 y mantiene la forma de entrega de PRs apilados por fase como F0–F2). Suite en ese punto: **354 tests verdes**.
+- L9 — 2026-12-27 — F3-2 tests RED escritos (sólo test): `AutenticacionSeguridadIntegrationTest` con 36 casos (login 200/401/400 sin exposición de password/hash, BCrypt `$2` + `verificar`, GETs públicos y pizarra/estadísticas 404, 19 escrituras sin token → 401 vía `@ParameterizedTest`, token alterado 401, matriz de roles 403/400, logout invalida token, cambio de contraseña 204/409/400 con ADMIN y flujo de cambio obligatorio). Comando `cd backend && ./gradlew test --tests '*AutenticacionSeguridadIntegrationTest' --console=plain`: **36 tests completed, 36 failed** — causa raíz esperada `NoSuchBeanDefinitionException: No qualifying bean of type 'com.mrusedev.voleytrack.domain.PasswordHasher' available` (no existe aún el bean BCrypt ni la seguridad). Pendiente producción F3-2: starter security + adaptador BCrypt `PasswordHasher`, JWT, `UsuarioController` login/logout/cambio, handlers 401/403, protección de rutas y cambio obligatorio.
+- L10 — 2026-12-27 — F3-2 cerrado: seguridad JWT/BCrypt con `BCryptPasswordHasher` y `JwtTokenService` como beans, `SecurityConfig` (`@Configuration`/`@EnableWebSecurity`, stateless, CSRF off, reglas públicas/admin/planillero, entrypoint/accessDenied JSON con Jackson 3 `JsonMapper`), `JwtAuthenticationFilter` con `Bearer `, chequeo de `tokenVersion` y must-change, `UsuarioController` login/logout/password, `GestorUsuarios` y `ApiExceptionHandler` 401; plumbing del agente: DTOs con validaciones, `CambiarContraseñaDTO.newPassword2`, comparación de confirmación corregida, imports Jackson 3 y propiedades JWT en `application.properties`. Tests: 36 casos de `AutenticacionSeguridadIntegrationTest` verdes; suite completa **390 tests verdes** (0 fallos/errores). Los tests existentes no requirieron cambios.

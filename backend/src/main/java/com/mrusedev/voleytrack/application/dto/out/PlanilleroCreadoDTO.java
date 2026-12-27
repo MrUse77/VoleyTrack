@@ -1,0 +1,4 @@
+package com.mrusedev.voleytrack.application.dto.out;
+
+public record PlanilleroCreadoDTO() {
+}

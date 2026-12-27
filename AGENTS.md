@@ -26,7 +26,7 @@ Evidencia del worktree (2026-12-27):
 - `adapter/in/websocket/`: `PartidoWebSocketHandler` + `WebSocketConfig` (`/ws/partidos/*`), con push vía `NotificadorPizarraPortImpl`; `PizarraEnVivoDTO` incluye `estadisticas`.
 - Estadísticas RF-14: `GET /api/partidos/{partidoId}/estadisticas` y `PizarraEnVivoDTO.estadisticas` derivadas de los eventos; defensa diferida #16 y `puntosJugados` en 0.
 - Migraciones Flyway: `V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`, `V4__evento_equipo.sql`.
-- **Sin Spring Security** ni endpoints de usuarios: `GestorUsuariosImpl`, `GestorPlanillero` y `GestorEmail` están vacíos.
+- **Sin Spring Security** ni endpoints de usuarios: `GestorUsuarios`, `GestorPlanillero` y `GestorEmail` están vacíos.
 - La URL de PostgreSQL requiere `?stringtype=unspecified` (ver `TECHNICAL_DEBT.md` #5).
 
 ## Frontend

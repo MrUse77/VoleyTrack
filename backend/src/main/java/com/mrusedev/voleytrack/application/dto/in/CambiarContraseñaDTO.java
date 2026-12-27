@@ -1,3 +1,9 @@
 package com.mrusedev.voleytrack.application.dto.in;
 
-public record CambiarContraseñaDTO(String oldPassword, String newPassword, String newPassowrd2) {}
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record CambiarContraseñaDTO(
+    @NotBlank String oldPassword,
+    @NotBlank @Size(min = 8) String newPassword,
+    @NotBlank @Size(min = 8) String newPassword2) {}

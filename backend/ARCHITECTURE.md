@@ -23,7 +23,7 @@ com.mrusedev.voleytrack/
 │   │   └── out/                    ← response DTOs
 │   ├── exception/                  ← RecursoNoEncontradoException, ReglaDeNegocioException
 │   └── gestor/                     ← use case implementations (GestorPartidoImpl, GestorPizarra,
-│                                     GestorEquipo, GestorJugador, GestorUsuariosImpl,
+│                                     GestorEquipo, GestorJugador, GestorUsuarios,
 │                                     GestorPlanillero, GestorEmail)
 ├── adapter/
 │   ├── in/

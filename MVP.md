@@ -78,7 +78,7 @@ Objetivo: login real, contraseñas hasheadas y rutas de escritura protegidas. **
 
 - [ ] **M3.1** Definir mecanismo de sesión/token (RNF-04 habla de tokens; `IniciarSesionDTO`/`SesionIniciadaDTO` ya existen) y roles admin/planillero/invitado.
 - [ ] **M3.2** Agregar `spring-boot-starter-security`: hash de contraseñas (BCrypt), protección de endpoints de escritura y del WS `/ws/partidos/*` (decidir si la pizarra sigue siendo pública para invitados).
-- [ ] **M3.3** Implementar `GestorUsuariosImpl` (login, logout, cambio de contraseña) y `GestorPlanillero` (alta: nombre, apellido, DNI, teléfono, email) sobre `UsuarioRepositoryPort`.
+- [ ] **M3.3** Implementar `GestorUsuarios` (login, logout, cambio de contraseña) y `GestorPlanillero` (alta: nombre, apellido, DNI, teléfono, email) sobre `UsuarioRepositoryPort`.
 - [ ] **M3.4** `UsuarioController`: login, logout, cambio de contraseña y alta de planillero (solo admin).
 - [ ] **M3.5** Aprovisionar el primer admin (seed en migración o propiedad de arranque). Documentar.
 - [ ] **M3.6** Tests: login ok/credenciales inválidas, cambio de contraseña, escritura sin token → 401/403, contraseña nunca en claro ni en respuestas.
