@@ -73,7 +73,9 @@ CREATE TABLE usuarios (
     password  varchar NOT NULL,
     dni       varchar,
     rol       rol_usuario_enum NOT NULL,
-    telefono  varchar          -- solo PLANILLERO
+    telefono  varchar,         -- solo PLANILLERO
+    token_version integer NOT NULL DEFAULT 0,
+    debe_cambiar_password boolean NOT NULL DEFAULT false
 );
 
 -- ═══ PARTIDOS ═══
