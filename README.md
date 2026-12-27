@@ -9,9 +9,9 @@ VoleyTrack es un sistema  de seguimiento de partidos, torneos y estadísticas de
 - Registro y análisis estadístico de partidos
 - Seguimiento de partidos en tiempo real
 
-## Estado actual (2026-12-26)
+## Estado actual (2026-12-27)
 
-- Backend: Fase 0 cerrada (RF-1..RF-5): CRUD de equipos/jugadores/plantel con dorsal y posición por equipo (`miembro_plantel`); Fase 1 cerrada (RF-6, RF-7, RF-11): crear/listar/ver partidos, iniciar, anotar y registrar sustituciones por set con RN-05/RN-06; API REST/WebSocket de partidos operativos; sin auth ni estadísticas expuestas. Ver `AGENTS.md`, `backend/ARCHITECTURE.md` y `backend/TECHNICAL_DEBT.md`.
+- Backend: Fase 0 cerrada (RF-1..RF-5): CRUD de equipos/jugadores/plantel con dorsal y posición por equipo (`miembro_plantel`); Fase 1 cerrada (RF-6, RF-7, RF-11): crear/listar/ver partidos, iniciar, anotar y registrar sustituciones por set con RN-05/RN-06; Fase 2 cerrada (RF-14): estadísticas en vivo por API (`GET /api/partidos/{id}/estadisticas`) y dentro del snapshot de pizarra WS (totales por equipo/jugador, desglose por set, eficacia de ataque; defensas diferidas #16 y `puntosJugados` en 0); API REST/WebSocket de partidos operativos; sin auth ni endpoints de usuarios.
 - Frontend: UI implementada sobre fixtures, sin integración con la API todavía. Diseño canónico en `frontend/design/`.
 - Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`.
 - **Torneos: fuera del MVP** (las páginas de torneos del frontend son post-MVP).
