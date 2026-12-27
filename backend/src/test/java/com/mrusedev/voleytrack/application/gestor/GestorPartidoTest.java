@@ -15,15 +15,19 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
+import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -39,11 +43,12 @@ class GestorPartidoTest {
     @Mock private SetRepositoryPort setRepo;
     @Mock private EventoRepositoryPort eventoRepo;
     @Mock private SustitucionRepositoryPort sustitucionRepo;
+    @Mock private PlantelRepositoryPort plantelRepo;
     @Mock private NotificadorPizarraPort notificadorPizarra;
     @Mock private GestorPizarraPort gestorPizarra;
 
     @InjectMocks
-    private GestorPartidoImpl gestor;
+    private GestorPartido gestor;
 
     private Equipo equipoLocal;
     private Equipo equipoVisitante;
@@ -558,7 +563,8 @@ class GestorPartidoTest {
                         "EN_CURSO",
                         List.of(
                                 new PizarraEnVivoDTO.EventoPizarraDTO(
-                                        jugador.getId(), "Jugador Test", "ATAQUE")));
+                                        jugador.getId(), "Jugador Test", "ATAQUE")),
+                        null);
         when(gestorPizarra.obtenerPizarra(partido.getId())).thenReturn(pizarra);
 
         ConfirmacionDTO result = gestor.confirmarPunto(
@@ -712,5 +718,361 @@ class GestorPartidoTest {
         assertThatThrownBy(() -> gestor.cargarOpcionesPunto(set.getId(), equipoId))
                 .isInstanceOf(RecursoNoEncontradoException.class)
                 .hasMessage("Equipo no encontrado: " + equipoId);
+    }
+
+    // ── RF-6: crearPartido ──
+
+    @Test
+    void crearPartidoCreaPartidoProgramadoYPersisteConLadosCorrectos() {
+        LocalDateTime fechaHora = LocalDateTime.of(2026, 12, 30, 20, 0);
+        when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
+        when(equipoRepo.buscarPorId(equipoVisitante.getId())).thenReturn(Optional.of(equipoVisitante));
+        when(partidoRepo.guardar(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        PartidoDTO dto = gestor.crearPartido(
+                new CrearPartidoDTO(equipoLocal.getId(), equipoVisitante.getId(), fechaHora, null));
+
+        assertThat(dto.id()).isNotNull();
+        assertThat(dto.equipoLocalId()).isEqualTo(equipoLocal.getId());
+        assertThat(dto.equipoLocalNombre()).isEqualTo("Club Local");
+        assertThat(dto.equipoVisitanteId()).isEqualTo(equipoVisitante.getId());
+        assertThat(dto.equipoVisitanteNombre()).isEqualTo("Club Visitante");
+        assertThat(dto.fechaHora()).isEqualTo(fechaHora);
+        assertThat(dto.estado()).isEqualTo("PROGRAMADO");
+
+        ArgumentCaptor<Partido> captor = ArgumentCaptor.forClass(Partido.class);
+        verify(partidoRepo).guardar(captor.capture());
+        Partido guardado = captor.getValue();
+        assertThat(guardado.getEstado()).isEqualTo(EstadoPartido.PROGRAMADO);
+        assertThat(guardado.getFechaHora()).isEqualTo(fechaHora);
+        assertThat(guardado.getCantSets().getCantidad()).isEqualTo(5);
+        Lado ladoLocal = guardado.getLados().stream()
+                .filter(l -> l.getTipo() == TipoLado.LOCAL).findFirst().orElseThrow();
+        Lado ladoVisitante = guardado.getLados().stream()
+                .filter(l -> l.getTipo() == TipoLado.VISITANTE).findFirst().orElseThrow();
+        assertThat(ladoLocal.getEquipo().getId()).isEqualTo(equipoLocal.getId());
+        assertThat(ladoVisitante.getEquipo().getId()).isEqualTo(equipoVisitante.getId());
+    }
+
+    @Test
+    void crearPartidoConEquipoLocalInexistenteLanzaRecursoNoEncontradoYSinGuardar() {
+        UUID localId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(localId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                localId, equipoVisitante.getId(), LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Equipo no encontrado: " + localId);
+
+        verify(partidoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void crearPartidoConEquipoVisitanteInexistenteLanzaRecursoNoEncontradoYSinGuardar() {
+        UUID visitanteId = UUID.randomUUID();
+        when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
+        when(equipoRepo.buscarPorId(visitanteId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                equipoLocal.getId(), visitanteId, LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Equipo no encontrado: " + visitanteId);
+
+        verify(partidoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void crearPartidoConMismoEquipoLocalYVisitanteLanzaReglaDeNegocioExceptionYSinGuardar() {
+        UUID mismoEquipoId = equipoLocal.getId();
+        when(equipoRepo.buscarPorId(mismoEquipoId)).thenReturn(Optional.of(equipoLocal));
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                mismoEquipoId, mismoEquipoId, LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El equipo local y el equipo visitante no pueden ser el mismo");
+
+        verify(partidoRepo, never()).guardar(any());
+    }
+
+    @Test
+    void crearPartidoConEquipoInactivoLanzaReglaDeNegocioExceptionYSinGuardar() {
+        equipoVisitante.desactivar();
+        when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
+        when(equipoRepo.buscarPorId(equipoVisitante.getId())).thenReturn(Optional.of(equipoVisitante));
+
+        assertThatThrownBy(() -> gestor.crearPartido(new CrearPartidoDTO(
+                equipoLocal.getId(), equipoVisitante.getId(),
+                LocalDateTime.of(2026, 12, 30, 20, 0), null)))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El equipo está inactivo");
+
+        verify(partidoRepo, never()).guardar(any());
+    }
+
+    // ── RF-7: listarPartidos / obtenerPartido ──
+
+    @Test
+    void listarPartidosSinFiltrosDevuelveTodosLosPartidos() {
+        Partido enCurso = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCurso.iniciar();
+        Partido programado = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        when(partidoRepo.buscarTodos()).thenReturn(List.of(enCurso, programado));
+
+        List<PartidoDTO> partidos = gestor.listarPartidos(null, null);
+
+        assertThat(partidos).hasSize(2);
+        assertThat(partidos).extracting(PartidoDTO::estado)
+                .containsExactly("EN_CURSO", "PROGRAMADO");
+    }
+
+    @Test
+    void listarPartidosFiltraPorEstado() {
+        Partido enCurso = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCurso.iniciar();
+        Partido programado = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        when(partidoRepo.buscarTodos()).thenReturn(List.of(enCurso, programado));
+
+        List<PartidoDTO> partidos = gestor.listarPartidos("EN_CURSO", null);
+
+        assertThat(partidos).hasSize(1);
+        assertThat(partidos.get(0).id()).isEqualTo(enCurso.getId());
+        assertThat(partidos.get(0).estado()).isEqualTo("EN_CURSO");
+    }
+
+    @Test
+    void listarPartidosFiltraPorFechaDelDia() {
+        Partido del20 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 20, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        Partido del21 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 21, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        when(partidoRepo.buscarTodos()).thenReturn(List.of(del20, del21));
+
+        List<PartidoDTO> partidos = gestor.listarPartidos(null, LocalDate.of(2026, 12, 20));
+
+        assertThat(partidos).hasSize(1);
+        assertThat(partidos.get(0).id()).isEqualTo(del20.getId());
+        assertThat(partidos.get(0).fechaHora()).isEqualTo(LocalDateTime.of(2026, 12, 20, 20, 0));
+    }
+
+    @Test
+    void listarPartidosCombinaFiltroDeEstadoYFecha() {
+        Partido enCursoDel20 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 20, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCursoDel20.iniciar();
+        Partido programadoDel20 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 20, 21, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        Partido enCursoDel21 = new Partido(UUID.randomUUID(),
+                LocalDateTime.of(2026, 12, 21, 20, 0), equipoLocal, equipoVisitante,
+                new CantSets(5));
+        enCursoDel21.iniciar();
+        when(partidoRepo.buscarTodos())
+                .thenReturn(List.of(enCursoDel20, programadoDel20, enCursoDel21));
+
+        List<PartidoDTO> partidos =
+                gestor.listarPartidos("EN_CURSO", LocalDate.of(2026, 12, 20));
+
+        assertThat(partidos).hasSize(1);
+        assertThat(partidos.get(0).id()).isEqualTo(enCursoDel20.getId());
+    }
+
+    @Test
+    void listarPartidosConEstadoInvalidoLanzaIllegalArgumentException() {
+        assertThatThrownBy(() -> gestor.listarPartidos("INVALIDO", null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Estado de partido inválido: INVALIDO");
+
+        verifyNoInteractions(partidoRepo);
+    }
+
+    @Test
+    void obtenerPartidoDevuelveDTOConDatosDelPartido() {
+        LocalDateTime fechaHora = LocalDateTime.of(2026, 12, 30, 20, 0);
+        Partido partido = new Partido(UUID.randomUUID(), fechaHora,
+                equipoLocal, equipoVisitante, new CantSets(5));
+        when(partidoRepo.buscarPorId(partido.getId())).thenReturn(Optional.of(partido));
+
+        PartidoDTO dto = gestor.obtenerPartido(partido.getId());
+
+        assertThat(dto.id()).isEqualTo(partido.getId());
+        assertThat(dto.equipoLocalId()).isEqualTo(equipoLocal.getId());
+        assertThat(dto.equipoLocalNombre()).isEqualTo("Club Local");
+        assertThat(dto.equipoVisitanteId()).isEqualTo(equipoVisitante.getId());
+        assertThat(dto.equipoVisitanteNombre()).isEqualTo("Club Visitante");
+        assertThat(dto.fechaHora()).isEqualTo(fechaHora);
+        assertThat(dto.estado()).isEqualTo("PROGRAMADO");
+    }
+
+    @Test
+    void obtenerPartidoInexistenteLanzaRecursoNoEncontrado() {
+        UUID id = UUID.randomUUID();
+        when(partidoRepo.buscarPorId(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.obtenerPartido(id))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Partido no encontrado: " + id);
+    }
+
+    // ── RF-11: registrarSustitucion ──
+
+    private void stubarBusquedas(SetPartido set) {
+        lenient().when(partidoRepo.buscarPorId(partido.getId())).thenReturn(Optional.of(partido));
+        lenient().when(setRepo.buscarPorId(set.getId())).thenReturn(Optional.of(set));
+        lenient().when(setRepo.buscarPartidoId(set.getId())).thenReturn(Optional.of(partido.getId()));
+        lenient().when(equipoRepo.buscarPorId(equipoLocal.getId())).thenReturn(Optional.of(equipoLocal));
+        lenient().when(plantelRepo.listarActivosPorEquipo(equipoLocal.getId()))
+                .thenAnswer(inv -> equipoLocal.getMiembrosActivos());
+    }
+
+    private SetPartido prepararSetEnCurso() {
+        partido.iniciar();
+        SetPartido set = partido.iniciarSet();
+        set.iniciar();
+        stubarBusquedas(set);
+        return set;
+    }
+
+    private Jugador agregarJugadorDePrueba(String nombre, int dorsal, Posicion posicion) {
+        Jugador nuevo = new Jugador(UUID.randomUUID(), nombre, "Test",
+                LocalDate.of(2000, 1, 1));
+        equipoLocal.agregarJugador(nuevo, dorsal, posicion);
+        lenient().when(jugadorRepo.buscarPorId(nuevo.getId())).thenReturn(Optional.of(nuevo));
+        return nuevo;
+    }
+
+    @Test
+    void registrarSustitucionRegularDescuentaUnCambioYPersiste() {
+        SetPartido set = prepararSetEnCurso();
+        Jugador entra = agregarJugadorDePrueba("Entra", 7, Posicion.CENTRAL);
+
+        SustitucionRegistradaDTO dto = gestor.registrarSustitucion(
+                partido.getId(), set.getId(),
+                new RegistrarSustitucionDTO(equipoLocal.getId(), jugador.getId(), entra.getId()));
+
+        assertThat(dto.id()).isNotNull();
+        assertThat(dto.equipoId()).isEqualTo(equipoLocal.getId());
+        assertThat(dto.jugadorSaleId()).isEqualTo(jugador.getId());
+        assertThat(dto.jugadorEntraId()).isEqualTo(entra.getId());
+        assertThat(dto.tipo()).isEqualTo("REGULAR");
+        assertThat(dto.cambiosRestantes()).isEqualTo(5);
+
+        assertThat(set.getCambiosLocal().quedanDisponibles()).isEqualTo(5);
+        verify(setRepo).guardar(set, partido.getId());
+        verify(sustitucionRepo).guardar(argThat(s ->
+                        s.getEquipo().getId().equals(equipoLocal.getId())
+                        && s.getJugadorSale().getId().equals(jugador.getId())
+                        && s.getJugadorEntra().getId().equals(entra.getId())
+                        && s.getTipo() == TipoSustitucion.REGULAR),
+                eq(set.getId()));
+    }
+
+    @Test
+    void registrarSustitucionConLiberoQueSaleNoDescuentaCambios() {
+        SetPartido set = prepararSetEnCurso();
+        Jugador libero = agregarJugadorDePrueba("Libero", 8, Posicion.LIBERO);
+        Jugador entra = agregarJugadorDePrueba("Entra", 7, Posicion.CENTRAL);
+
+        SustitucionRegistradaDTO dto = gestor.registrarSustitucion(
+                partido.getId(), set.getId(),
+                new RegistrarSustitucionDTO(equipoLocal.getId(), libero.getId(), entra.getId()));
+
+        assertThat(dto.tipo()).isEqualTo("LIBERO");
+        assertThat(dto.cambiosRestantes()).isEqualTo(6);
+        assertThat(set.getCambiosLocal().quedanDisponibles()).isEqualTo(6);
+        verify(setRepo).guardar(set, partido.getId());
+        verify(sustitucionRepo).guardar(argThat(s ->
+                s.getTipo() == TipoSustitucion.LIBERO), eq(set.getId()));
+    }
+
+    @Test
+    void registrarSustitucionConLiberoQueEntraNoDescuentaCambios() {
+        SetPartido set = prepararSetEnCurso();
+        Jugador libero = agregarJugadorDePrueba("Libero", 8, Posicion.LIBERO);
+
+        SustitucionRegistradaDTO dto = gestor.registrarSustitucion(
+                partido.getId(), set.getId(),
+                new RegistrarSustitucionDTO(equipoLocal.getId(), jugador.getId(), libero.getId()));
+
+        assertThat(dto.tipo()).isEqualTo("LIBERO");
+        assertThat(dto.cambiosRestantes()).isEqualTo(6);
+        assertThat(set.getCambiosLocal().quedanDisponibles()).isEqualTo(6);
+        verify(setRepo).guardar(set, partido.getId());
+        verify(sustitucionRepo).guardar(argThat(s ->
+                s.getTipo() == TipoSustitucion.LIBERO), eq(set.getId()));
+    }
+
+    @Test
+    void registrarSustitucionCuandoNoQuedanCambiosLanzaReglaDeNegocioYSinPersistir() {
+        SetPartido set = prepararSetEnCurso();
+        Jugador entra = agregarJugadorDePrueba("Entra", 7, Posicion.CENTRAL);
+        for (int i = 0; i < 6; i++) {
+            set.realizarSustitucion(equipoLocal, entra, jugador, TipoSustitucion.REGULAR);
+        }
+        assertThat(set.getCambiosLocal().quedanDisponibles()).isZero();
+
+        assertThatThrownBy(() -> gestor.registrarSustitucion(
+                partido.getId(), set.getId(),
+                new RegistrarSustitucionDTO(equipoLocal.getId(), jugador.getId(), entra.getId())))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("No quedan cambios disponibles");
+
+        verify(setRepo, never()).guardar(any(SetPartido.class), any(UUID.class));
+        verify(sustitucionRepo, never()).guardar(any(Sustitucion.class), any(UUID.class));
+    }
+
+    @Test
+    void registrarSustitucionConSetPendienteLanzaReglaDeNegocioYSinPersistir() {
+        partido.iniciar();
+        SetPartido set = partido.iniciarSet();
+        stubarBusquedas(set);
+        Jugador entra = agregarJugadorDePrueba("Entra", 7, Posicion.CENTRAL);
+
+        assertThatThrownBy(() -> gestor.registrarSustitucion(
+                partido.getId(), set.getId(),
+                new RegistrarSustitucionDTO(equipoLocal.getId(), jugador.getId(), entra.getId())))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("No se puede realizar sustitución: el set no está en curso");
+
+        verify(setRepo, never()).guardar(any(SetPartido.class), any(UUID.class));
+        verify(sustitucionRepo, never()).guardar(any(Sustitucion.class), any(UUID.class));
+    }
+
+    @Test
+    void registrarSustitucionConJugadorFueraDelPlantelLanzaReglaDeNegocioYSinPersistir() {
+        SetPartido set = prepararSetEnCurso();
+        Jugador ajeno = new Jugador(UUID.randomUUID(), "Ajeno", "Test",
+                LocalDate.of(2000, 1, 1));
+        lenient().when(jugadorRepo.buscarPorId(ajeno.getId())).thenReturn(Optional.of(ajeno));
+
+        assertThatThrownBy(() -> gestor.registrarSustitucion(
+                partido.getId(), set.getId(),
+                new RegistrarSustitucionDTO(equipoLocal.getId(), jugador.getId(), ajeno.getId())))
+                .isInstanceOf(ReglaDeNegocioException.class)
+                .hasMessage("El jugador no pertenece al equipo: " + ajeno.getId());
+
+        verify(setRepo, never()).guardar(any(SetPartido.class), any(UUID.class));
+        verify(sustitucionRepo, never()).guardar(any(Sustitucion.class), any(UUID.class));
+    }
+
+    @Test
+    void registrarSustitucionConPartidoInexistenteLanzaRecursoNoEncontrado() {
+        UUID partidoId = UUID.randomUUID();
+        UUID setId = UUID.randomUUID();
+        when(partidoRepo.buscarPorId(partidoId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> gestor.registrarSustitucion(
+                partidoId, setId,
+                new RegistrarSustitucionDTO(equipoLocal.getId(), jugador.getId(), jugador.getId())))
+                .isInstanceOf(RecursoNoEncontradoException.class)
+                .hasMessage("Partido no encontrado: " + partidoId);
+
+        verifyNoInteractions(setRepo, sustitucionRepo, plantelRepo);
     }
 }

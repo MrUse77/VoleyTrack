@@ -128,6 +128,67 @@ class PartidoTest {
         assertThat(tieBreak.isEsTieBreak()).isTrue();
     }
 
+    // ── Deuda #11: iniciarSet en partido finalizado ──
+
+    @Test
+    void iniciarSetEnPartidoFinalizadoLanzaExcepcion() {
+        Partido partido = crearPartidoEnCursoConSetIniciado(3);
+
+        // local gana 2 sets → FINALIZADO
+        for (int s = 0; s < 2; s++) {
+            if (s > 0) {
+                partido.iniciarSet();
+            }
+            SetPartido set = partido.getSetActual();
+            set.iniciar();
+            for (int i = 0; i < 25; i++) {
+                partido.anotarPunto(equipoLocal, jugadorLocal, TipoFundamento.ATAQUE);
+            }
+        }
+
+        assertThat(partido.getEstado()).isEqualTo(EstadoPartido.FINALIZADO);
+        assertThatThrownBy(() -> partido.iniciarSet())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("El partido ya está finalizado");
+    }
+
+    @Test
+    void iniciarSetEnPartidoQueAlcanzoLosSetsParaGanarLanzaExcepcionAunqueElEstadoSeFuerce() {
+        Partido partido = crearPartidoEnCursoConSetIniciado(5);
+
+        // local gana 3 sets (setsParaGanar) → FINALIZADO
+        for (int s = 0; s < 3; s++) {
+            if (s > 0) {
+                partido.iniciarSet();
+            }
+            SetPartido set = partido.getSetActual();
+            set.iniciar();
+            for (int i = 0; i < 25; i++) {
+                partido.anotarPunto(equipoLocal, jugadorLocal, TipoFundamento.ATAQUE);
+            }
+        }
+
+        assertThat(partido.getEstado()).isEqualTo(EstadoPartido.FINALIZADO);
+        partido.cambiarEstado(EstadoPartido.EN_CURSO);
+
+        assertThatThrownBy(() -> partido.iniciarSet())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("El partido ya está finalizado");
+    }
+
+    @Test
+    void iniciarSetConMaximoDeSetsLanzaExcepcion() {
+        Partido partido = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante, new CantSets(3));
+        partido.iniciar();
+        for (int i = 0; i < 3; i++) {
+            partido.iniciarSet();
+        }
+
+        assertThatThrownBy(() -> partido.iniciarSet())
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("Ya se alcanzó el máximo de sets");
+    }
+
     // ── RF-10: Registro de punto ──
 
     @Test
@@ -142,6 +203,21 @@ class PartidoTest {
         assertThat(evento.getJugador()).isEqualTo(jugadorLocal);
         assertThat(evento.getTipoFundamento()).isEqualTo(TipoFundamento.ATAQUE);
         assertThat(set.getMarcador().getPuntos(partido.getLados().get(0))).isEqualTo(1);
+    }
+
+    // ── F2-1: el evento queda acreditado al equipo del lado ──
+
+    @Test
+    void anotarPuntoAtribuyeElEventoAlEquipoDelLado() {
+        Partido partido = crearPartidoEnCursoConSetIniciado(5);
+        partido.getSetActual().iniciar();
+
+        Evento eventoLocal = partido.anotarPunto(equipoLocal, jugadorLocal, TipoFundamento.ATAQUE);
+        Evento eventoVisitante =
+                partido.anotarPunto(equipoVisitante, jugadorVisitante, TipoFundamento.ATAQUE);
+
+        assertThat(eventoLocal.getEquipo()).isEqualTo(equipoLocal);
+        assertThat(eventoVisitante.getEquipo()).isEqualTo(equipoVisitante);
     }
 
     @Test

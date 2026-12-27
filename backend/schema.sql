@@ -109,6 +109,7 @@ CREATE TABLE eventos (
     id              uuid PRIMARY KEY,
     set_id          uuid NOT NULL REFERENCES sets(id),
     jugador_id      uuid NOT NULL REFERENCES jugadores(id),
+    equipo_id       uuid REFERENCES equipos(id),
     tipo_fundamento tipo_fundamento_enum NOT NULL,
     creado_en       timestamp NOT NULL DEFAULT now()
 );

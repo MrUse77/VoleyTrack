@@ -1,8 +1,10 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
 import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
+import com.mrusedev.voleytrack.application.dto.in.RegistrarSustitucionDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
+import com.mrusedev.voleytrack.application.dto.out.SustitucionRegistradaDTO;
 import com.mrusedev.voleytrack.application.dto.in.JugadorEnPosicion;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException;
@@ -21,6 +23,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -157,6 +160,19 @@ class PreparacionPartidoControllerTest {
 	}
 
 	@Test
+	void crearSetConPartidoFinalizadoDevuelve409ConMensaje() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		doThrow(new ReglaDeNegocioException("El partido ya está finalizado"))
+				.when(gestorPartidoPort).crearSet(partidoId);
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets", partidoId))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.error").value("Conflict"))
+				.andExpect(jsonPath("$.mensaje").value("El partido ya está finalizado"));
+	}
+
+	@Test
 	void guardarAlineacionConRecursoInexistenteDevuelve404ConMensaje() throws Exception {
 		UUID partidoId = UUID.randomUUID();
 		UUID setId = UUID.randomUUID();
@@ -171,5 +187,137 @@ class PreparacionPartidoControllerTest {
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.status").value(404))
 				.andExpect(jsonPath("$.mensaje").value("Set no encontrado: " + setId));
+	}
+
+	@Test
+	void registrarSustitucionDevuelve201ConLaSustitucionRegistrada() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		UUID setId = UUID.randomUUID();
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorSaleId = UUID.randomUUID();
+		UUID jugadorEntraId = UUID.randomUUID();
+		UUID sustitucionId = UUID.randomUUID();
+		RegistrarSustitucionDTO request =
+				new RegistrarSustitucionDTO(equipoId, jugadorSaleId, jugadorEntraId);
+		when(gestorPartidoPort.registrarSustitucion(partidoId, setId, request))
+				.thenReturn(new SustitucionRegistradaDTO(
+						sustitucionId, equipoId, jugadorSaleId, jugadorEntraId, "REGULAR", 5));
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets/{setId}/sustituciones", partidoId, setId)
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoId":"%s","jugadorSaleId":"%s","jugadorEntraId":"%s"}"""
+							.formatted(equipoId, jugadorSaleId, jugadorEntraId)))
+				.andExpect(status().isCreated())
+				.andExpect(jsonPath("$.id").value(sustitucionId.toString()))
+				.andExpect(jsonPath("$.equipoId").value(equipoId.toString()))
+				.andExpect(jsonPath("$.jugadorSaleId").value(jugadorSaleId.toString()))
+				.andExpect(jsonPath("$.jugadorEntraId").value(jugadorEntraId.toString()))
+				.andExpect(jsonPath("$.tipo").value("REGULAR"))
+				.andExpect(jsonPath("$.cambiosRestantes").value(5));
+
+		verify(gestorPartidoPort).registrarSustitucion(partidoId, setId, request);
+	}
+
+	@Test
+	void registrarSustitucionSinEquipoDevuelve400() throws Exception {
+		UUID jugadorSaleId = UUID.randomUUID();
+		UUID jugadorEntraId = UUID.randomUUID();
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets/{setId}/sustituciones",
+						UUID.randomUUID(), UUID.randomUUID())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"jugadorSaleId":"%s","jugadorEntraId":"%s"}"""
+							.formatted(jugadorSaleId, jugadorEntraId)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorPartidoPort);
+	}
+
+	@Test
+	void registrarSustitucionSinJugadorQueSaleDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorEntraId = UUID.randomUUID();
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets/{setId}/sustituciones",
+						UUID.randomUUID(), UUID.randomUUID())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoId":"%s","jugadorEntraId":"%s"}"""
+							.formatted(equipoId, jugadorEntraId)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorPartidoPort);
+	}
+
+	@Test
+	void registrarSustitucionSinJugadorQueEntraDevuelve400() throws Exception {
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorSaleId = UUID.randomUUID();
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets/{setId}/sustituciones",
+						UUID.randomUUID(), UUID.randomUUID())
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoId":"%s","jugadorSaleId":"%s"}"""
+							.formatted(equipoId, jugadorSaleId)))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.status").value(400))
+				.andExpect(jsonPath("$.error").value("Bad Request"))
+				.andExpect(jsonPath("$.mensaje").isNotEmpty());
+		verifyNoInteractions(gestorPartidoPort);
+	}
+
+	@Test
+	void registrarSustitucionSinCambiosDisponiblesDevuelve409ConMensaje() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		UUID setId = UUID.randomUUID();
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorSaleId = UUID.randomUUID();
+		UUID jugadorEntraId = UUID.randomUUID();
+		RegistrarSustitucionDTO request =
+				new RegistrarSustitucionDTO(equipoId, jugadorSaleId, jugadorEntraId);
+		doThrow(new ReglaDeNegocioException("No quedan cambios disponibles"))
+				.when(gestorPartidoPort).registrarSustitucion(partidoId, setId, request);
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets/{setId}/sustituciones", partidoId, setId)
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoId":"%s","jugadorSaleId":"%s","jugadorEntraId":"%s"}"""
+							.formatted(equipoId, jugadorSaleId, jugadorEntraId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.error").value("Conflict"))
+				.andExpect(jsonPath("$.mensaje").value("No quedan cambios disponibles"));
+	}
+
+	@Test
+	void registrarSustitucionConSetNoEnCursoDevuelve409ConMensaje() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		UUID setId = UUID.randomUUID();
+		UUID equipoId = UUID.randomUUID();
+		UUID jugadorSaleId = UUID.randomUUID();
+		UUID jugadorEntraId = UUID.randomUUID();
+		RegistrarSustitucionDTO request =
+				new RegistrarSustitucionDTO(equipoId, jugadorSaleId, jugadorEntraId);
+		doThrow(new ReglaDeNegocioException(
+				"No se puede realizar sustitución: el set no está en curso"))
+				.when(gestorPartidoPort).registrarSustitucion(partidoId, setId, request);
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets/{setId}/sustituciones", partidoId, setId)
+					.contentType(MediaType.APPLICATION_JSON)
+					.content("""
+							{"equipoId":"%s","jugadorSaleId":"%s","jugadorEntraId":"%s"}"""
+							.formatted(equipoId, jugadorSaleId, jugadorEntraId)))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.error").value("Conflict"))
+				.andExpect(jsonPath("$.mensaje")
+						.value("No se puede realizar sustitución: el set no está en curso"));
 	}
 }

@@ -5,6 +5,7 @@ import com.mrusedev.voleytrack.application.port.out.EventoRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.JugadorRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.PartidoRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.SetRepositoryPort;
+import com.mrusedev.voleytrack.application.port.out.SustitucionRepositoryPort;
 import com.mrusedev.voleytrack.domain.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import org.springframework.test.context.jdbc.Sql;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -40,6 +42,9 @@ class PartidoPersistenciaIntegrationTest {
 
     @Autowired
     private EventoRepositoryPort eventoRepo;
+
+    @Autowired
+    private SustitucionRepositoryPort sustitucionRepo;
 
     private Equipo equipoLocal;
     private Equipo equipoVisitante;
@@ -205,5 +210,67 @@ class PartidoPersistenciaIntegrationTest {
         assertThat(reloaded.getEventos().get(0).getId()).isEqualTo(evt.getId());
         assertThat(reloaded.getEventos().get(0).getTipoFundamento()).isEqualTo(TipoFundamento.ATAQUE);
         assertThat(reloaded.getEventos().get(0).getJugador().getId()).isEqualTo(jugador.getId());
+        // F2-1: el evento conserva el equipo acreditado tras el roundtrip
+        assertThat(reloaded.getEventos().get(0).getEquipo().getId()).isEqualTo(equipoLocal.getId());
+    }
+
+    // ── Deuda #9: sustitucion round-trip ──
+
+    @Test
+    void sustitucionRoundTripPreservaIdEquipoJugadoresTipoYTimestamp() {
+        // El jugador que entra debe estar en la base para cumplir las FKs de sustituciones
+        Jugador entra = new Jugador(UUID.randomUUID(), "Entrante", "Test",
+                LocalDate.of(2001, 5, 20));
+        equipoLocal.agregarJugador(entra, 7, Posicion.OPUESTO);
+        jugadorRepo.guardar(entra);
+
+        partidoRepo.guardar(partido);
+        partido.iniciar();
+        SetPartido set = partido.iniciarSet();
+        set.iniciar();
+        Sustitucion sus = set.realizarSustitucion(
+                equipoLocal, entra, jugador, TipoSustitucion.REGULAR);
+        // Guardar el set con el contador ya consumido: cambios_local queda en 5
+        setRepo.guardar(set, partido.getId());
+        sustitucionRepo.guardar(sus, set.getId());
+
+        // buscarPorId rehidrata las sustituciones via sustitucionRepo.buscarPorSet
+        SetPartido reloaded = setRepo.buscarPorId(set.getId()).orElseThrow();
+        assertThat(reloaded.getSustituciones()).hasSize(1);
+
+        Sustitucion loaded = reloaded.getSustituciones().get(0);
+        assertThat(loaded.getId()).isEqualTo(sus.getId());
+        assertThat(loaded.getEquipo().getId()).isEqualTo(equipoLocal.getId());
+        assertThat(loaded.getJugadorSale().getId()).isEqualTo(jugador.getId());
+        assertThat(loaded.getJugadorEntra().getId()).isEqualTo(entra.getId());
+        assertThat(loaded.getTipo()).isEqualTo(TipoSustitucion.REGULAR);
+        // H2 round-trips only millisecond precision
+        assertThat(loaded.getTimestamp().truncatedTo(ChronoUnit.MILLIS))
+                .isEqualTo(sus.getTimestamp().truncatedTo(ChronoUnit.MILLIS));
+        assertThat(reloaded.getCambiosLocal().quedanDisponibles()).isEqualTo(5);
+    }
+
+    // ── Deuda #8: set order on reload ──
+
+    @Test
+    void buscarPorPartidoOrdenaLosSetsPorNumeroSetAsc() {
+        partido.iniciar();
+        SetPartido set1 = partido.iniciarSet();
+        SetPartido set2 = partido.iniciarSet();
+        SetPartido set3 = partido.iniciarSet();
+        partidoRepo.guardar(partido);
+
+        // Persist out of order to prove reload sorts by num_set, not insertion order.
+        setRepo.guardar(set3, partidoId);
+        setRepo.guardar(set1, partidoId);
+        setRepo.guardar(set2, partidoId);
+
+        List<SetPartido> sets = setRepo.buscarPorPartido(partidoId);
+        assertThat(sets)
+                .extracting(SetPartido::getNumeroSet)
+                .containsExactly(1, 2, 3);
+
+        Partido reloaded = partidoRepo.buscarPorId(partidoId).orElseThrow();
+        assertThat(reloaded.getSetActual().getNumeroSet()).isEqualTo(3);
     }
 }

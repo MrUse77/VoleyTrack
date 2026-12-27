@@ -16,6 +16,7 @@ public class EventoEntity implements Persistable<UUID> {
     private UUID id;
     private UUID setId;
     private UUID jugadorId;
+    private UUID equipoId;
     private TipoFundamento tipoFundamento;
     private LocalDateTime creadoEn;
 
@@ -43,4 +44,20 @@ public class EventoEntity implements Persistable<UUID> {
 
     public LocalDateTime getCreadoEn() { return creadoEn; }
     public void setCreadoEn(LocalDateTime creadoEn) { this.creadoEn = creadoEn; }
+
+    public UUID getEquipoId() {
+        return equipoId;
+    }
+
+    public boolean isIsNew() {
+        return isNew;
+    }
+
+    public void setEquipoId(UUID equipoId) {
+        this.equipoId = equipoId;
+    }
+
+    public void setIsNew(boolean isNew) {
+        this.isNew = isNew;
+    }
 }

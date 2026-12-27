@@ -139,6 +139,7 @@ public class Equipo {
                 .findFirst();
     }
 
+
     /**
      * Identity by persisted id only. Domain entities survive rehydration as
      * fresh instances, so set/alignment lookups must not rely on object identity.
