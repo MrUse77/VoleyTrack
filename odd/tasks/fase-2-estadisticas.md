@@ -1,6 +1,6 @@
 # Feature: Fase 2 — Estadísticas en vivo (RF-14)
 
-**Status:** F2-1 cerrado (323 tests verdes); F2-2 en curso (test RED); F2-3..F2-5 pendientes.
+**Status:** F2-2 cerrado (330 tests verdes); F2-3 en curso (tests RED); F2-4..F2-5 pendientes.
 **Branch:** `feat/gestion-plantel` (Fase 1 cerrada en `7b0964c`; `origin` al día).
 **Fuentes:** `MVP.md` (Fase 2) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-14, RNF-01, RNF-02) · `frontend/src/fixtures/` (expectativas de UI) · `backend/TECHNICAL_DEBT.md` (#5 para H2).
 
@@ -90,7 +90,7 @@ public record EstadisticasPartidoDTO(
 | ID | Tarea | Specs | Commit sugerido |
 |----|-------|-------|-----------------|
 | F2-1 | Modelo de evento con equipo + migración V4/schema | S1, S3 | `feat(eventos): registrar equipo en cada punto` — **hecho** |
-| F2-2 | Dominio `Estadistica`: puntos, errores y ataque % + tests | S1 | `feat(estadisticas): calcular puntos y eficacia de ataque` |
+| F2-2 | Dominio `Estadistica`: puntos, errores y ataque % + tests | S1 | `feat(estadisticas): calcular puntos y eficacia de ataque` — **hecho** |
 | F2-3 | Proyección por partido/set/jugador + DTOs + endpoint GET | S1 | `feat(estadisticas): proyectar y exponer estadisticas del partido` |
 | F2-4 | Estadísticas en pizarra/snapshot WS + RNF-01/02 + golden path | S1–S3 | `feat(pizarra): incluir estadisticas en el snapshot en vivo` |
 | F2-5 | Cierre: suite verde, docs RF-14/MVP/deuda y commits | — | `docs(fase-2): cerrar estadisticas en vivo` |
@@ -107,9 +107,9 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 
 ### F2-2 — Dominio `Estadistica`
 
-- [ ] Agregar `getErrores()` (`erroresNoForzados + erroresSaque`), `getPuntos()` (`ataques + bloqueos + saques`) y `getAtaquePorcentaje()` (`puntos == 0 ? 0 : Math.round(ataques * 100f / puntos)`) a `Estadistica`.
-- [ ] Crear `EstadisticaTest`: incremento de los 7 tipos, puntos (excluye errores/DEF/REC), errores (suma ambos), ataque % redondeado y caso sin puntos.
-- [ ] Tests en verde; suite completa verde.
+- [x] Agregar `getErrores()` (`erroresNoForzados + erroresSaque`), `getPuntos()` (`ataques + bloqueos + saques`) y `getAtaquePorcentaje()` (`puntos == 0 ? 0 : Math.round(ataques * 100f / puntos)`) a `Estadistica`.
+- [x] Crear `EstadisticaTest`: incremento de los 7 tipos, puntos (excluye errores/DEF/REC), errores (suma ambos), ataque % redondeado y caso sin puntos.
+- [x] Tests en verde; suite completa verde — 330 tests verdes.
 
 **Listo cuando:** `EstadisticaTest` cubre las fórmulas y la suite sigue verde.
 
@@ -149,3 +149,4 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 - L4 — 2026-12-26 — Tests RED escritos (solo `backend/src/test`): `EstadisticaTest` (7 tests), `GestorPizarraTest` (+6), `PartidoControllerTest` (stats endpoint 200/404 + pizarra con estadísticas), `PartidoTest` (+1 equipo del evento), `PartidoPersistenciaIntegrationTest` (equipoId roundtrip), `PartidoFlujoHttpIntegrationTest` (stats y pizarra por HTTP), `GestorPartidoTransactionalIntegrationTest` (stats en cero tras rollback); actualizados `PizarraEnVivoDTO` en tests WS/gestor. `./gradlew compileTestJava`: RED esperado por DTOs/métodos/`getEquipoId`/`PizarraEnVivoDTO` aún inexistentes en producción.
 - L5 — 2026-12-26 — Ajuste F2-1 tras implementación del dominio: `Evento` enlaza `Equipo equipo` (`getEquipo()`), no `UUID equipoId`; tests F2-1 actualizados a `getEquipo()`/`getEquipo().getId()`. Pendiente de producción: `EventoRepositoryPortImpl` debe resolver `Equipo` por ID (hoy no compila `EventoMapper.toDomain(..., Equipo)`), y falta crear `V4__evento_equipo.sql` + columna `equipo_id` en `schema.sql`/`backend/schema.sql`.
 - L6 — 2026-12-26 — F2-1 cerrado: `Evento.equipo` enlazado a `Equipo`, `EventoRepositoryPortImpl` resuelve el equipo por ID, migración `V4__evento_equipo.sql` + `equipo_id` en schemas; tests F2-1 actualizados; 323 tests verdes.
+- L7 — 2026-12-26 — F2-2 cerrado: `Estadistica` con `getPuntos()`, `getErrores()` y `getAtaquePorcentaje()`; `EstadisticaTest` (7 tests); 330 tests verdes.

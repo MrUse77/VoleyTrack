@@ -52,6 +52,10 @@ public class Estadistica {
 
     public int getErroresSaque() { return erroresSaque; }
 
+    public int getErrores() {
+        return erroresNoForzados + erroresSaque;
+    }
+
     public void incrementar(TipoFundamento tipoFundamento) {
         switch (tipoFundamento) {
             case ATAQUE -> ataques++;
@@ -62,5 +66,43 @@ public class Estadistica {
             case ERROR_NO_FORZADO -> erroresNoForzados++;
             case ERROR_SAQUE -> erroresSaque++;
         }
+    }
+
+    public void setAtaques(int ataques) {
+        this.ataques = ataques;
+    }
+
+    public void setBloqueos(int bloqueos) {
+        this.bloqueos = bloqueos;
+    }
+
+    public void setSaques(int saques) {
+        this.saques = saques;
+    }
+
+    public void setDefensas(int defensas) {
+        this.defensas = defensas;
+    }
+
+    public void setRecepciones(int recepciones) {
+        this.recepciones = recepciones;
+    }
+
+    public void setErroresNoForzados(int erroresNoForzados) {
+        this.erroresNoForzados = erroresNoForzados;
+    }
+
+    public void setErroresSaque(int erroresSaque) {
+        this.erroresSaque = erroresSaque;
+    }
+
+    public int getPuntos(){
+        return ataques+bloqueos+saques;
+    }
+
+
+    public int getAtaquePorcentaje(){
+        int puntos = getPuntos();
+        return puntos == 0 ? 0 : Math.round(ataques*100f/puntos);
     }
 }
