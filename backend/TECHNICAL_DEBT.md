@@ -7,6 +7,7 @@
 > **Actualizado el 2026-10-10**: se revisó el estado de cada ítem contra la rama `feat/api` y se agregaron los hallazgos 11 y 12.
 > **Actualizado el 2026-12-23**: #2 y #12 quedaron resueltos con la Fase 0 (CRUD de plantel); #1 actualizado al estado actual.
 > **Actualizado el 2026-12-26**: #3, #8, #9, #10 y #11 quedaron resueltos con la Fase 1 (encuentro, sustituciones y cobertura de persistencia).
+> **Actualizado el 2026-12-26 (Fase 2)**: #16 registrada como diferida (medición de defensas en tiempo real; no se expone `defensas` en la proyección RF-14).
 
 ## Camino rápido
 
@@ -30,6 +31,7 @@
 | 10 | Fronteras transaccionales | **Resuelto.** Test `confirmarInicioPartidoRollsBackAllStateWhenSetPersistenceFails` en `GestorPartidoTransactionalIntegrationTest` con `@MockitoSpyBean` sobre `SetRepositoryPort`: falla el guardado del set después de guardar el partido y verifica en la base real que el partido sigue `PROGRAMADO` y el set `PENDIENTE`. | Ya no aplica. | — |
 | 11 | Reglas de negocio | **Resuelto.** `Partido.iniciarSet()` rechaza el pedido si el partido está `FINALIZADO` o si algún lado ya alcanzó `setsParaGanar()`, lanzando `IllegalStateException("El partido ya está finalizado")` antes de crear el set; `GestorPartido.crearSet` lo mapea a `ReglaDeNegocioException` (409). Tests en `PartidoTest` y `PreparacionPartidoControllerTest`. | Ya no aplica. | — |
 | 12 | Persistencia | **Resuelto (por diseño).** `EquipoRepositoryPortImpl.guardar` persiste sólo el equipo; las membresías se escriben siempre por `PlantelRepositoryPort` (`asignar`, `desasignar`, `actualizarMiembro`) y se rehidratan con `listarActivosPorEquipo` al cargar el equipo. `GestorEquipo` usa ese camino en crear/asignar/actualizar/desasignar. | Ya no aplica. | Mantener la regla: no escribir el plantel vía `EquipoRepositoryPort.guardar`. |
+| 16 | Estadísticas | **Diferido.** La estadística de defensas (`DEFENSA`) se deja fuera de la proyección RF-14 en Fase 2: es difícil de medir en tiempo real sin registrar la acción defensiva y la alineación en cancha por punto. `Estadistica.defensas` existe como contador crudo, pero `EstadisticaValoresDTO` no lo expone. | El reporte y la UI no muestran defensas por ahora; no afecta el marcador ni las demás categorías (ATK, BLOQ, SAQ, ENF, REC). | Diferir hasta definir cómo capturar la acción defensiva y la alineación en cancha por punto; al implementarlo, agregar el campo al DTO y tests sin romper el contrato. |
 
 ## Resumen por severidad
 
@@ -38,7 +40,7 @@
 | **Alta** (bloquea el uso en runtime) | Ninguno |
 | **Media** (bugs silenciosos / corrupción de datos) | #5 (fidelidad del schema de test) |
 | **Baja** (operacional / documentación) | #4 (observabilidad), #6 (CI/CD), #7 (docs desactualizadas) |
-| **Diferido** (hallazgos de revisión, sin arreglar) | Ninguno |
+| **Diferido** (hallazgos de revisión, sin arreglar) | #16 (medición de defensas en tiempo real) |
 
 ## Checklist de verificación
 

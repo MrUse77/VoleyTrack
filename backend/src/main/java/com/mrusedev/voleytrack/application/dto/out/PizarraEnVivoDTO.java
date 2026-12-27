@@ -12,7 +12,8 @@ public record PizarraEnVivoDTO(
         UUID equipoSaqueId,
         String estadoPartido,
         String estadoSet,
-        List<EventoPizarraDTO> ultimosEventos
+        List<EventoPizarraDTO> ultimosEventos,
+        EstadisticasPartidoDTO estadisticas
 ) {
 
     public record EquipoPizarraDTO(UUID id, String nombre) {}

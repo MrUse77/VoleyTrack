@@ -205,6 +205,21 @@ class PartidoTest {
         assertThat(set.getMarcador().getPuntos(partido.getLados().get(0))).isEqualTo(1);
     }
 
+    // ── F2-1: el evento queda acreditado al equipo del lado ──
+
+    @Test
+    void anotarPuntoAtribuyeElEventoAlEquipoDelLado() {
+        Partido partido = crearPartidoEnCursoConSetIniciado(5);
+        partido.getSetActual().iniciar();
+
+        Evento eventoLocal = partido.anotarPunto(equipoLocal, jugadorLocal, TipoFundamento.ATAQUE);
+        Evento eventoVisitante =
+                partido.anotarPunto(equipoVisitante, jugadorVisitante, TipoFundamento.ATAQUE);
+
+        assertThat(eventoLocal.getEquipo()).isEqualTo(equipoLocal);
+        assertThat(eventoVisitante.getEquipo()).isEqualTo(equipoVisitante);
+    }
+
     @Test
     void anotarPuntoConPartidoNoIniciadoLanzaExcepcion() {
         Partido partido = new Partido(UUID.randomUUID(), equipoLocal, equipoVisitante, new CantSets(5));

@@ -96,7 +96,7 @@ public class SetPartido {
             throw new IllegalStateException("No se puede registrar un punto: el set no está en curso");
         }
         marcador.incrementar(lado);
-        Evento evento = new Evento(jugador, tipoFundamento);
+        Evento evento = new Evento(jugador, tipoFundamento, lado.getEquipo());
         eventos.add(evento);
 
         if (marcador.estaTerminado()) {

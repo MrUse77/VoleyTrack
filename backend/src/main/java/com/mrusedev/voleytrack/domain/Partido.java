@@ -53,6 +53,13 @@ public class Partido {
 
     public CantSets getCantSets() { return cantSets; }
 
+    public Equipo getLocal(){
+        return lados.stream().filter((Lado l)-> l.getTipo() == TipoLado.LOCAL).findFirst().orElseThrow(() -> new IllegalArgumentException("El equipo no pertenece a este partido")).getEquipo();
+    }
+    public Equipo getVisitante(){
+        return lados.stream().filter((Lado l)-> l.getTipo() == TipoLado.VISITANTE).findFirst().orElseThrow(() -> new IllegalArgumentException("El equipo no pertenece a este partido")).getEquipo();
+    }
+
     public List<SetPartido> getSets() {
         return Collections.unmodifiableList(sets);
     }

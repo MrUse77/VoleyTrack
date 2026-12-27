@@ -1,6 +1,7 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -135,6 +136,31 @@ class PartidoFlujoHttpIntegrationTest {
                 .andExpect(jsonPath("$.jugadorEntraId").value(jugadorEntraId.toString()))
                 .andExpect(jsonPath("$.tipo").value("REGULAR"))
                 .andExpect(jsonPath("$.cambiosRestantes").value(5));
+
+        // ── 6. Estadísticas del partido: proyección del punto ──
+        mockMvc.perform(get("/api/partidos/{partidoId}/estadisticas", partidoId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.partidoId").value(partidoId))
+                .andExpect(jsonPath("$.equipoLocal.totales.ataques").value(1))
+                .andExpect(jsonPath("$.equipoLocal.totales.puntos").value(1))
+                .andExpect(jsonPath("$.equipoLocal.totales.ataquePorcentaje").value(100))
+                .andExpect(jsonPath("$.equipoLocal.totales.bloqueos").value(0))
+                .andExpect(jsonPath("$.equipoLocal.totales.saques").value(0))
+                .andExpect(jsonPath("$.equipoLocal.totales.errores").value(0))
+                .andExpect(jsonPath("$.sets[0].numeroSet").value(1))
+                .andExpect(jsonPath("$.sets[0].estado").value("EN_CURSO"))
+                .andExpect(jsonPath("$.sets[0].equipoLocal.totales.ataques").value(1))
+                .andExpect(jsonPath("$.equipoLocal.jugadores[0].jugadorId")
+                        .value(jugadorSaleId.toString()))
+                .andExpect(jsonPath("$.equipoLocal.jugadores[0].valores.puntos").value(1))
+                .andExpect(jsonPath("$.equipoLocal.jugadores[0].valores.ataquePorcentaje")
+                        .value(100))
+                .andExpect(jsonPath("$.equipoVisitante.jugadores").isEmpty());
+
+        // ── 7. Pizarra en vivo: el snapshot incluye las estadísticas ──
+        mockMvc.perform(get("/api/partidos/{partidoId}/pizarra", partidoId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadisticas.equipoLocal.totales.ataques").value(1));
     }
 
     private String campo(MvcResult result, String nombre) {

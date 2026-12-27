@@ -1,5 +1,7 @@
 package com.mrusedev.voleytrack.application.gestor;
 
+import com.mrusedev.voleytrack.application.dto.out.EstadisticasPartidoDTO;
+import com.mrusedev.voleytrack.application.port.in.GestorPizarraPort;
 import com.mrusedev.voleytrack.application.port.out.*;
 import com.mrusedev.voleytrack.domain.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +44,11 @@ class GestorPartidoTransactionalIntegrationTest {
 
     @Autowired
     private GestorPartido gestor;
+
+    /** Puerto de lectura de estadísticas: la proyección se calcula desde los
+     *  eventos persistidos, así que tras el rollback debe quedar en cero. */
+    @Autowired
+    private GestorPizarraPort gestorPizarra;
 
     /** Replaced with a mock so guardar() throws — simulates a DB failure
      *  that must roll back the entire @Transactional unit. */
@@ -101,6 +108,17 @@ class GestorPartidoTransactionalIntegrationTest {
         assertThat(puntosLocal).isZero();
         assertThat(puntosVisitante).isZero();
         assertThat(reloadedSet.getEventos()).isEmpty();
+
+        // RNF-02: el punto fallido no deja estadísticas parciales proyectadas
+        EstadisticasPartidoDTO estadisticas = gestorPizarra.obtenerEstadisticas(partidoId);
+        assertThat(estadisticas.equipoLocal().totales().puntos()).isZero();
+        assertThat(estadisticas.equipoLocal().totales().ataques()).isZero();
+        assertThat(estadisticas.equipoLocal().totales().errores()).isZero();
+        assertThat(estadisticas.equipoLocal().jugadores()).isEmpty();
+        assertThat(estadisticas.equipoVisitante().totales().puntos()).isZero();
+        assertThat(estadisticas.equipoVisitante().totales().ataques()).isZero();
+        assertThat(estadisticas.equipoVisitante().totales().errores()).isZero();
+        assertThat(estadisticas.equipoVisitante().jugadores()).isEmpty();
     }
 
     @Test

@@ -5,6 +5,7 @@ import com.mrusedev.voleytrack.application.dto.in.ConfirmacionPuntoDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.DatosInicioPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.EquiposDTO;
+import com.mrusedev.voleytrack.application.dto.out.EstadisticasPartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PartidoDTO;
 import com.mrusedev.voleytrack.application.dto.out.PizarraEnVivoDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
@@ -63,6 +64,11 @@ public class PartidoController {
     @GetMapping("/{partidoId}/pizarra")
     public PizarraEnVivoDTO obtenerPizarra(@PathVariable UUID partidoId) {
         return gestorPizarraPort.obtenerPizarra(partidoId);
+    }
+
+    @GetMapping("/{partidoId}/estadisticas")
+    public EstadisticasPartidoDTO obtenerEstadisticas(@PathVariable UUID partidoId) {
+        return gestorPizarraPort.obtenerEstadisticas(partidoId);
     }
 
     @GetMapping

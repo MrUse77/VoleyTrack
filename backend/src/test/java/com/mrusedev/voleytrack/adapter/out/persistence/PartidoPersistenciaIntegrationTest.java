@@ -210,6 +210,8 @@ class PartidoPersistenciaIntegrationTest {
         assertThat(reloaded.getEventos().get(0).getId()).isEqualTo(evt.getId());
         assertThat(reloaded.getEventos().get(0).getTipoFundamento()).isEqualTo(TipoFundamento.ATAQUE);
         assertThat(reloaded.getEventos().get(0).getJugador().getId()).isEqualTo(jugador.getId());
+        // F2-1: el evento conserva el equipo acreditado tras el roundtrip
+        assertThat(reloaded.getEventos().get(0).getEquipo().getId()).isEqualTo(equipoLocal.getId());
     }
 
     // ── Deuda #9: sustitucion round-trip ──
