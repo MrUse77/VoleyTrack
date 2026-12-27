@@ -1,6 +1,6 @@
 # Feature: Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
 
-**Status:** F1-5 cerrado (315 tests verdes); F1-6..F1-7 pendientes.
+**Status:** F1-6 cerrado (319 tests verdes); F1-7 pendiente.
 **Branch:** `feat/gestion-plantel` (desde `main`; Fase 0 commiteada en `d8b7a6d`). `docs/limpieza-documentacion` publicada aparte.
 **Fuentes:** `MVP.md` (Fase 1) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-6, RF-7, RF-11, RN-05, RN-06) · `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10, #11).
 
@@ -49,7 +49,7 @@
 | F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **hecho** |
 | F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **hecho** |
 | F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **hecho** |
-| F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **tests RED listos** |
+| F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **hecho** |
 | F1-7 | Deuda #9/#10: roundtrip de `Sustitucion` y rollback de `confirmarInicioPartido` | — | `test(persistencia): cubrir sustituciones y rollback de inicio` — **tests RED listos** |
 | F1-8 | Cierre: suite verde, deuda y estado actualizados | — | `docs(fase-1): cerrar encuentro y registro en vivo` — pendiente |
 
@@ -102,9 +102,9 @@ Regla general: un commit por tarea, tests junto con el código, y `cd backend &&
 
 ### F1-6 — Deuda #11: no crear set en partido finalizado
 
-- [ ] `Partido.iniciarSet()` rechaza el pedido si el partido está `FINALIZADO` o si algún lado ya alcanzó `setsParaGanar()` → `IllegalStateException("El partido ya está finalizado")`, antes de crear el set; se mantiene el control de máximo de sets (`"Ya se alcanzó el máximo de sets"`).
-- [ ] `GestorPartido.crearSet` traduce `IllegalStateException` a `ReglaDeNegocioException` con el mismo mensaje; `POST /api/partidos/{partidoId}/sets` responde 409.
-- [ ] Tests (ya escritos en RED): `PartidoTest` (partido `FINALIZADO` y lado que ya alcanzó los sets para ganar) y `PreparacionPartidoControllerTest` (409 HTTP con `"El partido ya está finalizado"`).
+- [x] `Partido.iniciarSet()` rechaza el pedido si el partido está `FINALIZADO` o si algún lado ya alcanzó `setsParaGanar()` → `IllegalStateException("El partido ya está finalizado")`, antes de crear el set; se mantiene el control de máximo de sets (`"Ya se alcanzó el máximo de sets"`).
+- [x] `GestorPartido.crearSet` traduce `IllegalStateException` a `ReglaDeNegocioException` con el mismo mensaje (ya estaba); `POST /api/partidos/{partidoId}/sets` responde 409.
+- [x] Tests: `PartidoTest` (partido `FINALIZADO`, lado que ya alcanzó los sets para ganar con estado forzado, y máximo de sets) y `PreparacionPartidoControllerTest` (409 HTTP con `"El partido ya está finalizado"`) — 319 tests verdes.
 
 **Listo cuando:** ambos tests pasan y un partido terminado no acepta sets nuevos.
 
@@ -163,3 +163,4 @@ Errores con el contrato existente `ApiError(status, error, mensaje)`: 404 `Recur
 - L8 — 2026-12-26 — F1-3 cerrado: `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones` (201) en `PreparacionPartidoController`; `tipo` inferido del plantel activo (`LIBERO` no descuenta, `REGULAR` 6→5), persistencia de set y sustitución, `SustitucionRegistradaDTO` con `cambiosRestantes`; 311 tests verdes.
 - L9 — 2026-12-26 — F1-4 cerrado: `findByPartidoIdOrderByNumSetAsc`, `SetRepositoryPortImpl.buscarPorPartido` ordenado; test de recarga con sets persistidos 3,1,2 → `[1,2,3]` y `getSetActual().getNumeroSet()==3`; 312 tests verdes.
 - L10 — 2026-12-26 — F1-5 cerrado: guardas de nulo en `PartidoMapper.toDomain` con `IllegalStateException` y ids; `PartidoMapperTest` (3 tests); 315 tests verdes.
+- L11 — 2026-12-26 — F1-6 cerrado: `Partido.iniciarSet()` rechaza partido `FINALIZADO` o lado con `setsParaGanar` alcanzado (`"El partido ya está finalizado"`) antes del máximo de sets; `contarSetsGanados` reutilizado por `verificarFinPartido`; tests dominio + 409 HTTP; 319 tests verdes.

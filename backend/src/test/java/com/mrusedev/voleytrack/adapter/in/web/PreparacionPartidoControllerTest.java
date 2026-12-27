@@ -160,6 +160,19 @@ class PreparacionPartidoControllerTest {
 	}
 
 	@Test
+	void crearSetConPartidoFinalizadoDevuelve409ConMensaje() throws Exception {
+		UUID partidoId = UUID.randomUUID();
+		doThrow(new ReglaDeNegocioException("El partido ya está finalizado"))
+				.when(gestorPartidoPort).crearSet(partidoId);
+
+		mockMvc.perform(post("/api/partidos/{partidoId}/sets", partidoId))
+				.andExpect(status().isConflict())
+				.andExpect(jsonPath("$.status").value(409))
+				.andExpect(jsonPath("$.error").value("Conflict"))
+				.andExpect(jsonPath("$.mensaje").value("El partido ya está finalizado"));
+	}
+
+	@Test
 	void guardarAlineacionConRecursoInexistenteDevuelve404ConMensaje() throws Exception {
 		UUID partidoId = UUID.randomUUID();
 		UUID setId = UUID.randomUUID();
