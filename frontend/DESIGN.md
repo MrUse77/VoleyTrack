@@ -1,5 +1,7 @@
 Design System Documentation: VoleyTrack
 
+> **Estado (2026-12-19):** la referencia visual canónica es el pack HTML/CSS en `frontend/design/html/` (ver `frontend/design/README.md`); la implementación vive en `frontend/src/`, hoy alimentada por fixtures sin integración con la API. Las pantallas de torneos existen en el frontend como exploración post-MVP: **torneos quedan fuera del MVP** y no tienen backend. Este documento describe la intención de diseño del producto.
+
 1. Product Vision
 VoleyTrack is a professional web application for managing and following indoor volleyball matches in real time.  
 The interface must feel serious, fast, and data-driven, while still being visually clean and premium.

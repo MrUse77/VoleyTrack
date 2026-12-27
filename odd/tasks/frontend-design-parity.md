@@ -1,6 +1,6 @@
 # Feature: Frontend design parity with the vendored HTML design pack
 
-**Status:** Slice 1 closed (foundation). Slices 2 to 4 pending.
+**Status:** Slice 1 closed (foundation). Slice 2 complete; Slice 3 largely done (T20, T23, T24 unchecked — see their records above); Slice 4 complete.
 **Branch:** `feature/frontend-init`
 **Design source (canonical):** `frontend/design/html/` — 21 screens, 8 CSS files, `brand-spec.md`
 **Created:** 2026-10-11
