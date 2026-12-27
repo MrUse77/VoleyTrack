@@ -16,6 +16,7 @@ import org.springframework.test.context.jdbc.Sql;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -205,5 +206,29 @@ class PartidoPersistenciaIntegrationTest {
         assertThat(reloaded.getEventos().get(0).getId()).isEqualTo(evt.getId());
         assertThat(reloaded.getEventos().get(0).getTipoFundamento()).isEqualTo(TipoFundamento.ATAQUE);
         assertThat(reloaded.getEventos().get(0).getJugador().getId()).isEqualTo(jugador.getId());
+    }
+
+    // ── Deuda #8: set order on reload ──
+
+    @Test
+    void buscarPorPartidoOrdenaLosSetsPorNumeroSetAsc() {
+        partido.iniciar();
+        SetPartido set1 = partido.iniciarSet();
+        SetPartido set2 = partido.iniciarSet();
+        SetPartido set3 = partido.iniciarSet();
+        partidoRepo.guardar(partido);
+
+        // Persist out of order to prove reload sorts by num_set, not insertion order.
+        setRepo.guardar(set3, partidoId);
+        setRepo.guardar(set1, partidoId);
+        setRepo.guardar(set2, partidoId);
+
+        List<SetPartido> sets = setRepo.buscarPorPartido(partidoId);
+        assertThat(sets)
+                .extracting(SetPartido::getNumeroSet)
+                .containsExactly(1, 2, 3);
+
+        Partido reloaded = partidoRepo.buscarPorId(partidoId).orElseThrow();
+        assertThat(reloaded.getSetActual().getNumeroSet()).isEqualTo(3);
     }
 }

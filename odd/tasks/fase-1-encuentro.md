@@ -1,6 +1,6 @@
 # Feature: Fase 1 — Encuentro y registro en vivo (RF-6, RF-7, RF-11)
 
-**Status:** F1-3 cerrado (311 tests verdes); F1-4 en curso (test RED); F1-5..F1-7 en espera.
+**Status:** F1-4 cerrado (312 tests verdes); F1-5..F1-7 pendientes.
 **Branch:** `feat/gestion-plantel` (desde `main`; Fase 0 commiteada en `d8b7a6d`). `docs/limpieza-documentacion` publicada aparte.
 **Fuentes:** `MVP.md` (Fase 1) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-6, RF-7, RF-11, RN-05, RN-06) · `backend/TECHNICAL_DEBT.md` (#3, #8, #9, #10, #11).
 
@@ -47,7 +47,7 @@
 | F1-1 | RF-6: alta de partido (`POST /api/partidos`) | S1 | `feat(partido): crear partido` — **hecho** |
 | F1-2 | RF-7: listado y detalle (`GET /api/partidos`, `GET /api/partidos/{partidoId}`) | S2 | `feat(partido): listar y obtener partidos` — **hecho** |
 | F1-3 | RF-11: sustituciones por set (RN-05/RN-06) | S3–S5 | `feat(partido): registrar sustituciones por set` — **hecho** |
-| F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **test RED listo** |
+| F1-4 | Deuda #8: orden de sets al recargar | — | `fix(persistencia): ordenar sets por num_set` — **hecho** |
 | F1-5 | Deuda #3: guardas en `PartidoMapper.toDomain` | — | `fix(persistencia): guardar equipos faltantes en PartidoMapper` — **test RED listo** |
 | F1-6 | Deuda #11: `iniciarSet()` en partido finalizado | — | `fix(dominio): rechazar sets en partido finalizado` — **tests RED listos** |
 | F1-7 | Deuda #9/#10: roundtrip de `Sustitucion` y rollback de `confirmarInicioPartido` | — | `test(persistencia): cubrir sustituciones y rollback de inicio` — **tests RED listos** |
@@ -87,9 +87,9 @@ Regla general: un commit por tarea, tests junto con el código, y `cd backend &&
 
 ### F1-4 — Deuda #8: orden de sets al recargar
 
-- [ ] `SetSpringDataRepository.findByPartidoId` devuelve los sets ordenados por `num_set ASC` (derived query o `@Query`), sin cambiar el contrato de `SetRepositoryPort`.
-- [ ] `SetRepositoryPortImpl.buscarPorPartido` y `PartidoRepositoryPortImpl.buscarPorId` rehidratan los sets en orden; `Partido.getSetActual()` toma el número más alto.
-- [ ] Test de integración (ya escrito en RED): persiste sets 3, 1 y 2, verifica `buscarPorPartido(partidoId)` → `[1, 2, 3]` y `getSetActual().getNumeroSet() == 3`.
+- [x] `SetSpringDataRepository.findByPartidoIdOrderByNumSetAsc` devuelve los sets ordenados por `num_set ASC` (derived query; se descartó el `@Query` SQL inválido), sin cambiar el contrato de `SetRepositoryPort`.
+- [x] `SetRepositoryPortImpl.buscarPorPartido` y `PartidoRepositoryPortImpl.buscarPorId` rehidratan los sets en orden; `Partido.getSetActual()` toma el número más alto.
+- [x] Test de integración: persiste sets 3, 1 y 2, verifica `buscarPorPartido(partidoId)` → `[1, 2, 3]` y `getSetActual().getNumeroSet() == 3` — 312 tests verdes.
 
 **Listo cuando:** el test de recarga con 3 sets pasa sin tocar sus aserciones.
 
@@ -161,3 +161,4 @@ Errores con el contrato existente `ApiError(status, error, mensaje)`: 404 `Recur
 - L6 — 2026-12-24 — F1-1 cerrado: `POST /api/partidos` (201 + `Location`, `PROGRAMADO`, `cantSets` opcional default 5), UUID generado en `Partido`, rename `GestorPartidoImpl` → `GestorPartido`, decoradores de Bean Validation en DTOs activos (`ConfirmacionPuntoDTO`, `JugadorEnPosicion`, requests de `PreparacionPartidoController`) y `@Valid` en sus controllers; 286 tests verdes.
 - L7 — 2026-12-25 — F1-2 cerrado: `GET /api/partidos` con filtros opcionales `estado`/`fecha` (validación del estado antes de tocar el repo, estado inválido → 400), `GET /api/partidos/{partidoId}` (200/404; `@PathVariable` corregido), overload `aDTO(Partido)`; 298 tests verdes.
 - L8 — 2026-12-26 — F1-3 cerrado: `POST /api/partidos/{partidoId}/sets/{setId}/sustituciones` (201) en `PreparacionPartidoController`; `tipo` inferido del plantel activo (`LIBERO` no descuenta, `REGULAR` 6→5), persistencia de set y sustitución, `SustitucionRegistradaDTO` con `cambiosRestantes`; 311 tests verdes.
+- L9 — 2026-12-26 — F1-4 cerrado: `findByPartidoIdOrderByNumSetAsc`, `SetRepositoryPortImpl.buscarPorPartido` ordenado; test de recarga con sets persistidos 3,1,2 → `[1,2,3]` y `getSetActual().getNumeroSet()==3`; 312 tests verdes.

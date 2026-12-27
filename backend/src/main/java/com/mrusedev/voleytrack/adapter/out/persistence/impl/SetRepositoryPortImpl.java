@@ -104,7 +104,7 @@ public class SetRepositoryPortImpl implements SetRepositoryPort {
 
     @Override
     public List<SetPartido> buscarPorPartido(UUID partidoId) {
-        return repo.findByPartidoId(partidoId).stream()
+        return repo.findByPartidoIdOrderByNumSetAsc(partidoId).stream()
                 .map(this::toDomain)
                 .toList();
     }
