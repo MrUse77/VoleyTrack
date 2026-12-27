@@ -1,10 +1,19 @@
 package com.mrusedev.voleytrack.adapter.out.persistence;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 import com.mrusedev.voleytrack.application.port.out.EquipoRepositoryPort;
 import com.mrusedev.voleytrack.application.port.out.JugadorRepositoryPort;
+import com.mrusedev.voleytrack.application.port.out.PlantelRepositoryPort;
 import com.mrusedev.voleytrack.domain.Equipo;
 import com.mrusedev.voleytrack.domain.Jugador;
+import com.mrusedev.voleytrack.domain.MiembroPlantel;
 import com.mrusedev.voleytrack.domain.Posicion;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -12,143 +21,194 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
-import java.time.LocalDate;
-import java.util.UUID;
-
-import static org.assertj.core.api.Assertions.assertThat;
-
 @SpringBootTest
 @ActiveProfiles("test")
 @Sql(scripts = "/schema.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class PlantelPersistenciaIntegrationTest {
 
-    @Autowired
-    private EquipoRepositoryPort equipoRepo;
+    @Autowired private PlantelRepositoryPort plantelRepo;
+    @Autowired private EquipoRepositoryPort equipoRepo;
+    @Autowired private JugadorRepositoryPort jugadorRepo;
+    @Autowired private JdbcTemplate jdbc;
 
-    @Autowired
-    private JugadorRepositoryPort jugadorRepo;
+    private UUID equipoId;
+    private UUID jugadorId;
 
-    @Autowired
-    private JdbcTemplate jdbc;
+    @BeforeEach
+    void setUp() {
+        Equipo equipo = equipoRepo.guardar(new Equipo(UUID.randomUUID(), "Club Plantel", "DT"));
+        Jugador jugador =
+                jugadorRepo.guardar(
+                        new Jugador(
+                                UUID.randomUUID(),
+                                "Ana",
+                                "Perez",
+                                LocalDate.of(2000, 1, 1)));
+        equipoId = equipo.getId();
+        jugadorId = jugador.getId();
+    }
 
-    // ── (a) buscarPorId rehydrates the active roster ──
+    private int filas() {
+        Integer total =
+                jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
+                        Integer.class,
+                        equipoId,
+                        jugadorId);
+        return total == null ? 0 : total;
+    }
+
+    private boolean activa() {
+        Boolean activa =
+                jdbc.queryForObject(
+                        "SELECT activo FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
+                        Boolean.class,
+                        equipoId,
+                        jugadorId);
+        return Boolean.TRUE.equals(activa);
+    }
+
+    private int dorsal() {
+        Integer dorsal =
+                jdbc.queryForObject(
+                        "SELECT dorsal FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
+                        Integer.class,
+                        equipoId,
+                        jugadorId);
+        return dorsal == null ? 0 : dorsal;
+    }
+
+    private String posicion() {
+        return jdbc.queryForObject(
+                "SELECT posicion FROM miembro_plantel WHERE equipo_id = ? AND jugador_id = ?",
+                String.class,
+                equipoId,
+                jugadorId);
+    }
 
     @Test
-    void buscarPorIdRehidrataJugadoresActivosDelPlantel() {
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+    void asignarCreaLaMembresiaConSuDorsalYPosicion() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
 
-        Equipo equipo = new Equipo(UUID.randomUUID(), "Club Plantel " + suffix, "Entrenador " + suffix);
-        equipoRepo.guardar(equipo);
-
-        Jugador jugador1 = new Jugador(UUID.randomUUID(), "NombreUno" + suffix, "ApellidoUno" + suffix,
-                LocalDate.of(2000, 1, 1), 1, Posicion.PUNTA_RECEPTOR);
-        Jugador jugador2 = new Jugador(UUID.randomUUID(), "NombreDos" + suffix, "ApellidoDos" + suffix,
-                LocalDate.of(2001, 2, 2), 2, Posicion.ARMADOR);
-        jugadorRepo.guardar(jugador1);
-        jugadorRepo.guardar(jugador2);
-
-        insertarPlantel(equipo.getId(), jugador1.getId(), true);
-        insertarPlantel(equipo.getId(), jugador2.getId(), true);
-
-        Equipo recargado = equipoRepo.buscarPorId(equipo.getId()).orElseThrow();
-
-        assertThat(recargado.getJugadores()).hasSize(2);
-        assertThat(recargado.getJugadoresActivos()).hasSize(2);
-
-        assertThat(recargado.getJugadoresActivos())
-                .extracting(Jugador::getId)
-                .containsExactlyInAnyOrder(jugador1.getId(), jugador2.getId());
-
-        Jugador uno = jugadorDe(recargado, jugador1.getId());
-        assertThat(uno.getNombre()).isEqualTo(jugador1.getNombre());
-        assertThat(uno.getDorsal()).isEqualTo(1);
-        assertThat(uno.getPosicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
-
-        Jugador dos = jugadorDe(recargado, jugador2.getId());
-        assertThat(dos.getNombre()).isEqualTo(jugador2.getNombre());
-        assertThat(dos.getDorsal()).isEqualTo(2);
-        assertThat(dos.getPosicion()).isEqualTo(Posicion.ARMADOR);
+        assertThat(filas()).isEqualTo(1);
+        assertThat(activa()).isTrue();
+        assertThat(dorsal()).isEqualTo(7);
+        assertThat(posicion()).isEqualTo("PUNTA_RECEPTOR");
     }
-
-    // ── (b) only active jugadores with an active plantel row survive ──
 
     @Test
-    void buscarPorIdOmitePlantelInactivoYJugadoresDesactivados() {
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+    void asignarDosVecesNoDuplicaLaFila() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
 
-        Equipo equipo = new Equipo(UUID.randomUUID(), "Club Filtro " + suffix, "Entrenador " + suffix);
-        equipoRepo.guardar(equipo);
-
-        Jugador activoEnPlantel = new Jugador(UUID.randomUUID(), "Activo" + suffix, "Apellido" + suffix,
-                LocalDate.of(2000, 3, 3), 3, Posicion.CENTRAL);
-        Jugador plantelInactivo = new Jugador(UUID.randomUUID(), "FueraPlantel" + suffix, "Apellido" + suffix,
-                LocalDate.of(2000, 4, 4), 4, Posicion.OPUESTO);
-        Jugador jugadorDesactivado = new Jugador(UUID.randomUUID(), "Desactivado" + suffix, "Apellido" + suffix,
-                LocalDate.of(2000, 5, 5), 5, Posicion.LIBERO);
-        jugadorDesactivado.desactivar();
-
-        jugadorRepo.guardar(activoEnPlantel);
-        jugadorRepo.guardar(plantelInactivo);
-        jugadorRepo.guardar(jugadorDesactivado);
-
-        insertarPlantel(equipo.getId(), activoEnPlantel.getId(), true);
-        insertarPlantel(equipo.getId(), plantelInactivo.getId(), false);
-        insertarPlantel(equipo.getId(), jugadorDesactivado.getId(), true);
-
-        Equipo recargado = equipoRepo.buscarPorId(equipo.getId()).orElseThrow();
-
-        assertThat(recargado.getJugadoresActivos()).hasSize(1);
-        assertThat(recargado.getJugadoresActivos())
-                .extracting(Jugador::getId)
-                .containsExactly(activoEnPlantel.getId());
-
-        assertThat(recargado.getJugadores())
-                .extracting(Jugador::getId)
-                .doesNotContain(plantelInactivo.getId(), jugadorDesactivado.getId());
+        assertThat(filas()).isEqualTo(1);
+        assertThat(activa()).isTrue();
+        assertThat(dorsal()).isEqualTo(7);
+        assertThat(posicion()).isEqualTo("PUNTA_RECEPTOR");
     }
-
-    // ── (c) buscarTodos rehydrates the roster too ──
 
     @Test
-    void buscarTodosRehidrataJugadoresActivosDelPlantel() {
-        String suffix = UUID.randomUUID().toString().substring(0, 8);
+    void desasignarYVolverAAsignarReactivaLaMismaFilaConLosNuevosDatos() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.desasignar(equipoId, jugadorId);
+        assertThat(activa()).isFalse();
 
-        Equipo equipo = new Equipo(UUID.randomUUID(), "Club Listado " + suffix, "Entrenador " + suffix);
-        equipoRepo.guardar(equipo);
+        plantelRepo.asignar(equipoId, jugadorId, 9, Posicion.LIBERO);
 
-        Jugador jugador1 = new Jugador(UUID.randomUUID(), "ListaUno" + suffix, "Apellido" + suffix,
-                LocalDate.of(2000, 6, 6), 6, Posicion.PUNTA_RECEPTOR);
-        Jugador jugador2 = new Jugador(UUID.randomUUID(), "ListaDos" + suffix, "Apellido" + suffix,
-                LocalDate.of(2000, 7, 7), 7, Posicion.CENTRAL);
-        jugadorRepo.guardar(jugador1);
-        jugadorRepo.guardar(jugador2);
-
-        insertarPlantel(equipo.getId(), jugador1.getId(), true);
-        insertarPlantel(equipo.getId(), jugador2.getId(), true);
-
-        Equipo recargado = equipoRepo.buscarTodos().stream()
-                .filter(e -> e.getId().equals(equipo.getId()))
-                .findFirst()
-                .orElseThrow();
-
-        assertThat(recargado.getJugadoresActivos()).hasSize(2);
-        assertThat(recargado.getJugadoresActivos())
-                .extracting(Jugador::getId)
-                .containsExactlyInAnyOrder(jugador1.getId(), jugador2.getId());
+        assertThat(filas()).isEqualTo(1);
+        assertThat(activa()).isTrue();
+        assertThat(dorsal()).isEqualTo(9);
+        assertThat(posicion()).isEqualTo("LIBERO");
     }
 
-    // ── helpers ──
+    @Test
+    void actualizarMiembroActualizaDorsalYPosicionDeLaMembresiaActiva() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
 
-    /** No write port exists for the plantel join table, so seed it directly. */
-    private void insertarPlantel(UUID equipoId, UUID jugadorId, boolean activo) {
-        jdbc.update("INSERT INTO plantel (equipo_id, jugador_id, fecha_asignacion, activo) VALUES (?, ?, now(), ?)",
-                equipoId, jugadorId, activo);
+        plantelRepo.actualizarMiembro(equipoId, jugadorId, 10, Posicion.CENTRAL);
+
+        assertThat(dorsal()).isEqualTo(10);
+        assertThat(posicion()).isEqualTo("CENTRAL");
     }
 
-    private Jugador jugadorDe(Equipo equipo, UUID jugadorId) {
-        return equipo.getJugadores().stream()
-                .filter(j -> j.getId().equals(jugadorId))
-                .findFirst()
-                .orElseThrow();
+    @Test
+    void actualizarMiembroDeUnaMembresiaInexistenteLanzaError() {
+        assertThatThrownBy(
+                        () -> plantelRepo.actualizarMiembro(
+                                equipoId, jugadorId, 10, Posicion.CENTRAL))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void listarActivosPorEquipoDevuelveLosMiembrosConSuDorsalYPosicion() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+
+        List<MiembroPlantel> miembros = plantelRepo.listarActivosPorEquipo(equipoId);
+
+        assertThat(miembros).hasSize(1);
+        assertThat(miembros.getFirst().jugador().getId()).isEqualTo(jugadorId);
+        assertThat(miembros.getFirst().dorsal()).isEqualTo(7);
+        assertThat(miembros.getFirst().posicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
+    }
+
+    @Test
+    void listarActivosPorEquipoNoIncluyeMembresiasDesasignadas() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.desasignar(equipoId, jugadorId);
+
+        assertThat(plantelRepo.listarActivosPorEquipo(equipoId)).isEmpty();
+    }
+
+    @Test
+    void unJugadorDesactivadoNoApareceEnElPlantelRehidratado() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        Jugador jugador = jugadorRepo.buscarPorId(jugadorId).orElseThrow();
+        jugador.desactivar();
+        jugadorRepo.guardar(jugador);
+
+        Equipo equipo = equipoRepo.buscarPorId(equipoId).orElseThrow();
+
+        assertThat(equipo.getMiembrosActivos()).isEmpty();
+    }
+
+    @Test
+    void elEquipoRehidrataElMiembroConDorsalYPosicion() {
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+
+        Equipo equipo = equipoRepo.buscarPorId(equipoId).orElseThrow();
+
+        assertThat(equipo.getMiembros()).hasSize(1);
+        assertThat(equipo.getMiembros().getFirst().dorsal()).isEqualTo(7);
+        assertThat(equipo.getMiembros().getFirst().posicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
+    }
+
+    @Test
+    void unJugadorPuedeTenerDorsalYPosicionDistintosEnDosEquipos() {
+        Equipo otro = equipoRepo.guardar(new Equipo(UUID.randomUUID(), "Club Otro", "DT2"));
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.asignar(otro.getId(), jugadorId, 9, Posicion.LIBERO);
+
+        MiembroPlantel primero = plantelRepo.listarActivosPorEquipo(equipoId).getFirst();
+        MiembroPlantel segundo = plantelRepo.listarActivosPorEquipo(otro.getId()).getFirst();
+        assertThat(primero.dorsal()).isEqualTo(7);
+        assertThat(primero.posicion()).isEqualTo(Posicion.PUNTA_RECEPTOR);
+        assertThat(segundo.dorsal()).isEqualTo(9);
+        assertThat(segundo.posicion()).isEqualTo(Posicion.LIBERO);
+    }
+
+    @Test
+    void actualizarMiembroDeUnEquipoNoAfectaAlOtroEquipo() {
+        Equipo otro = equipoRepo.guardar(new Equipo(UUID.randomUUID(), "Club Otro", "DT2"));
+        plantelRepo.asignar(equipoId, jugadorId, 7, Posicion.PUNTA_RECEPTOR);
+        plantelRepo.asignar(otro.getId(), jugadorId, 9, Posicion.LIBERO);
+
+        plantelRepo.actualizarMiembro(equipoId, jugadorId, 10, Posicion.CENTRAL);
+
+        MiembroPlantel primero = plantelRepo.listarActivosPorEquipo(equipoId).getFirst();
+        MiembroPlantel segundo = plantelRepo.listarActivosPorEquipo(otro.getId()).getFirst();
+        assertThat(primero.dorsal()).isEqualTo(10);
+        assertThat(primero.posicion()).isEqualTo(Posicion.CENTRAL);
+        assertThat(segundo.dorsal()).isEqualTo(9);
+        assertThat(segundo.posicion()).isEqualTo(Posicion.LIBERO);
     }
 }

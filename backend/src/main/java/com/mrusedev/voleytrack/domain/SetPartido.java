@@ -96,7 +96,7 @@ public class SetPartido {
             throw new IllegalStateException("No se puede registrar un punto: el set no está en curso");
         }
         marcador.incrementar(lado);
-        Evento evento = new Evento(jugador, tipoFundamento);
+        Evento evento = new Evento(jugador, tipoFundamento, lado.getEquipo());
         eventos.add(evento);
 
         if (marcador.estaTerminado()) {
@@ -128,6 +128,9 @@ public class SetPartido {
             return cambiosVisitante;
         }
         throw new IllegalArgumentException("El equipo no pertenece a este set");
+    }
+    public int cambiosRestantes(Equipo equipo) {
+        return getCambios(equipo).quedanDisponibles();
     }
 
     /** Restores persisted events after reconstruction (idempotent). */

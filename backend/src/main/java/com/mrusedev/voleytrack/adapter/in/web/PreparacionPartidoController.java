@@ -3,8 +3,12 @@ package com.mrusedev.voleytrack.adapter.in.web;
 import com.mrusedev.voleytrack.application.dto.out.AlineacionPreviewDTO;
 import com.mrusedev.voleytrack.application.dto.out.ConfirmacionDTO;
 import com.mrusedev.voleytrack.application.dto.out.InicioSetDTO;
+import com.mrusedev.voleytrack.application.dto.out.SustitucionRegistradaDTO;
 import com.mrusedev.voleytrack.application.dto.in.JugadorEnPosicion;
+import com.mrusedev.voleytrack.application.dto.in.RegistrarSustitucionDTO;
 import com.mrusedev.voleytrack.application.port.in.GestorPartidoPort;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -27,9 +31,9 @@ public class PreparacionPartidoController {
     this.gestorPartidoPort = gestorPartidoPort;
   }
 
-  public record SaqueInicialRequest(UUID equipoId) {}
+  public record SaqueInicialRequest(@NotNull UUID equipoId) {}
 
-  public record InicioPartidoRequest(UUID setId) {}
+  public record InicioPartidoRequest(@NotNull UUID setId) {}
 
   @PostMapping("/{partidoId}/sets")
   public ResponseEntity<InicioSetDTO> crearSet(@PathVariable UUID partidoId) {
@@ -42,7 +46,7 @@ public class PreparacionPartidoController {
       @PathVariable UUID partidoId,
       @PathVariable UUID setId,
       @RequestParam UUID equipoId,
-      @RequestBody List<JugadorEnPosicion> titulares) {
+      @Valid @RequestBody List<@Valid JugadorEnPosicion> titulares) {
     AlineacionPreviewDTO preview =
         gestorPartidoPort.guardarAlineacion(partidoId, setId, equipoId, titulares);
     return ResponseEntity.ok(preview);
@@ -52,16 +56,25 @@ public class PreparacionPartidoController {
   public ResponseEntity<Void> seleccionarSaqueInicial(
       @PathVariable UUID partidoId,
       @PathVariable UUID setId,
-      @RequestBody SaqueInicialRequest request) {
+      @Valid @RequestBody SaqueInicialRequest request) {
     gestorPartidoPort.seleccionarEquipoSaqueInicial(partidoId, setId, request.equipoId());
     return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/{partidoId}/inicio")
   public ResponseEntity<ConfirmacionDTO> confirmarInicio(
-      @PathVariable UUID partidoId, @RequestBody InicioPartidoRequest request) {
+      @PathVariable UUID partidoId, @Valid @RequestBody InicioPartidoRequest request) {
     ConfirmacionDTO confirmacion =
         gestorPartidoPort.confirmarInicioPartido(partidoId, request.setId());
     return ResponseEntity.ok(confirmacion);
+  }
+
+  @PostMapping("/{partidoId}/sets/{setId}/sustituciones")
+  public ResponseEntity<SustitucionRegistradaDTO> registrarSustitucion(
+      @PathVariable UUID partidoId,
+      @PathVariable UUID setId,
+      @Valid @RequestBody RegistrarSustitucionDTO sustitucion) {
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(gestorPartidoPort.registrarSustitucion(partidoId, setId, sustitucion));
   }
 }

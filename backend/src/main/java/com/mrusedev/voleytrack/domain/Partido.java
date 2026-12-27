@@ -31,6 +31,17 @@ public class Partido {
         this.lados = List.of(ladoLocal, ladoVisitante);
         this.sets = new ArrayList<>();
     }
+    public Partido( LocalDateTime fechaHora, Equipo equipoLocal, Equipo equipoVisitante, int cantSets) {
+        this.id = UUID.randomUUID();
+        this.fechaHora = fechaHora;
+        this.estado = EstadoPartido.PROGRAMADO;
+        this.cantSets = new CantSets(cantSets);
+
+        Lado ladoLocal = new Lado(TipoLado.LOCAL, equipoLocal);
+        Lado ladoVisitante = new Lado(TipoLado.VISITANTE, equipoVisitante);
+        this.lados = List.of(ladoLocal, ladoVisitante);
+        this.sets = new ArrayList<>();
+    }
 
     public UUID getId() { return id; }
 
@@ -41,6 +52,13 @@ public class Partido {
     public List<Lado> getLados() { return lados; }
 
     public CantSets getCantSets() { return cantSets; }
+
+    public Equipo getLocal(){
+        return lados.stream().filter((Lado l)-> l.getTipo() == TipoLado.LOCAL).findFirst().orElseThrow(() -> new IllegalArgumentException("El equipo no pertenece a este partido")).getEquipo();
+    }
+    public Equipo getVisitante(){
+        return lados.stream().filter((Lado l)-> l.getTipo() == TipoLado.VISITANTE).findFirst().orElseThrow(() -> new IllegalArgumentException("El equipo no pertenece a este partido")).getEquipo();
+    }
 
     public List<SetPartido> getSets() {
         return Collections.unmodifiableList(sets);
@@ -59,6 +77,7 @@ public class Partido {
     }
 
     public SetPartido iniciarSet() {
+        verificarPartidoNoFinalizado();
         if (sets.size() >= cantSets.getCantidad()) {
             throw new IllegalStateException("Ya se alcanzó el máximo de sets");
         }
@@ -107,20 +126,29 @@ public class Partido {
         return evento;
     }
 
+    /** Deuda #11: un partido terminado (por estado o por setsParaGanar alcanzado) no acepta sets nuevos. */
+    private void verificarPartidoNoFinalizado() {
+        int setsParaGanar = cantSets.setsParaGanar();
+        boolean finalizado = estado == EstadoPartido.FINALIZADO
+                || contarSetsGanados(TipoLado.LOCAL) >= setsParaGanar
+                || contarSetsGanados(TipoLado.VISITANTE) >= setsParaGanar;
+        if (finalizado) {
+            throw new IllegalStateException("El partido ya está finalizado");
+        }
+    }
+
+    private long contarSetsGanados(TipoLado tipo) {
+        return sets.stream()
+                .filter(s -> s.getEstado() == EstadoSet.FINALIZADO)
+                .filter(s -> s.getMarcador().getGanador() != null
+                        && s.getMarcador().getGanador().getTipo() == tipo)
+                .count();
+    }
+
     private void verificarFinPartido() {
         int setsParaGanar = cantSets.setsParaGanar();
-        long ganadosLocal = sets.stream()
-                .filter(s -> s.getEstado() == EstadoSet.FINALIZADO)
-                .filter(s -> s.getMarcador().getGanador() != null
-                        && s.getMarcador().getGanador().getTipo() == TipoLado.LOCAL)
-                .count();
-        long ganadosVisitante = sets.stream()
-                .filter(s -> s.getEstado() == EstadoSet.FINALIZADO)
-                .filter(s -> s.getMarcador().getGanador() != null
-                        && s.getMarcador().getGanador().getTipo() == TipoLado.VISITANTE)
-                .count();
-
-        if (ganadosLocal >= setsParaGanar || ganadosVisitante >= setsParaGanar) {
+        if (contarSetsGanados(TipoLado.LOCAL) >= setsParaGanar
+                || contarSetsGanados(TipoLado.VISITANTE) >= setsParaGanar) {
             this.estado = EstadoPartido.FINALIZADO;
         }
     }

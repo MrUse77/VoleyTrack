@@ -9,6 +9,6 @@ import java.util.UUID;
 
 public interface JugadorSpringDataRepository extends CrudRepository<JugadorEntity, UUID> {
 
-    @Query("SELECT j.* FROM jugadores j JOIN plantel p ON j.id = p.jugador_id WHERE p.equipo_id = :equipoId AND p.activo = true")
+    @Query("SELECT j.* FROM jugadores j JOIN miembro_plantel m ON j.id = m.jugador_id WHERE m.equipo_id = :equipoId AND m.activo = true")
     List<JugadorEntity> findByEquipoId(UUID equipoId);
 }

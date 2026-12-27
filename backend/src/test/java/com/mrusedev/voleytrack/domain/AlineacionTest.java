@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AlineacionTest {
 
@@ -17,13 +18,13 @@ class AlineacionTest {
     @BeforeEach
     void setUp() {
         equipo = new Equipo(UUID.randomUUID(), "Club A", "Entrenador A");
-        titular1 = crearJugador("T1", 1, Posicion.ARMADOR);
-        titular2 = crearJugador("T2", 2, Posicion.PUNTA_RECEPTOR);
-        titular3 = crearJugador("T3", 3, Posicion.PUNTA_RECEPTOR);
-        titular4 = crearJugador("T4", 4, Posicion.OPUESTO);
-        titular5 = crearJugador("T5", 5, Posicion.CENTRAL);
-        titular6 = crearJugador("T6", 6, Posicion.CENTRAL);
-        libero = crearJugador("L1", 99, Posicion.LIBERO);
+        titular1 = crearJugador("T1");
+        titular2 = crearJugador("T2");
+        titular3 = crearJugador("T3");
+        titular4 = crearJugador("T4");
+        titular5 = crearJugador("T5");
+        titular6 = crearJugador("T6");
+        libero = crearJugador("L1");
     }
 
     // ── RF-8: Selección de alineación ──
@@ -79,9 +80,9 @@ class AlineacionTest {
     @Test
     void equipoPuedeAgregarYListarJugadores() {
         Equipo e = new Equipo(UUID.randomUUID(), "Club", "Entrenador");
-        Jugador j = crearJugador("Nuevo", 10, Posicion.CENTRAL);
+        Jugador j = crearJugador("Nuevo");
 
-        e.agregarJugador(j);
+        e.agregarJugador(j, 10, Posicion.CENTRAL);
 
         assertThat(e.getJugadores()).contains(j);
         assertThat(e.getJugadoresActivos()).contains(j);
@@ -90,8 +91,8 @@ class AlineacionTest {
     @Test
     void jugadorDesactivadoNoApareceEnActivos() {
         Equipo e = new Equipo(UUID.randomUUID(), "Club", "Entrenador");
-        Jugador j = crearJugador("Inactivo", 10, Posicion.CENTRAL);
-        e.agregarJugador(j);
+        Jugador j = crearJugador("Inactivo");
+        e.agregarJugador(j, 10, Posicion.CENTRAL);
 
         j.desactivar();
 
@@ -101,45 +102,50 @@ class AlineacionTest {
 
     @Test
     void jugadorSeCreaActivoPorDefecto() {
-        Jugador j = crearJugador("Nuevo", 10, Posicion.ARMADOR);
+        Jugador j = crearJugador("Nuevo");
         assertThat(j.isActivo()).isTrue();
     }
 
     @Test
     void removerJugadorDeEquipo() {
         Equipo e = new Equipo(UUID.randomUUID(), "Club", "Entrenador");
-        Jugador j = crearJugador("Sale", 10, Posicion.CENTRAL);
-        e.agregarJugador(j);
+        Jugador j = crearJugador("Sale");
+        e.agregarJugador(j, 10, Posicion.CENTRAL);
 
         e.removerJugador(j);
 
         assertThat(e.getJugadores()).doesNotContain(j);
     }
 
-    // ── Plantel ──
+    // ── MiembroPlantel ──
 
     @Test
-    void plantelVinculaEquipoYJugador() {
-        Plantel plantel = new Plantel(UUID.randomUUID(), equipo, titular1);
+    void miembroPlantelVinculaJugadorDorsalYPosicion() {
+        MiembroPlantel miembro = new MiembroPlantel(titular1, 1, Posicion.ARMADOR);
 
-        assertThat(plantel.getEquipo()).isEqualTo(equipo);
-        assertThat(plantel.getJugador()).isEqualTo(titular1);
-        assertThat(plantel.isActivo()).isTrue();
-        assertThat(plantel.getFechaAsignacion()).isNotNull();
+        assertThat(miembro.jugador()).isEqualTo(titular1);
+        assertThat(miembro.dorsal()).isEqualTo(1);
+        assertThat(miembro.posicion()).isEqualTo(Posicion.ARMADOR);
     }
 
     @Test
-    void plantelSePuedeDesvincular() {
-        Plantel plantel = new Plantel(UUID.randomUUID(), equipo, titular1);
-        plantel.desvincular();
+    void miembroPlantelRechazaDorsalNoPositivo() {
+        assertThatThrownBy(() -> new MiembroPlantel(titular1, 0, Posicion.ARMADOR))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El dorsal debe ser mayor a 0");
+    }
 
-        assertThat(plantel.isActivo()).isFalse();
+    @Test
+    void miembroPlantelRechazaPosicionNula() {
+        assertThatThrownBy(() -> new MiembroPlantel(titular1, 1, null))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("La posición del jugador es obligatoria");
     }
 
     // ── helpers ──
 
-    private Jugador crearJugador(String nombre, int dorsal, Posicion posicion) {
+    private Jugador crearJugador(String nombre) {
         return new Jugador(UUID.randomUUID(), nombre, "Apellido",
-                LocalDate.of(2000, 1, 1), dorsal, posicion);
+                LocalDate.of(2000, 1, 1));
     }
 }

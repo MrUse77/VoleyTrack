@@ -15,4 +15,6 @@ public interface EquipoRepositoryPort {
   List<Equipo> buscarPorIds(Set<UUID> equiposIds);
 
   List<Equipo> buscarTodos();
+
+  boolean existePorNombreClub(String nombreClub);
 }

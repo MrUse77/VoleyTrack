@@ -2,6 +2,7 @@
 -- Compatible con H2 en modo PostgreSQL
 -- Parity target: db/migration/V1__esquema_inicial.sql (PostgreSQL 16)
 -- Parity target (V2): db/migration/V2__alineacion.sql (alineaciones + alineacion_jugadores)
+-- Parity target (V3): db/migration/V3__datos_por_equipo.sql (miembro_plantel + dorsal + posicion)
 -- Known H2 gaps documented at end of file
 
 CREATE TABLE IF NOT EXISTS jugadores (
@@ -9,9 +10,7 @@ CREATE TABLE IF NOT EXISTS jugadores (
     nombre           varchar NOT NULL,
     apellido         varchar NOT NULL,
     fecha_nacimiento date NOT NULL,
-    dorsal           integer NOT NULL,
-    activo           boolean NOT NULL DEFAULT true,
-    posicion         varchar NOT NULL
+    activo           boolean NOT NULL DEFAULT true
 );
 
 CREATE TABLE IF NOT EXISTS equipos (
@@ -21,9 +20,11 @@ CREATE TABLE IF NOT EXISTS equipos (
     activo       boolean NOT NULL DEFAULT true
 );
 
-CREATE TABLE IF NOT EXISTS plantel (
+CREATE TABLE IF NOT EXISTS miembro_plantel (
     equipo_id        uuid NOT NULL REFERENCES equipos(id),
     jugador_id       uuid NOT NULL REFERENCES jugadores(id),
+    dorsal           integer NOT NULL CHECK (dorsal > 0),
+    posicion         varchar NOT NULL,
     fecha_asignacion timestamp NOT NULL DEFAULT now(),
     activo           boolean NOT NULL DEFAULT true,
     PRIMARY KEY (equipo_id, jugador_id)
@@ -56,6 +57,7 @@ CREATE TABLE IF NOT EXISTS eventos (
     id              uuid PRIMARY KEY,
     set_id          uuid NOT NULL REFERENCES sets(id),
     jugador_id      uuid NOT NULL REFERENCES jugadores(id),
+    equipo_id       uuid REFERENCES equipos(id),
     tipo_fundamento varchar NOT NULL,
     creado_en       timestamp NOT NULL DEFAULT now()
 );
@@ -97,6 +99,8 @@ CREATE TABLE IF NOT EXISTS alineacion_jugadores (
  * CHECK(cant_sets IN…)    | H2 CHECK works                | native, identical behaviour
  * JSONB columns (timeline)| not present in H2 schema      | jsonb column + GIN index
  * BIGSERIAL (usuarios.id) | not present in H2 schema      | auto-increment 64-bit
+ * Partial unique index    | not emulated (enforced in    | miembro_plantel (equipo_id,
+ * (miembro_plantel)       | domain + use case)           | dorsal) WHERE activo = true
  * ────────────────────────+───────────────────────────────+───────────────────────────
  *
  * The CHECK(cant_sets IN (3,5)) on partidos is deliberately omitted because

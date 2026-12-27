@@ -1,14 +1,12 @@
 package com.mrusedev.voleytrack.adapter.out.persistence.impl;
 import com.mrusedev.voleytrack.adapter.out.persistence.repository.EquipoSpringDataRepository;
-import com.mrusedev.voleytrack.adapter.out.persistence.repository.JugadorSpringDataRepository;
 import com.mrusedev.voleytrack.adapter.out.persistence.entity.EquipoEntity;
-import com.mrusedev.voleytrack.adapter.out.persistence.entity.JugadorEntity;
 import com.mrusedev.voleytrack.adapter.out.persistence.mapper.EquipoMapper;
-import com.mrusedev.voleytrack.adapter.out.persistence.mapper.JugadorMapper;
 
 import com.mrusedev.voleytrack.application.port.out.EquipoRepositoryPort;
+import com.mrusedev.voleytrack.application.port.out.PlantelRepositoryPort;
 import com.mrusedev.voleytrack.domain.Equipo;
-import com.mrusedev.voleytrack.domain.Jugador;
+import com.mrusedev.voleytrack.domain.MiembroPlantel;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -21,12 +19,12 @@ import java.util.stream.StreamSupport;
 public class EquipoRepositoryPortImpl implements EquipoRepositoryPort {
 
     private final EquipoSpringDataRepository repo;
-    private final JugadorSpringDataRepository jugadorRepo;
+    private final PlantelRepositoryPort plantelRepo;
 
     public EquipoRepositoryPortImpl(EquipoSpringDataRepository repo,
-                                    JugadorSpringDataRepository jugadorRepo) {
+                                    PlantelRepositoryPort plantelRepo) {
         this.repo = repo;
-        this.jugadorRepo = jugadorRepo;
+        this.plantelRepo = plantelRepo;
     }
 
     @Override
@@ -59,6 +57,11 @@ public class EquipoRepositoryPortImpl implements EquipoRepositoryPort {
                 .toList();
     }
 
+    @Override
+    public boolean existePorNombreClub(String nombreClub) {
+        return repo.existsByNombreClub(nombreClub);
+    }
+
     private Equipo toDomain(EquipoEntity entity) {
         Equipo equipo = EquipoMapper.toDomain(entity);
         restaurarPlantel(equipo);
@@ -67,11 +70,11 @@ public class EquipoRepositoryPortImpl implements EquipoRepositoryPort {
 
     /** Rehydrates the persisted roster — sin plantel el equipo vuelve sin jugadores. */
     private void restaurarPlantel(Equipo equipo) {
-        List<JugadorEntity> filas = jugadorRepo.findByEquipoId(equipo.getId());
-        for (JugadorEntity fila : filas) {
-            Jugador jugador = JugadorMapper.toDomain(fila);
-            if (jugador.isActivo()) {
-                equipo.agregarJugador(jugador);
+        List<MiembroPlantel> miembros = plantelRepo.listarActivosPorEquipo(equipo.getId());
+        for (MiembroPlantel miembro : miembros) {
+            if (miembro.jugador().isActivo()) {
+                equipo.rehidratarJugador(
+                        miembro.jugador(), miembro.dorsal(), miembro.posicion());
             }
         }
     }

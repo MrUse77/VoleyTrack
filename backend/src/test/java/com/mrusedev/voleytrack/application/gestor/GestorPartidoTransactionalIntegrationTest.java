@@ -1,5 +1,7 @@
 package com.mrusedev.voleytrack.application.gestor;
 
+import com.mrusedev.voleytrack.application.dto.out.EstadisticasPartidoDTO;
+import com.mrusedev.voleytrack.application.port.in.GestorPizarraPort;
 import com.mrusedev.voleytrack.application.port.out.*;
 import com.mrusedev.voleytrack.domain.*;
 import org.junit.jupiter.api.BeforeEach;
@@ -7,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.jdbc.Sql;
 
@@ -16,6 +19,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 
 @SpringBootTest
@@ -29,14 +33,22 @@ class GestorPartidoTransactionalIntegrationTest {
     @Autowired
     private PartidoRepositoryPort partidoRepo;
 
-    @Autowired
+    /** Spy over the real repository: reads still hit the DB, but guardar() can be
+     *  sabotaged per-test to simulate a DB failure that must roll back the whole
+     *  @Transactional unit. */
+    @MockitoSpyBean
     private SetRepositoryPort setRepo;
 
     @Autowired
     private JugadorRepositoryPort jugadorRepo;
 
     @Autowired
-    private GestorPartidoImpl gestor;
+    private GestorPartido gestor;
+
+    /** Puerto de lectura de estadísticas: la proyección se calcula desde los
+     *  eventos persistidos, así que tras el rollback debe quedar en cero. */
+    @Autowired
+    private GestorPizarraPort gestorPizarra;
 
     /** Replaced with a mock so guardar() throws — simulates a DB failure
      *  that must roll back the entire @Transactional unit. */
@@ -57,8 +69,8 @@ class GestorPartidoTransactionalIntegrationTest {
         equipoRepo.guardar(equipoVisitante);
 
         jugador = new Jugador(UUID.randomUUID(), "Jugador", "Test",
-                LocalDate.of(2000, 1, 1), 10, Posicion.PUNTA_RECEPTOR);
-        equipoLocal.agregarJugador(jugador);
+                LocalDate.of(2000, 1, 1));
+        equipoLocal.agregarJugador(jugador, 10, Posicion.PUNTA_RECEPTOR);
         jugadorRepo.guardar(jugador);
 
         partidoId = UUID.randomUUID();
@@ -96,5 +108,43 @@ class GestorPartidoTransactionalIntegrationTest {
         assertThat(puntosLocal).isZero();
         assertThat(puntosVisitante).isZero();
         assertThat(reloadedSet.getEventos()).isEmpty();
+
+        // RNF-02: el punto fallido no deja estadísticas parciales proyectadas
+        EstadisticasPartidoDTO estadisticas = gestorPizarra.obtenerEstadisticas(partidoId);
+        assertThat(estadisticas.equipoLocal().totales().puntos()).isZero();
+        assertThat(estadisticas.equipoLocal().totales().ataques()).isZero();
+        assertThat(estadisticas.equipoLocal().totales().errores()).isZero();
+        assertThat(estadisticas.equipoLocal().jugadores()).isEmpty();
+        assertThat(estadisticas.equipoVisitante().totales().puntos()).isZero();
+        assertThat(estadisticas.equipoVisitante().totales().ataques()).isZero();
+        assertThat(estadisticas.equipoVisitante().totales().errores()).isZero();
+        assertThat(estadisticas.equipoVisitante().jugadores()).isEmpty();
+    }
+
+    @Test
+    void confirmarInicioPartidoRollsBackAllStateWhenSetPersistenceFails() {
+        // Arrange: real persisted match PROGRAMADO with a real persisted set PENDIENTE.
+        // Stub the spy AFTER persisting so the initial save delegates to the real DB.
+        partidoRepo.guardar(partido);
+        SetPartido set = partido.iniciarSet();
+        UUID setId = set.getId();
+        setRepo.guardar(set, partido.getId());
+
+        doThrow(new RuntimeException("fallo persistiendo set"))
+                .when(setRepo).guardar(any(SetPartido.class), any(UUID.class));
+
+        // Act & Assert: the failure propagates out of @Transactional
+        assertThatThrownBy(() ->
+                gestor.confirmarInicioPartido(partidoId, setId))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessageContaining("fallo persistiendo set");
+
+        // Verify NO partial state persisted: the partido write must have rolled back
+        // together with the failed set write.
+        Partido reloaded = partidoRepo.buscarPorId(partidoId).orElseThrow();
+        assertThat(reloaded.getEstado()).isEqualTo(EstadoPartido.PROGRAMADO);
+
+        SetPartido reloadedSet = setRepo.buscarPorId(setId).orElseThrow();
+        assertThat(reloadedSet.getEstado()).isEqualTo(EstadoSet.PENDIENTE);
     }
 }

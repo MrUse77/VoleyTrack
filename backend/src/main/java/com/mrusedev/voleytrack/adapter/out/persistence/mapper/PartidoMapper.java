@@ -26,6 +26,12 @@ public class PartidoMapper {
     }
 
     public static Partido toDomain(PartidoEntity entity, Equipo equipoLocal, Equipo equipoVisitante) {
+        if (equipoLocal == null) {
+            throw new IllegalStateException("No se encontró el equipo local del partido: " + entity.getEquipoLocalId());
+        }
+        if (equipoVisitante == null) {
+            throw new IllegalStateException("No se encontró el equipo visitante del partido: " + entity.getEquipoVisitanteId());
+        }
         Partido partido = new Partido(entity.getId(), entity.getFechaHora(),
                 equipoLocal, equipoVisitante,
                 new CantSets(entity.getCantSets()));

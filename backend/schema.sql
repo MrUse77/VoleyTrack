@@ -38,9 +38,7 @@ CREATE TABLE jugadores (
     nombre           varchar NOT NULL,
     apellido         varchar NOT NULL,
     fecha_nacimiento date NOT NULL,
-    dorsal           integer NOT NULL,
-    activo           boolean NOT NULL DEFAULT true,
-    posicion         posicion_enum NOT NULL
+    activo           boolean NOT NULL DEFAULT true
 );
 
 -- ═══ EQUIPOS ═══
@@ -54,12 +52,15 @@ CREATE TABLE equipos (
 
 -- ═══ PLANTEL (equipo ←→ jugador) ═══
 
-CREATE TABLE plantel (
+CREATE TABLE miembro_plantel (
     equipo_id        uuid NOT NULL REFERENCES equipos(id),
     jugador_id       uuid NOT NULL REFERENCES jugadores(id),
+    dorsal           integer NOT NULL,
+    posicion         posicion_enum NOT NULL,
     fecha_asignacion timestamp NOT NULL DEFAULT now(),
     activo           boolean NOT NULL DEFAULT true,
-    PRIMARY KEY (equipo_id, jugador_id)
+    PRIMARY KEY (equipo_id, jugador_id),
+    CONSTRAINT miembro_plantel_dorsal_positivo CHECK (dorsal > 0)
 );
 
 -- ═══ USUARIOS ═══
@@ -108,6 +109,7 @@ CREATE TABLE eventos (
     id              uuid PRIMARY KEY,
     set_id          uuid NOT NULL REFERENCES sets(id),
     jugador_id      uuid NOT NULL REFERENCES jugadores(id),
+    equipo_id       uuid REFERENCES equipos(id),
     tipo_fundamento tipo_fundamento_enum NOT NULL,
     creado_en       timestamp NOT NULL DEFAULT now()
 );
@@ -150,8 +152,8 @@ CREATE TABLE timeline (
 
 CREATE INDEX idx_jugadores_activo ON jugadores(activo);
 CREATE INDEX idx_equipos_activo ON equipos(activo);
-CREATE INDEX idx_plantel_equipo ON plantel(equipo_id);
-CREATE INDEX idx_plantel_jugador ON plantel(jugador_id);
+CREATE INDEX idx_miembro_plantel_equipo ON miembro_plantel(equipo_id);
+CREATE INDEX idx_miembro_plantel_jugador ON miembro_plantel(jugador_id);
 CREATE INDEX idx_partidos_estado ON partidos(estado);
 CREATE INDEX idx_sets_partido ON sets(partido_id);
 CREATE INDEX idx_eventos_set ON eventos(set_id);
