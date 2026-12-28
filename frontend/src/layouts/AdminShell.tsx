@@ -1,5 +1,6 @@
 import { Outlet, useNavigate } from "@tanstack/react-router";
 import { cerrarSesion } from "../api/auth";
+import { NavigationLink as Link } from "../components/navigation/NavigationLink";
 import { Sidebar, type SidebarNavigationGroup } from "../components/navigation/Sidebar";
 
 interface AdminShellProps {
@@ -109,34 +110,23 @@ function AdminHeader({ currentPath }: { currentPath: string }) {
       className="flex min-h-[72px] flex-wrap items-center gap-x-4 gap-y-3 border-b border-vt-border bg-vt-panel px-4 py-3 sm:px-6 md:h-[72px] md:flex-nowrap md:py-0"
     >
       <div className="min-w-0 flex-1 basis-full md:basis-auto">
-        <h1 className="truncate text-xl font-bold leading-tight text-vt-text">{title}</h1>
+        <p className="truncate text-xl font-bold leading-tight text-vt-text">{title}</p>
         <p className="truncate text-[11px] text-vt-muted">{subtitle}</p>
       </div>
 
-      <form
-        aria-label="Buscar en administración"
-        className="flex h-9 w-full min-w-0 items-center rounded-[10px] bg-vt-surface px-4 md:w-[300px] md:shrink-0"
-        onSubmit={(event) => event.preventDefault()}
-        role="search"
-      >
-        <label className="sr-only" htmlFor="admin-shell-search">
-          Buscar en administración
-        </label>
-        <input
-          aria-label="Buscar en administración"
-          className="w-full min-w-0 bg-transparent text-xs text-vt-text outline-none placeholder:text-vt-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
-          id="admin-shell-search"
-          placeholder="Buscar..."
-          type="search"
-        />
-      </form>
-
-      <a
+      <Link
         className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] bg-vt-surface px-5 text-xs font-bold text-vt-accent transition hover:bg-vt-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
-        href="/matches"
+        to="/matches"
       >
         Ver sitio público
-      </a>
+      </Link>
+
+      <Link
+        className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-vt-border bg-vt-surface px-5 text-xs font-bold text-vt-text transition hover:bg-vt-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
+        to="/change-password"
+      >
+        Cambiar contraseña
+      </Link>
 
       <BotonCerrarSesion />
     </header>

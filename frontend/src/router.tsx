@@ -136,6 +136,15 @@ const adminNavigation: SidebarNavigationGroup[] = [
 	},
 ];
 
+const scorerNavigation: SidebarNavigationGroup[] = [
+	{
+		label: "OPERACIÓN DE PARTIDO",
+		items: [
+			{ href: "/planillero", icon: "📝", label: "Panel de planillero" },
+		],
+	},
+];
+
 // These route shells are local components because the router module also exports its router instance.
 // eslint-disable-next-line react-refresh/only-export-components
 function PublicRouteShell() {
@@ -152,12 +161,13 @@ function PublicRouteShell() {
 // eslint-disable-next-line react-refresh/only-export-components
 function AdminRouteShell() {
 	const { pathname } = useLocation();
-	const isScorer = isScorerPath(pathname);
+	const sesion = obtenerSesion();
+	const esAdmin = sesion?.rol === "ADMIN";
 	return (
 		<AdminShell
 			currentPath={pathname}
-			navigation={adminNavigation}
-			roleLabel={isScorer ? "PLANILLERO" : "ADMIN"}
+			navigation={esAdmin ? adminNavigation : scorerNavigation}
+			roleLabel={esAdmin ? "ADMIN" : "PLANILLERO"}
 		/>
 	);
 }

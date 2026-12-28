@@ -21,7 +21,7 @@ vi.mock("@tanstack/react-router", () => ({
     void _exactMarking;
 
     return (
-      <a href={search ? `${to}?${new URLSearchParams(search).toString()}` : to} {...props}>
+      <a {...props} href={search ? `${to}?${new URLSearchParams(search).toString()}` : to} data-router-link="true">
         {children}
       </a>
     );
@@ -129,14 +129,13 @@ describe("application shells", () => {
     expect(html).toContain("VoleyTrack");
     expect(html).toContain("Resultados en vivo");
     expect(html).toContain("Vista pública para espectadores");
-    expect(html).toContain('role="search"');
-    expect(html).toContain('type="search"');
-    expect(html).toContain("Buscar partido, torneo o equipo");
-    expect(html).toMatch(
-      /class="[^"]*focus-visible:outline-2[^"]*"[^>]*id="public-shell-search"/,
-    );
+    expect(html).not.toContain('role="search"');
+    expect(html).not.toContain('type="search"');
+    expect(html).not.toContain("torneo");
+    expect(html).not.toMatch(/<header[^>]*>[\s\S]*?<h1\b/);
     expect(html).toContain('href="/matches?status=live"');
     expect(html).toContain("Ver en vivo");
+    expect(html).toMatch(/href="\/"[^>]*data-router-link="true"/);
     // No coverage-stats block: the design's `.sidebar` is nav groups, nav items and a
     // divider (frontend/design/html/voleytrack.css:50-56) and nothing else. The block that
     // used to sit below the nav ("COBERTURA" / "3 partidos en vivo" / "Datos actualizados
@@ -176,11 +175,10 @@ describe("application shells", () => {
     expect(html).toContain("ADMINISTRACIÓN");
     expect(html).toContain("Staff &amp; gestión");
     expect(html).toContain("Panel de planillero");
-    expect(html).toContain('role="search"');
-    expect(html).toContain("Buscar...");
-    expect(html).toMatch(
-      /class="[^"]*focus-visible:outline-2[^"]*"[^>]*id="admin-shell-search"/,
-    );
+    expect(html).not.toContain('role="search"');
+    expect(html).not.toMatch(/<header[^>]*>[\s\S]*?<h1\b/);
+    expect(html).toMatch(/href="\/matches"[^>]*data-router-link="true"[^>]*>Ver sitio público<\/a>/);
+    expect(html).toMatch(/href="\/change-password"[^>]*data-router-link="true"[^>]*>Cambiar contraseña<\/a>/);
     expect(html).toContain("Jugadores");
     expect(html).toContain('href="/admin/players"');
     expect(html).toContain('aria-current="page"');

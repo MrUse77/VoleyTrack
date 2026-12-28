@@ -1704,5 +1704,57 @@ describe("router", () => {
         await montado.cerrar();
       }
     });
+
+    it("un planillero ve solo la navegación de planillero y el rol real en el sidebar", async () => {
+      sembrarSesion("PLANILLERO");
+      const montado = await renderizarRuta("/planillero");
+      try {
+        const aside = montado.container.querySelector("aside");
+        expect(aside?.textContent).toContain("PLANILLERO");
+        const hrefs = [...montado.container.querySelectorAll("aside nav a")].map((link) =>
+          link.getAttribute("href"),
+        );
+        expect(hrefs).toEqual(["/planillero"]);
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("un admin conserva la navegación completa y el rol real en /planillero", async () => {
+      sembrarSesion("ADMIN");
+      const montado = await renderizarRuta("/planillero");
+      try {
+        const aside = montado.container.querySelector("aside");
+        expect(aside?.textContent).toContain("ADMIN");
+        const hrefs = [...montado.container.querySelectorAll("aside nav a")].map((link) =>
+          link.getAttribute("href"),
+        );
+        expect(hrefs).toContain("/admin");
+        expect(hrefs).toContain("/admin/staff/register");
+        expect(hrefs).toContain("/planillero");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("/admin renderiza un solo h1 y títulos de tarjetas en español con h2", async () => {
+      sembrarSesion("ADMIN");
+      const montado = await renderizarRuta("/admin");
+      try {
+        const h1s = [...montado.container.querySelectorAll("h1")].map((el) => el.textContent);
+        expect(h1s).toEqual(["Administración"]);
+        const h2s = [...montado.container.querySelectorAll("h2")].map((el) => el.textContent);
+        expect(h2s).toEqual([
+          "Gestión de partidos",
+          "Control de planteles",
+          "Resultados y estadísticas",
+          "Staff y planilleros",
+        ]);
+        expect(montado.container.textContent).not.toContain("Competition ops");
+        expect(montado.container.textContent).not.toContain("Roster control");
+      } finally {
+        await montado.cerrar();
+      }
+    });
   });
 });

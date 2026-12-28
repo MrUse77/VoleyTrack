@@ -14,9 +14,28 @@ import { DashboardPage } from "./DashboardPage";
 let search: Record<string, string> = {};
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, className, search, to }: { children: ReactNode; className?: string; search?: Record<string, string>; to: string }) => (
-    <a className={className} href={search ? `${to}?${new URLSearchParams(search)}` : to}>{children}</a>
-  ),
+  Link: ({
+    activeOptions: _exact,
+    children,
+    className,
+    search,
+    to,
+    ...props
+  }: {
+    activeOptions?: unknown;
+    children: ReactNode;
+    className?: string;
+    search?: Record<string, string>;
+    to: string;
+    "aria-current"?: "page" | "location" | boolean;
+  }) => {
+    void _exact;
+    return (
+      <a {...props} className={className} href={search ? `${to}?${new URLSearchParams(search)}` : to}>
+        {children}
+      </a>
+    );
+  },
   useLocation: () => ({ search }),
 }));
 
