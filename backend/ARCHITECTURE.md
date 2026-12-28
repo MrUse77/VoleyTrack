@@ -59,6 +59,7 @@ com.mrusedev.voleytrack/
 | Push side effects run after commit | `NotificadorPizarraPortImpl` registers a `TransactionSynchronization` and publishes on `afterCommit`: a rolled-back point is never broadcast. |
 | Root application class stays put | `com.mrusedev.voleytrack.VoleytrackApplication` remains at the root package. |
 | Roster is written through `PlantelRepositoryPort` | `EquipoRepositoryPortImpl.guardar` persists only the team row; memberships (dorsal + posición) go through `PlantelRepositoryPort` and are rehydrated on load. |
+| Migrations are append-only | Fixed migrations are never edited in place: schema drift is reconciled with a new `Vn` migration (see `V6__reconciliar_plantel.sql`). |
 
 ## Data flow
 
@@ -84,6 +85,10 @@ adapter/in/bootstrap (AdminBootstrap) → UsuarioRepositoryPort + PasswordHasher
 - **Passwords:** stored only as BCrypt hashes; the domain value object `Password` owns creation/verification through the pure `PasswordHasher` interface — no framework types leak into `domain/`.
 - **Bootstrap:** `AdminBootstrap` (`adapter/in/bootstrap/`) runs at startup and seeds the first ADMIN from `app.admin.email`/`app.admin.password` (env `APP_ADMIN_EMAIL`/`APP_ADMIN_PASSWORD`) when none exists; idempotent, never logs the password.
 - **Mails out of MVP:** `GestorEmail` stays an empty no-op (RF-16/RF-19); the temporary planillero password is returned once in the 201 of the alta instead of being emailed.
+
+## Migrations (Flyway)
+
+Production schema source: `src/main/resources/db/migration/` — `V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`, `V4__evento_equipo.sql`, `V5__auth_usuarios.sql`, `V6__reconciliar_plantel.sql`. Applied migrations are never rewritten: `V6` exists because a real-PostgreSQL run (Fase 4 golden path) exposed that `V3` had left `jugadores.posicion NOT NULL` behind and never added `miembro_plantel.posicion`; `V6` reconciles the roster model (`ALTER TABLE miembro_plantel ADD COLUMN IF NOT EXISTS posicion`, backfill from `jugadores`, `SET NOT NULL`, then `DROP COLUMN jugadores.posicion`). The hand-maintained H2 test schema already had `posicion` in `miembro_plantel` and no `posicion` in `jugadores`, so it never showed this drift (see `TECHNICAL_DEBT.md` #5 for the H2-vs-Flyway fidelity gap).
 
 ## Domain model (27 classes)
 
