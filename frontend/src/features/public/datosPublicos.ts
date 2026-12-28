@@ -4,7 +4,7 @@
 // backend no publica se queda en "—" o en el bloque "sin datos" de cada
 // pantalla.
 
-import type { EquipoDTO, MiembroPlantelDTO } from "../../api/equipos";
+import { etiquetaPosicion, type EquipoDTO, type MiembroPlantelDTO } from "../../api/equipos";
 import type { JugadorDTO } from "../../api/jugadores";
 import type { EstadoPartido, PartidoDTO } from "../../api/partidos";
 import type { EstadisticaEquipoDTO, PizarraEnVivoDTO } from "../../api/pizarra";
@@ -114,11 +114,13 @@ export function filasPartidosEquipo(
       } else if (partido.estado === "PROGRAMADO") {
         resultLabel = "PRÓXIMO";
       } else if (pizarra) {
-        const ganó = pizarra.setsLocal > pizarra.setsVisitante
-          ? esLocal
-          : !esLocal;
-        resultLabel = ganó ? "VICTORIA" : "DERROTA";
         score = { home: pizarra.setsLocal, away: pizarra.setsVisitante };
+        if (pizarra.setsLocal === pizarra.setsVisitante) {
+          resultLabel = "FINALIZADO";
+        } else {
+          const gano = pizarra.setsLocal > pizarra.setsVisitante ? esLocal : !esLocal;
+          resultLabel = gano ? "VICTORIA" : "DERROTA";
+        }
       } else {
         resultLabel = "FINALIZADO";
       }
@@ -150,7 +152,7 @@ export function recordPorEquipo(
 
   finalizados.forEach((_partido, indice) => {
     const pizarra = pizarras[indice];
-    if (!pizarra) return;
+    if (!pizarra || pizarra.setsLocal === pizarra.setsVisitante) return;
 
     const ganadorId =
       pizarra.setsLocal > pizarra.setsVisitante ? pizarra.equipoLocal.id : pizarra.equipoVisitante.id;
@@ -256,7 +258,7 @@ function jugadoresConEstadisticas(
     return {
       playerName: `${jugador.nombre} ${jugador.apellido}`,
       number: membresia?.dorsal ?? 0,
-      role: membresia?.posicion ?? "",
+      role: membresia ? etiquetaPosicion(membresia.posicion) : "",
       points: jugador.valores.puntos,
       attackPercent: jugador.valores.ataquePorcentaje,
       blocks: jugador.valores.bloqueos,
@@ -347,14 +349,39 @@ export function detalleDePizarra({
   plantelVisitante,
 }: ContextoPizarra): LiveMatchDetailFixture {
   const setActual = pizarra.setActual;
-  const sets: readonly LiveSetFixture[] = setActual
-    ? [{
-        number: setActual.numeroSet,
-        home: setActual.puntosLocal,
-        away: setActual.puntosVisitante,
-        status: "current",
-      }]
-    : [];
+  const setsDesdeStats: LiveSetFixture[] = (pizarra.estadisticas?.sets ?? []).map((set) => {
+    const esActual = setActual?.numeroSet === set.numeroSet && set.estado === "EN_CURSO";
+    return {
+      number: set.numeroSet,
+      home: esActual && setActual ? setActual.puntosLocal : set.equipoLocal.totales.puntos,
+      away: esActual && setActual ? setActual.puntosVisitante : set.equipoVisitante.totales.puntos,
+      status: set.estado === "FINALIZADO" ? "completed" : "current",
+    };
+  });
+  const incluyeActual = setActual
+    ? setsDesdeStats.some((set) => set.number === setActual.numeroSet)
+    : true;
+  const sets: readonly LiveSetFixture[] =
+    setsDesdeStats.length > 0
+      ? incluyeActual || !setActual
+        ? setsDesdeStats
+        : [
+            ...setsDesdeStats,
+            {
+              number: setActual.numeroSet,
+              home: setActual.puntosLocal,
+              away: setActual.puntosVisitante,
+              status: "current",
+            },
+          ]
+      : setActual
+        ? [{
+            number: setActual.numeroSet,
+            home: setActual.puntosLocal,
+            away: setActual.puntosVisitante,
+            status: "current",
+          }]
+        : [];
 
   return {
     match: partidoAVista(partido),
@@ -366,6 +393,7 @@ export function detalleDePizarra({
     },
     homeSetsWon: pizarra.setsLocal,
     awaySetsWon: pizarra.setsVisitante,
+    setTargetPoints: setActual?.limitePuntos,
     sets,
     rotations: [
       rotacionVacia(pizarra.equipoLocal),

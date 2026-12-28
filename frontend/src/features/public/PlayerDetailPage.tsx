@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { useParams } from "@tanstack/react-router";
-import { useEquipos, usePlanteles } from "../../api/equipos";
+import { etiquetaPosicion, useEquipos, usePlanteles } from "../../api/equipos";
 import { useJugador } from "../../api/jugadores";
 import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
@@ -19,7 +19,10 @@ import { membresiasDeJugador } from "./datosPublicos";
  */
 
 function edadEtiqueta(fechaNacimiento: string): string {
-  const fecha = new Date(fechaNacimiento);
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(fechaNacimiento);
+  const fecha = match
+    ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+    : new Date(fechaNacimiento);
   if (Number.isNaN(fecha.getTime())) return "—";
   const hoy = new Date();
   let edad = hoy.getFullYear() - fecha.getFullYear();
@@ -125,7 +128,7 @@ export function PlayerDetailPage() {
 								{nombreCompleto}
 							</h1>
 							<p className="mt-2 text-base font-bold leading-5 text-vt-muted min-[1416px]:absolute min-[1416px]:left-[164px] min-[1416px]:top-[100px] min-[1416px]:mt-0">
-								{membresiaPrincipal?.posicion ?? "—"}
+								{membresiaPrincipal ? etiquetaPosicion(membresiaPrincipal.posicion) : "—"}
 								{membresias.length > 0 ? (
 									<>
 										<span aria-hidden="true"> | </span>
@@ -141,9 +144,7 @@ export function PlayerDetailPage() {
 											</span>
 										))}
 									</>
-								) : (
-									<span aria-hidden="true"> | </span>
-								)}
+								) : null}
 							</p>
 							<p className="mt-2 text-sm leading-5 text-vt-muted min-[1416px]:absolute min-[1416px]:left-[164px] min-[1416px]:top-[130px] min-[1416px]:mt-0">
 								{edadEtiqueta(jugador.fechaNacimiento)}
@@ -174,7 +175,7 @@ export function PlayerDetailPage() {
 									>
 										{membresia.equipoNombre}
 									</Link>
-									<span className="text-[12px] text-vt-muted">{membresia.posicion}</span>
+									<span className="text-[12px] text-vt-muted">{etiquetaPosicion(membresia.posicion)}</span>
 									<span className="ml-auto font-mono text-[12px] font-bold">#{membresia.dorsal}</span>
 								</div>
 							))}

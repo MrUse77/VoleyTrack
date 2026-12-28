@@ -44,7 +44,7 @@ export function LiveNowPage() {
     );
   }
 
-  if (!destacado || !vista.detalle) {
+  if (!destacado) {
     return (
       <StateBoundary>
         <div className="mx-auto w-full max-w-[1104px]" data-testid="live-now-content">
@@ -62,6 +62,18 @@ export function LiveNowPage() {
               </div>
             </CardBody>
           </Card>
+        </div>
+      </StateBoundary>
+    );
+  }
+
+  if (!vista.detalle) {
+    const conectando = vista.estadoConexion === "conectando" || vista.estadoConexion === "reconectando";
+    return (
+      <StateBoundary>
+        <div className="mx-auto w-full max-w-[1104px]" data-testid="live-now-content">
+          <PageHeader className="mb-[22px]" description="Vista pública del partido en directo." title="En vivo" />
+          {conectando ? <LoadingState /> : <ErrorState />}
         </div>
       </StateBoundary>
     );

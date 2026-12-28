@@ -29,14 +29,19 @@ import type {
 /** The design's `.set-result-score`, `.stat-value` and `.roster-stat` target a 25-point set. */
 const SET_TARGET = 25;
 
-/**
- * La proyección puede no traer set en juego (partido finalizado); las regiones
- * del diseño que nombran al set actual muestran su raya en lugar de romper.
- */
-const SET_SIN_DATOS = { number: 0, home: 0, away: 0, status: "current" as const };
-
 function setEnJuego(detail: LiveMatchDetailFixture) {
-  return detail.sets.at(-1) ?? SET_SIN_DATOS;
+  return detail.sets.find((set) => set.status === "current") ?? null;
+}
+
+function equipoAlSaque(detail: LiveMatchDetailFixture) {
+  const homeServes = Boolean(detail.servingTeamId) && detail.servingTeamId === detail.match.homeTeamId;
+  const awayServes = Boolean(detail.servingTeamId) && detail.servingTeamId === detail.match.awayTeamId;
+  const servingTeamName = homeServes
+    ? detail.match.homeTeamName
+    : awayServes
+      ? detail.match.awayTeamName
+      : undefined;
+  return { homeServes, awayServes, servingTeamName };
 }
 
 /** The design's team marks are single initials (`.logo-mark` region of the scoreboard). */
@@ -88,11 +93,24 @@ function shirtNumberFor(
 function LiveScoreboard({ detail }: { detail: LiveMatchDetailFixture }) {
   const { match } = detail;
   const currentSet = setEnJuego(detail);
-  const homeServes = detail.servingTeamId === match.homeTeamId;
-  const servingTeamName = homeServes ? match.homeTeamName : match.awayTeamName;
+  const { homeServes, awayServes, servingTeamName } = equipoAlSaque(detail);
+  const setTarget = detail.setTargetPoints ?? (currentSet && currentSet.number >= 5 ? 15 : SET_TARGET);
   const leadingScore = Math.max(detail.currentScore.home, detail.currentScore.away);
-  const setProgress = Math.min(100, Math.round((leadingScore / SET_TARGET) * 100));
+  const setProgress = currentSet
+    ? Math.min(100, Math.round((leadingScore / setTarget) * 100))
+    : match.status === "finished"
+      ? 100
+      : 0;
   const setsLabel = (sets: number) => `${sets} ${sets === 1 ? "set" : "sets"}`;
+  const spokenSummary = currentSet
+    ? `${match.homeTeamName} ${setsLabel(detail.homeSetsWon)}, ${match.awayTeamName} ${setsLabel(
+        detail.awaySetsWon,
+      )}. Set ${currentSet.number}: ${detail.currentScore.home} a ${detail.currentScore.away}.${
+        servingTeamName ? ` Saca ${servingTeamName}.` : ""
+      }`
+    : `${match.homeTeamName} ${setsLabel(detail.homeSetsWon)}, ${match.awayTeamName} ${setsLabel(
+        detail.awaySetsWon,
+      )}. ${match.status === "finished" ? "Partido finalizado." : "Sin set en juego."}`;
 
   return (
     <section
@@ -139,13 +157,7 @@ function LiveScoreboard({ detail }: { detail: LiveMatchDetailFixture }) {
         data-testid="live-score-region"
         role="status"
       >
-        <p className="sr-only">
-          {`${match.homeTeamName} ${setsLabel(detail.homeSetsWon)}, ${match.awayTeamName} ${setsLabel(
-            detail.awaySetsWon,
-          )}. Set ${currentSet.number}: ${detail.currentScore.home} a ${detail.currentScore.away}. Saca ${
-            servingTeamName
-          }.`}
-        </p>
+        <p className="sr-only">{spokenSummary}</p>
         <p aria-hidden="true">
           <Num className="text-[42px] font-black leading-none tracking-[-0.04em]">
             {detail.homeSetsWon} <small className="text-[13px] font-bold text-vt-muted">:</small>{" "}
@@ -154,9 +166,17 @@ function LiveScoreboard({ detail }: { detail: LiveMatchDetailFixture }) {
         </p>
         <p aria-hidden="true" className="mt-1" data-testid="live-set-score">
           <Num className="text-[13px] font-bold text-vt-muted">
-            SET {currentSet.number} ·{" "}
-            <span data-testid="current-score-home">{detail.currentScore.home}</span>-
-            <span data-testid="current-score-away">{detail.currentScore.away}</span>
+            {currentSet ? (
+              <>
+                SET {currentSet.number} ·{" "}
+                <span data-testid="current-score-home">{detail.currentScore.home}</span>-
+                <span data-testid="current-score-away">{detail.currentScore.away}</span>
+              </>
+            ) : match.status === "finished" ? (
+              "PARTIDO FINALIZADO"
+            ) : (
+              "SIN SET EN JUEGO"
+            )}
           </Num>
         </p>
         {/*
@@ -183,7 +203,7 @@ function LiveScoreboard({ detail }: { detail: LiveMatchDetailFixture }) {
           {match.awayTeamName}
         </Link>
         <p className="mt-0.5 text-[11px] font-bold uppercase tracking-[0.06em] text-vt-muted">
-          Visitante{homeServes ? "" : " · Saque"}
+          Visitante{awayServes ? " · Saque" : ""}
         </p>
       </div>
     </section>
@@ -210,7 +230,13 @@ function SetHistory({ detail }: { detail: LiveMatchDetailFixture }) {
             Resultado del partido · {match.homeTeamName} vs {match.awayTeamName}
           </p>
         </div>
-        <LivePill className="shrink-0" label={`SET ${currentSet.number} EN VIVO`} />
+        {currentSet ? (
+          <LivePill className="shrink-0" label={`SET ${currentSet.number} EN VIVO`} />
+        ) : (
+          <Badge className="shrink-0" variant={match.status === "finished" ? "ok" : "default"}>
+            {match.badgeLabel}
+          </Badge>
+        )}
       </CardHeader>
       <ul
         className="grid grid-cols-1 gap-2.5 px-5 pb-[18px] pt-3 min-[720px]:grid-cols-3"
@@ -316,8 +342,7 @@ function CourtSide({ rotation, side }: { rotation: LiveTeamRotationFixture; side
 function CourtBoard({ detail }: { detail: LiveMatchDetailFixture }) {
   const { match } = detail;
   const [homeRotation, awayRotation] = detail.rotations;
-  const homeServes = detail.servingTeamId === match.homeTeamId;
-  const servingTeam = homeServes ? homeRotation : awayRotation;
+  const { servingTeamName } = equipoAlSaque(detail);
   const playerCount = homeRotation.positions.length + awayRotation.positions.length;
 
   return (
@@ -330,7 +355,9 @@ function CourtBoard({ detail }: { detail: LiveMatchDetailFixture }) {
       </CardHeader>
       <CardBody data-testid="court-card-body">
         <p className="sr-only" id="court-rotations-description">
-          {`Cancha dividida por la red central. ${homeRotation.teamName} ocupa la mitad izquierda con tres jugadores delante de la línea de tres metros y tres detrás; ${awayRotation.teamName} ocupa la mitad derecha en espejo. Saca ${servingTeam.teamName}.`}
+          {`Cancha dividida por la red central. ${homeRotation.teamName} ocupa la mitad izquierda con tres jugadores delante de la línea de tres metros y tres detrás; ${awayRotation.teamName} ocupa la mitad derecha en espejo.${
+            servingTeamName ? ` Saca ${servingTeamName}.` : ""
+          }`}
         </p>
         <div
           aria-describedby="court-rotations-description"
@@ -386,7 +413,7 @@ function CourtBoard({ detail }: { detail: LiveMatchDetailFixture }) {
           <Badge>
             {awayRotation.teamName}: 3 delante 3m · 3 detrás
           </Badge>
-          <Chip variant="accent">Saque: {servingTeam.teamName}</Chip>
+          {servingTeamName ? <Chip variant="accent">Saque: {servingTeamName}</Chip> : null}
         </div>
       </CardBody>
     </Card>
@@ -410,7 +437,11 @@ function EventTimeline({ detail }: { detail: LiveMatchDetailFixture }) {
         <h2 className="text-[14px] font-extrabold tracking-[-0.01em]" id="live-events-heading">
           Eventos en vivo
         </h2>
-        <LivePill label="AUTO · 2s" />
+        {detail.match.status === "live" ? (
+          <LivePill label="EN VIVO" />
+        ) : (
+          <Badge className="shrink-0">{detail.match.badgeLabel}</Badge>
+        )}
       </CardHeader>
       <CardBody className="flex flex-1 flex-col" data-testid="live-events-card-body">
         <ol
@@ -476,7 +507,7 @@ function TeamStatisticsPanel({ detail }: { detail: LiveMatchDetailFixture }) {
         <div className="min-w-0">
           <h3 className="text-[14px] font-extrabold tracking-[-0.01em]">Estadísticas por equipo</h3>
           <p className="mt-[3px] text-[11px] text-vt-muted">
-            Comparativa del partido · Set {currentSet.number}
+            {currentSet ? `Comparativa del partido · Set ${currentSet.number}` : "Comparativa del partido"}
           </p>
         </div>
         <p className="flex shrink-0 items-center gap-3.5 font-mono text-[10px] font-extrabold uppercase tracking-[0.04em] text-vt-muted">
@@ -630,7 +661,7 @@ function RosterPanel({
           <li
             className="grid grid-cols-[36px_1fr_repeat(4,36px)] items-center gap-2 rounded-xl border border-vt-border-2 bg-vt-background p-2"
             data-testid="roster-player"
-            key={player.number}
+            key={`${player.playerName}-${player.number}`}
           >
             <Avatar initials={player.number} />
             <div className="min-w-0">
@@ -747,7 +778,7 @@ export function LiveMatchPresentation({ detail }: { detail: LiveMatchDetailFixtu
       </section>
       <MatchMetadataPanel
         match={detail.match}
-        servingTeamName={detail.servingTeamId === detail.match.homeTeamId ? detail.match.homeTeamName : detail.match.awayTeamName}
+        servingTeamName={equipoAlSaque(detail).servingTeamName}
         tournamentName={detail.tournamentName}
       />
     </>

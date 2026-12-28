@@ -232,9 +232,13 @@ describe("public matches", () => {
 
     expect(card?.textContent).toContain(partidoEnCurso.equipoLocalNombre);
     expect(card?.textContent).toContain(partidoEnCurso.equipoVisitanteNombre);
-    expect(card?.querySelector("[data-status]")?.getAttribute("data-status")).toBe("envivo");
+    const pill = card?.querySelector("[data-status]");
+    expect(pill?.getAttribute("data-status")).toBe("envivo");
+    expect(pill?.textContent).toBe("Estado: En vivo");
     expect(card?.textContent).toContain("Local");
     expect(card?.textContent).toContain("Visitante");
+    // La fecha/hora aparece una sola vez en la tarjeta.
+    expect(card?.textContent?.match(/\d{2}\/\d{2} · \d{2}:\d{2}/g)).toHaveLength(1);
   });
 
   it("renders the design's state pill vocabulary for every listed status", () => {

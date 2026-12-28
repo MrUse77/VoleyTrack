@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 import { renderToStaticMarkup } from "react-dom/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   equiposPrueba,
   jugadoresPrueba,
@@ -33,6 +33,8 @@ const apiJugadores = vi.hoisted(() => ({
 const apiEquipos = vi.hoisted(() => ({
   useEquipos: vi.fn<(...args: any[]) => any>(),
   usePlanteles: vi.fn<(...args: any[]) => any>(),
+  etiquetaPosicion: (posicion: string) =>
+    ({ ARMADOR: "Armador", PUNTA_RECEPTOR: "Punta receptor", OPUESTO: "Opuesto", CENTRAL: "Central", LIBERO: "Líbero" })[posicion] ?? posicion,
 }));
 
 vi.mock("../../api/jugadores", () => apiJugadores);
@@ -55,6 +57,10 @@ beforeEach(() => {
   preparar();
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("public player detail", () => {
   it("renders the canonical hero with the real identity, dorsal and memberships", () => {
     const html = renderToStaticMarkup(<PlayerDetailPage />);
@@ -62,7 +68,8 @@ describe("public player detail", () => {
     expect(html).toContain('data-testid="player-hero"');
     expect(html).toContain('id="player-name"');
     expect(html).toContain("Lucía Álvarez");
-    expect(html).toContain("ARMADOR");
+    expect(html).toContain("Armador");
+    expect(html).not.toContain("ARMADOR");
     expect(html).toContain(`href="/teams/${RIVER}"`);
     expect(html).toContain("River Plate");
     // Edad derivada de la fecha de nacimiento real (1999 → mayor de edad).
@@ -80,7 +87,8 @@ describe("public player detail", () => {
     expect(html.match(/data-testid="player-membership"/g)).toHaveLength(2);
     expect(html).toContain("#10</span>");
     expect(html).toContain("#3</span>");
-    expect(html).toContain("CENTRAL");
+    expect(html).toContain("Central");
+    expect(html).not.toContain("CENTRAL");
     expect(html).toContain("bg-vt-success");
   });
 
@@ -109,6 +117,16 @@ describe("public player detail", () => {
     expect(html).toContain("Lucía Álvarez");
     expect(html).toContain('data-testid="player-stats-unavailable"');
     expect(html).not.toContain('data-testid="player-membership"');
+    expect(html).not.toContain(" | ");
+  });
+
+  it("computes birthday age in local time without UTC off-by-one shift", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 4, 15, 0, 30, 0));
+    preparar({ jugador: { ...jugadoresPrueba[0], fechaNacimiento: "2000-05-15" } });
+    const html = renderToStaticMarkup(<PlayerDetailPage />);
+
+    expect(html).toContain("26 años");
   });
 
   it("renders the loading state while the data layer resolves", () => {

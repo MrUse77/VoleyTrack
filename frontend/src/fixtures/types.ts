@@ -108,6 +108,7 @@ export type LiveMatchDetailFixture = Readonly<{
   currentScore: MatchScore;
   homeSetsWon: number;
   awaySetsWon: number;
+  setTargetPoints?: number;
   sets: readonly LiveSetFixture[];
   rotations: readonly [LiveTeamRotationFixture, LiveTeamRotationFixture];
   rosters: readonly [LiveTeamRosterFixture, LiveTeamRosterFixture];

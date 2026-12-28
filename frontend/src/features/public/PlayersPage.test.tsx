@@ -30,6 +30,8 @@ const apiJugadores = vi.hoisted(() => ({ useJugadores: vi.fn<(...args: any[]) =>
 const apiEquipos = vi.hoisted(() => ({
   useEquipos: vi.fn<(...args: any[]) => any>(),
   usePlanteles: vi.fn<(...args: any[]) => any>(),
+  etiquetaPosicion: (posicion: string) =>
+    ({ ARMADOR: "Armador", PUNTA_RECEPTOR: "Punta receptor", OPUESTO: "Opuesto", CENTRAL: "Central", LIBERO: "Líbero" })[posicion] ?? posicion,
 }));
 
 vi.mock("../../api/jugadores", () => apiJugadores);
@@ -69,7 +71,8 @@ describe("public players list", () => {
     // Identidad real + membresía real; jugadores sin membresía no se listan.
     expect(html).toContain("Lucía Álvarez #7");
     expect(html).toContain("River Plate");
-    expect(html).toContain("ARMADOR");
+    expect(html).toContain("Armador");
+    expect(html).not.toContain(">ARMADOR<");
     expect(html).toContain("Martina Fernández #10");
     expect(html).toContain(`href="/players/${LUCIA}"`);
     expect(html).toContain(`href="/players/${MARTINA}"`);

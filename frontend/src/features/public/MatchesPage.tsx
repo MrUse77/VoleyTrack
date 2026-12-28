@@ -221,12 +221,9 @@ export function MatchesPage() {
                     and the state pill. */}
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <small className="font-mono text-[10px] font-extrabold uppercase tracking-[0.08em] text-vt-muted">
-                    {fechaHoraEtiqueta(partido.fechaHora)} · {palabraEstado(partido.estado).toUpperCase()}
+                    {palabraEstado(partido.estado).toUpperCase()}
                   </small>
-                  <StatePill
-                    label={fechaHoraEtiqueta(partido.fechaHora)}
-                    status={pillStatusPorEstado[partido.estado]}
-                  />
+                  <StatePill status={pillStatusPorEstado[partido.estado]} />
                 </div>
 
                 {/* Design: voleytrack-partidos.css:5-7 (.mcard-teams / .mcard-score).

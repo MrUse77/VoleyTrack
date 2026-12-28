@@ -31,9 +31,9 @@ const pillStatusPorEstado = {
 export function LiveMatchPage() {
   const { id } = useParams({ strict: false }) as { id: string };
   const consulta = usePartido(id);
-  const vista = useDetalleEnVivo(id);
-
   const partido = consulta.data;
+  const partidoConPizarraId = partido && partido.estado !== "PROGRAMADO" ? id : undefined;
+  const vista = useDetalleEnVivo(partidoConPizarraId);
 
   return (
     <LiveMatchShell match={partido}>
@@ -49,6 +49,8 @@ export function LiveMatchPage() {
             <EstadoEnlace estado={vista.estadoConexion} />
             <LiveMatchPresentation detail={vista.detalle} />
           </>
+        ) : vista.estadoConexion === "conectando" || vista.estadoConexion === "reconectando" ? (
+          <LoadingState />
         ) : (
           <ErrorState />
         )}

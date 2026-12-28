@@ -39,6 +39,8 @@ const apiPizarra = vi.hoisted(() => ({
 }));
 const apiEquipos = vi.hoisted(() => ({
   usePlantel: vi.fn<(...args: any[]) => any>(),
+  etiquetaPosicion: (posicion: string) =>
+    ({ ARMADOR: "Armador", PUNTA_RECEPTOR: "Punta receptor", OPUESTO: "Opuesto", CENTRAL: "Central", LIBERO: "Líbero" })[posicion] ?? posicion,
 }));
 
 vi.mock("../../api/partidos", () => apiPartidos);
@@ -150,7 +152,8 @@ describe("public live match detail", () => {
     expect(scoreRegion).toContain('role="status"');
 
     expect(html).toContain("SET 3 EN VIVO");
-    expect(html).toContain("AUTO · 2s");
+    expect(html).toContain("EN VIVO");
+    expect(html).not.toContain("AUTO · 2s");
     const dangerFilledPills = html.match(/<span class="[^"]*bg-vt-danger[^"]*"[^>]*>/g) ?? [];
     expect(dangerFilledPills.length).toBeGreaterThan(0);
     for (const pill of dangerFilledPills) {
@@ -206,7 +209,8 @@ describe("public live match detail", () => {
     }
 
     expect(html).toContain('id="live-events-heading"');
-    expect(html).toContain("AUTO · 2s");
+    expect(html).toContain("EN VIVO");
+    expect(html).not.toContain("AUTO · 2s");
     const listTag = tagFor(html, "live-event-list")!;
     expect(listTag.startsWith("<ol")).toBe(true);
     expect(html.match(/data-testid="live-event"/g)).toHaveLength(2);
@@ -279,10 +283,10 @@ describe("public live match detail", () => {
     }
     // Dorsal y rol reales del plantel; puntos reales de las estadísticas.
     expect(html).toContain("Lucía Álvarez #7");
-    expect(html).toContain(">ARMADOR</p>");
+    expect(html).toContain(">Armador</p>");
     expect(html).toContain(">12<small");
     expect(html).toContain("Martina Fernández #3");
-    expect(html).toContain(">CENTRAL</p>");
+    expect(html).toContain(">Central</p>");
   });
 
   it("keeps the match metadata as label/value rows and the standalone content geometry", () => {
@@ -359,11 +363,46 @@ describe("public live match detail", () => {
   it("keeps the pizarra legible when the partido is finished without a set in play", () => {
     preparar({
       partido: { ...partidoEnCurso, estado: "FINALIZADO" },
-      pizarra: { ...pizarraEnCurso, setActual: null, estadoPartido: "FINALIZADO" },
+      pizarra: { ...pizarraEnCurso, setActual: null, estadoPartido: "FINALIZADO", equipoSaqueId: null },
     });
     const html = renderToStaticMarkup(<LiveMatchPage />);
 
     expect(html).toContain('data-testid="live-match-scoreboard"');
     expect(html).toContain("2 <small");
+    expect(html).not.toContain("SET 0");
+    expect(html).not.toContain("Visitante · Saque");
+    expect(html).not.toContain("Saque: Boca Juniors");
+  });
+
+  it("shows loading state instead of error while WebSocket connects for a live match", () => {
+    preparar({ pizarra: null, estadoConexion: "conectando" });
+    const html = renderToStaticMarkup(<LiveMatchPage />);
+
+    expect(html).toContain("Cargando contenido");
+    expect(html).not.toContain("No pudimos mostrar esta información");
+  });
+
+  it("does not open a WebSocket for scheduled or unknown matches", () => {
+    apiPizarra.usePizarraEnVivo.mockClear();
+    preparar({ partido: partidoProximoHoy, pizarra: null });
+    renderToStaticMarkup(<LiveMatchPage />);
+    expect(apiPizarra.usePizarraEnVivo).toHaveBeenLastCalledWith(undefined);
+
+    apiPizarra.usePizarraEnVivo.mockClear();
+    preparar({ partidoError: new Error("No encontrado") });
+    renderToStaticMarkup(<LiveMatchPage />);
+    expect(apiPizarra.usePizarraEnVivo).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it("uses setActual.limitePuntos for tie-break progress bar", () => {
+    preparar({
+      pizarra: {
+        ...pizarraEnCurso,
+        setActual: { numeroSet: 5, esTieBreak: true, limitePuntos: 15, puntosLocal: 15, puntosVisitante: 13 },
+      },
+    });
+    const html = renderToStaticMarkup(<LiveMatchPage />);
+
+    expect(html).toContain('style="width:100%"');
   });
 });
