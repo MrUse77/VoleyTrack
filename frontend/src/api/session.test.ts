@@ -112,4 +112,39 @@ describe("sesión", () => {
 
     expect(obtenerSesion()).toEqual(sesion);
   });
+
+  it("rechaza tokens con claim exp expirado y limpia la sesión guardada", () => {
+    const expirado = crearJwt({
+      sub: "1",
+      rol: "ADMIN",
+      ver: 0,
+      exp: Math.floor(Date.now() / 1000) - 60,
+    });
+
+    expect(crearSesion(expirado, false)).toBeNull();
+
+    guardarSesion({ token: expirado, rol: "ADMIN", debeCambiarPassword: false });
+    expect(obtenerSesion()).toBeNull();
+    expect(window.sessionStorage.getItem(CLAVE_SESION)).toBeNull();
+  });
+
+  it("acepta tokens con exp futuro y tokens sin exp", () => {
+    const vigente = crearJwt({
+      sub: "1",
+      rol: "ADMIN",
+      ver: 0,
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    });
+
+    expect(crearSesion(vigente, false)).toEqual({
+      token: vigente,
+      rol: "ADMIN",
+      debeCambiarPassword: false,
+    });
+    expect(crearSesion(TOKEN_ADMIN, false)).toEqual({
+      token: TOKEN_ADMIN,
+      rol: "ADMIN",
+      debeCambiarPassword: false,
+    });
+  });
 });

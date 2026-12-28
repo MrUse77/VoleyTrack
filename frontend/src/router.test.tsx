@@ -1562,6 +1562,7 @@ describe("router", () => {
       const montado = await renderizarRuta("/admin");
       try {
         expect(window.location.pathname).toBe("/change-password");
+        expect(montado.container.textContent).toContain("Cambiar Contraseña");
       } finally {
         await montado.cerrar();
       }
@@ -1641,6 +1642,18 @@ describe("router", () => {
       const montado = await renderizarRuta("/login");
       try {
         expect(window.location.pathname).toBe("/change-password");
+        expect(montado.container.textContent).toContain("Cambiar Contraseña");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("con cambio de contraseña pendiente /change-password renderiza el formulario sin bucle", async () => {
+      sembrarSesion("PLANILLERO", true);
+      const montado = await renderizarRuta("/change-password");
+      try {
+        expect(window.location.pathname).toBe("/change-password");
+        expect(montado.container.textContent).toContain("Cambiar Contraseña");
       } finally {
         await montado.cerrar();
       }

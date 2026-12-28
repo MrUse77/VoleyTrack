@@ -58,6 +58,14 @@ function exigirSesion(): Sesion {
 	return sesion;
 }
 
+// /change-password exige sesión vigente pero no debe redirigir a sí misma
+// cuando el cambio es obligatorio.
+function exigirSesionParaCambio(): Sesion {
+	const sesion = obtenerSesion();
+	if (!sesion) throw redirect({ to: "/login" });
+	return sesion;
+}
+
 function exigirAccesoAdmin(pathname: string): void {
 	const sesion = exigirSesion();
 	if (sesion.rol === "ADMIN" || isScorerPath(pathname)) return;
@@ -201,7 +209,7 @@ const changePasswordRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/change-password",
 	beforeLoad: () => {
-		exigirSesion();
+		exigirSesionParaCambio();
 	},
 	component: ChangePasswordPage,
 });

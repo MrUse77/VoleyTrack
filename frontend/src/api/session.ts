@@ -32,7 +32,12 @@ export function obtenerSesion(): Sesion | null {
   }
   if (!cruda) return null;
   try {
-    return interpretarSesion(JSON.parse(cruda));
+    const sesion = interpretarSesion(JSON.parse(cruda));
+    if (!sesion || estaExpirado(sesion.token)) {
+      limpiarSesion();
+      return null;
+    }
+    return sesion;
   } catch {
     limpiarSesion();
     return null;
@@ -65,16 +70,28 @@ export function limpiarSesion(): void {
 // del payload (base64url, sin verificación criptográfica en el cliente).
 export function crearSesion(token: string, debeCambiarPassword: boolean): Sesion | null {
   const rol = decodificarRol(token);
-  if (!rol) return null;
+  if (!rol || estaExpirado(token)) return null;
   return { token, rol, debeCambiarPassword };
 }
 
 export function decodificarRol(token: string): RolSesion | null {
+  const carga = decodificarCarga(token);
+  return carga?.rol === "ADMIN" || carga?.rol === "PLANILLERO" ? carga.rol : null;
+}
+
+function estaExpirado(token: string): boolean {
+  const carga = decodificarCarga(token);
+  return typeof carga?.exp === "number" && carga.exp * 1000 <= Date.now();
+}
+
+function decodificarCarga(token: string): { rol?: unknown; exp?: unknown } | null {
   const partes = token.split(".");
   if (partes.length !== 3) return null;
   try {
-    const carga = JSON.parse(decodificarBase64Url(partes[1])) as { rol?: unknown };
-    return carga.rol === "ADMIN" || carga.rol === "PLANILLERO" ? carga.rol : null;
+    const carga = JSON.parse(decodificarBase64Url(partes[1])) as unknown;
+    return typeof carga === "object" && carga !== null
+      ? (carga as { rol?: unknown; exp?: unknown })
+      : null;
   } catch {
     return null;
   }

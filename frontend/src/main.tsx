@@ -11,6 +11,7 @@ import { navegarACambioPassword, navegarALogin } from "./api/navegacion";
 // app lleva al login (el pedido de login está excluido del manejo). El 403
 // "Debe cambiar la contraseña" mantiene la sesión y lleva al cambio.
 setUnauthorizedHandler(() => {
+  queryClient.clear();
   void navegarALogin();
 });
 setCambioObligatorioHandler(() => {

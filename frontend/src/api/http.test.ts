@@ -74,8 +74,9 @@ describe("cliente http", () => {
     autorizaciones.length = 0;
   });
 
-  it("usa la base URL por defecto /api", () => {
+  it("usa la base URL por defecto /api y un timeout configurado", () => {
     expect(apiClient.defaults.baseURL).toBe("/api");
+    expect(apiClient.defaults.timeout).toBe(15_000);
   });
 
   it("agrega el encabezado Authorization cuando hay sesión", async () => {
@@ -119,6 +120,20 @@ describe("cliente http", () => {
     ).rejects.toThrow();
 
     expect(obtenerSesion()).toEqual(sesion);
+    expect(manejador).not.toHaveBeenCalled();
+  });
+
+  it("con 401 del logout no dispara el manejador global de sesión expirada", async () => {
+    const manejador = vi.fn();
+    setUnauthorizedHandler(manejador);
+    const sesion = crearSesion(TOKEN, false);
+    expect(sesion).not.toBeNull();
+    guardarSesion(sesion!);
+
+    await expect(
+      apiClient.post("/usuarios/logout", {}, { adapter: adaptadorDeEstado(401) }),
+    ).rejects.toThrow();
+
     expect(manejador).not.toHaveBeenCalled();
   });
 

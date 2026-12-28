@@ -1,6 +1,7 @@
-import { type FormEvent, useState } from "react";
-import { cambiarPassword } from "../../api/auth";
-import { navegarALogin } from "../../api/navegacion";
+import { type ChangeEvent, type FormEvent, useState } from "react";
+import { cambiarPassword, cerrarSesion } from "../../api/auth";
+import { navegarALogin, navegarSegunSesion } from "../../api/navegacion";
+import { obtenerSesion } from "../../api/session";
 import { extraerMensaje } from "../../api/types";
 import { BrandingPanel } from "./BrandingPanel";
 
@@ -52,6 +53,29 @@ export function ChangePasswordPage() {
 	const [errores, setErrores] = useState<ErroresCambio>({});
 	const [errorDeSesion, setErrorDeSesion] = useState<string | null>(null);
 	const [enviando, setEnviando] = useState(false);
+
+	const actualizarCampo =
+		(campo: keyof ErroresCambio, setValor: (valor: string) => void) =>
+		(event: ChangeEvent<HTMLInputElement>) => {
+			setValor(event.target.value);
+			setErrorDeSesion(null);
+			setErrores((actuales) => {
+				if (!actuales[campo]) return actuales;
+				const proximos = { ...actuales };
+				delete proximos[campo];
+				return proximos;
+			});
+		};
+
+	const manejarCancelar = async () => {
+		const sesion = obtenerSesion();
+		if (!sesion || sesion.debeCambiarPassword) {
+			await cerrarSesion();
+			await navegarALogin();
+			return;
+		}
+		await navegarSegunSesion();
+	};
 
 	const manejarEnvio = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
@@ -123,10 +147,11 @@ export function ChangePasswordPage() {
 						</label>
 						<input
 							aria-invalid={Boolean(errores.current) || undefined}
+							autoComplete="current-password"
 							className={fieldClassName}
 							id="current-password"
 							name="currentPassword"
-							onChange={(event) => setCurrentPassword(event.target.value)}
+							onChange={actualizarCampo("current", setCurrentPassword)}
 							placeholder="••••••••"
 							type="password"
 							value={currentPassword}
@@ -140,10 +165,11 @@ export function ChangePasswordPage() {
 						</label>
 						<input
 							aria-invalid={Boolean(errores.nueva) || undefined}
+							autoComplete="new-password"
 							className={fieldClassName}
 							id="new-password"
 							name="newPassword"
-							onChange={(event) => setNewPassword(event.target.value)}
+							onChange={actualizarCampo("nueva", setNewPassword)}
 							placeholder="Mínimo 8 caracteres"
 							type="password"
 							value={newPassword}
@@ -157,10 +183,11 @@ export function ChangePasswordPage() {
 						</label>
 						<input
 							aria-invalid={Boolean(errores.confirmacion) || undefined}
+							autoComplete="new-password"
 							className={fieldClassName}
 							id="confirm-password"
 							name="confirmPassword"
-							onChange={(event) => setConfirmPassword(event.target.value)}
+							onChange={actualizarCampo("confirmacion", setConfirmPassword)}
 							placeholder="Repite la nueva contraseña"
 							type="password"
 							value={confirmPassword}
@@ -181,7 +208,11 @@ export function ChangePasswordPage() {
 						</p>
 					)}
 					<button
-						className="mt-4 block h-12 w-full max-w-[480px] rounded-lg border border-vt-raised-border bg-transparent text-sm font-bold text-vt-text transition-colors hover:bg-vt-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
+						className="mt-4 block h-12 w-full max-w-[480px] rounded-lg border border-vt-raised-border bg-transparent text-sm font-bold text-vt-text transition-colors hover:bg-vt-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent disabled:cursor-not-allowed disabled:opacity-60"
+						disabled={enviando}
+						onClick={() => {
+							void manejarCancelar();
+						}}
 						type="button"
 					>
 						Cancelar
