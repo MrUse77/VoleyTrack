@@ -4,5 +4,5 @@ import com.mrusedev.voleytrack.application.dto.in.*;
 import com.mrusedev.voleytrack.application.dto.out.*;
 
 public interface GestorPlanilleroPort {
-  void crearPlanillero(PlanilleroDTO planillero);
+  PlanilleroCreadoDTO crearPlanillero(PlanilleroDTO planillero);
 }

@@ -5,9 +5,12 @@ import com.mrusedev.voleytrack.application.dto.in.IniciarSesionDTO;
 import com.mrusedev.voleytrack.application.dto.in.PlanilleroDTO;
 import com.mrusedev.voleytrack.application.dto.out.PlanilleroCreadoDTO;
 import com.mrusedev.voleytrack.application.dto.out.SesionIniciadaDTO;
+import com.mrusedev.voleytrack.application.gestor.GestorPlanillero;
 import com.mrusedev.voleytrack.application.gestor.GestorUsuarios;
+import com.mrusedev.voleytrack.application.port.in.GestorPlanilleroPort;
 import com.mrusedev.voleytrack.application.port.in.GestorUsuariosPort;
 import jakarta.validation.Valid;
+import java.net.URI;
 import org.springframework.http.HttpStatus;
 import com.mrusedev.voleytrack.domain.Usuario;
 import org.springframework.http.ResponseEntity;
@@ -18,9 +21,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/usuarios")
 public class UsuarioController {
     private final GestorUsuariosPort gestor;
+    private final GestorPlanilleroPort gestorPlanillero;
 
-    public UsuarioController(GestorUsuariosPort gestor) {
+    public UsuarioController(GestorUsuariosPort gestor, GestorPlanilleroPort gestorPlanillero) {
         this.gestor = gestor;
+        this.gestorPlanillero = gestorPlanillero;
     }
 
     @PostMapping("/login")
@@ -32,6 +37,12 @@ public class UsuarioController {
     public ResponseEntity<Void> logout(@AuthenticationPrincipal Usuario usuario) {
         gestor.cerrarSesion(usuario.getId());
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/planilleros")
+    public ResponseEntity<PlanilleroCreadoDTO> crearPlanillero(@Valid @RequestBody PlanilleroDTO pedido){
+        PlanilleroCreadoDTO creado = gestorPlanillero.crearPlanillero(pedido);
+        return ResponseEntity.created(URI.create("/api/usuarios/" + creado.id())).body(creado);
     }
 
     @PutMapping("/password")

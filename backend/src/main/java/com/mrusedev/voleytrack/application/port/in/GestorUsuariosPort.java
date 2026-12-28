@@ -8,7 +8,6 @@ public interface GestorUsuariosPort {
 
   void cambiarContraseña(Long usuarioId,CambiarContraseñaDTO user);
 
-  PlanilleroCreadoDTO crearPlanillero(PlanilleroDTO user);
 
   void cerrarSesion(Long usuarioId);
 }

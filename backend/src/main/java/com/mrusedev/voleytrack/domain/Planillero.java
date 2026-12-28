@@ -3,9 +3,9 @@ package com.mrusedev.voleytrack.domain;
 public class Planillero extends Usuario {
     private String telefono;
 
-    public Planillero(Long id, String nombre, String apellido, String email,
+    public Planillero(String nombre, String apellido, String email,
                  Password password, String dni, String telefono) {
-        super(id, nombre, apellido, email, password, dni,0, RolUsuario.PLANILLERO, false);
+        super(null, nombre, apellido, email, password, dni, 0, RolUsuario.PLANILLERO, true);
         this.telefono = telefono;
     }
     public Planillero(Long id, String nombre, String apellido, String email,

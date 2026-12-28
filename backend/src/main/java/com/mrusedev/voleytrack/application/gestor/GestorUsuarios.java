@@ -49,12 +49,7 @@ public class GestorUsuarios implements GestorUsuariosPort {
         usuario.cambiarPassword(nueva);
         usuarioRepo.guardar(usuario);
     }
-
-    @Override
-    public PlanilleroCreadoDTO crearPlanillero(PlanilleroDTO user) {
-        return null;
-    }
-
+    
     @Override
     public void cerrarSesion(Long usuarioId) {
         Usuario usuario = usuarioRepo.buscarPorId(usuarioId).orElseThrow(() -> new RecursoNoEncontradoException("Usuario no encontrado: " + usuarioId));

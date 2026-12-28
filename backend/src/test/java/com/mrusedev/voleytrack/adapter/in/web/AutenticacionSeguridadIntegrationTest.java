@@ -494,7 +494,7 @@ class AutenticacionSeguridadIntegrationTest {
     }
 
     private Usuario sembrarAdmin(String email, String clave) {
-        return usuarioRepo.guardar(new Admin(null, "Ana", "Admin", email,
+        return usuarioRepo.guardar(new Admin("Ana", "Admin", email,
                 Password.crear(clave, passwordHasher), "30111222"));
     }
 

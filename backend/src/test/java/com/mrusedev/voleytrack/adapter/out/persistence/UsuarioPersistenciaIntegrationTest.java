@@ -57,7 +57,7 @@ class UsuarioPersistenciaIntegrationTest {
     @Test
     void valoresDefaultDeSesionSePersisten() {
         usuarioRepo.guardar(new Admin(null, "Beto", "Default",
-                "admin.default.f31@example.com", Password.desdeHash("hash-default"), "30111224"));
+                "admin.default.f31@example.com", Password.desdeHash("hash-default"), "30111224", 0, false));
 
         Usuario encontrado = usuarioRepo.buscarPorEmail("admin.default.f31@example.com").orElseThrow();
         assertThat(encontrado.getTokenVersion()).isZero();

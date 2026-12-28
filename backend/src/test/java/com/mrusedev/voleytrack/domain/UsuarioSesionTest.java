@@ -7,16 +7,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class UsuarioSesionTest {
 
     @Test
-    void constructoresViejosInicianVersionEnCeroYSinCambioObligatorio() {
-        Admin admin = new Admin(1L, "Ana", "Admin", "ana@example.com",
+    void constructoresDeCreacionGeneranIdEInicianVersionEnCeroConPlanilleroObligadoACambiar() {
+        Admin admin = new Admin("Ana", "Admin", "ana@example.com",
                 Password.desdeHash("hash-admin"), "30111222");
-        Planillero planillero = new Planillero(2L, "Leo", "Planillero", "leo@example.com",
+        Planillero planillero = new Planillero("Leo", "Planillero", "leo@example.com",
                 Password.desdeHash("hash-planillero"), "30111223", "1155550000");
 
+        assertThat(admin.getId()).isNull();
         assertThat(admin.getTokenVersion()).isZero();
         assertThat(admin.isDebeCambiarPassword()).isFalse();
+        assertThat(planillero.getId()).isNull();
         assertThat(planillero.getTokenVersion()).isZero();
-        assertThat(planillero.isDebeCambiarPassword()).isFalse();
+        assertThat(planillero.isDebeCambiarPassword()).isTrue();
     }
 
     @Test
