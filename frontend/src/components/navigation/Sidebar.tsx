@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { NavigationLink as Link } from "./NavigationLink";
 
 export interface SidebarNavigationItem {
   href: string;
@@ -16,14 +17,6 @@ interface SidebarProps {
   navigation: SidebarNavigationGroup[];
   roleLabel: string;
   brandSubtitle?: string;
-  /**
-   * @deprecated Ignored since the dashboard parity slice (T11). The design's `.sidebar`
-   * (frontend/design/html/voleytrack.css:50-56) holds nav groups, nav items and a divider,
-   * and nothing else — there is no coverage-stats block in it — so the block this prop used
-   * to render was removed. The prop is kept only because `layouts/PublicShell.tsx` still
-   * passes it; the shell slice that owns that file should drop the pass.
-   */
-  showCoverage?: boolean;
 }
 
 function isActivePath(
@@ -130,7 +123,7 @@ export function Sidebar({
 
                   return (
                     <li key={item.href}>
-                      <a
+                      <Link
                         aria-current={currentValue}
                         // Design: frontend/design/html/voleytrack.css:53 `.nav-item{width:100%;
                         // display:flex;align-items:center;gap:10px;padding:10px 10px;
@@ -144,7 +137,7 @@ export function Sidebar({
                         // design item is roughly 36-40px tall, which is below the 44px minimum
                         // accessible touch target, so do not "fix" it back to the design's height.
                         className={`flex min-h-11 items-center gap-2.5 rounded-[10px] border px-2.5 py-2.5 text-[13px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent ${stateClass}`}
-                        href={item.href}
+                        to={item.href as string}
                       >
                         <span
                           aria-hidden="true"
@@ -153,7 +146,7 @@ export function Sidebar({
                           {item.icon}
                         </span>
                         <span className="truncate">{item.label}</span>
-                      </a>
+                      </Link>
                     </li>
                   );
                 })}

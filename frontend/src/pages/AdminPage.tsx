@@ -4,6 +4,7 @@ import { NavigationLink as Link } from "../components/navigation/NavigationLink"
 import { Badge } from "../components/primitives/Badge";
 import { buttonClasses } from "../components/primitives/buttonClasses";
 import { Card } from "../components/primitives/Card";
+import { PageHeader } from "../components/primitives/PageHeader";
 import { ErrorState, LoadingState, StateBoundary } from "../components/states/StateBoundary";
 import { useEquipos } from "../api/equipos";
 import { useJugadores } from "../api/jugadores";
@@ -45,7 +46,7 @@ export function AdminPage() {
 
 	const cards: AdminCard[] = [
 		{
-			title: "Competition ops",
+			title: "Gestión de partidos",
 			description: "Partidos de la programación y en juego, con su enlace de gestión.",
 			lectura: enCurso + programados === 0
 				? "Sin partidos aún"
@@ -55,7 +56,7 @@ export function AdminPage() {
 			icon: <LayoutDashboard className="h-5 w-5" />,
 		},
 		{
-			title: "Roster control",
+			title: "Control de planteles",
 			description: "Equipos y jugadores del catálogo, listos para curar y verificar.",
 			lectura: `${equipos.length} ${equipos.length === 1 ? "equipo" : "equipos"} · ${jugadores.length} ${jugadores.length === 1 ? "jugador" : "jugadores"}`,
 			destino: "Equipos",
@@ -63,7 +64,7 @@ export function AdminPage() {
 			icon: <Users className="h-5 w-5" />,
 		},
 		{
-			title: "Results and stats",
+			title: "Resultados y estadísticas",
 			description: "Pizarras y estadísticas de los partidos, accesibles desde cada equipo.",
 			lectura: `${activos} ${activos === 1 ? "equipo activo" : "equipos activos"}`,
 			destino: "Equipos",
@@ -71,7 +72,7 @@ export function AdminPage() {
 			icon: <Volleyball className="h-5 w-5" />,
 		},
 		{
-			title: "Admin oversight",
+			title: "Staff y planilleros",
 			description: "Alta de planilleros con clave temporal de un solo uso.",
 			lectura: "Alta de planilleros",
 			destino: "Staff & gestión",
@@ -82,41 +83,48 @@ export function AdminPage() {
 
 	return (
 		<StateBoundary>
-			{cargando ? (
-				<LoadingState />
-			) : error ? (
-				<div className="space-y-3">
-					<ErrorState />
-					<p className="text-center text-sm text-vt-danger">{extraerMensaje(error)}</p>
-				</div>
-			) : (
-				<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-					{cards.map((card) => (
-						<Card key={card.title} className="p-4 sm:p-5" padded={false}>
-							<div className="flex items-start justify-between gap-4">
-								<div className="space-y-3">
-									<div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-vt-border bg-vt-panel text-vt-accent">
-										{card.icon}
+			<div>
+				<PageHeader
+					className="mb-[22px]"
+					description="Resumen del catálogo y accesos rápidos de gestión."
+					title="Administración"
+				/>
+				{cargando ? (
+					<LoadingState />
+				) : error ? (
+					<div className="space-y-3">
+						<ErrorState />
+						<p className="text-center text-sm text-vt-danger">{extraerMensaje(error)}</p>
+					</div>
+				) : (
+					<div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+						{cards.map((card) => (
+							<Card key={card.title} className="p-4 sm:p-5" padded={false}>
+								<div className="flex items-start justify-between gap-4">
+									<div className="space-y-3">
+										<div className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-vt-border bg-vt-panel text-vt-accent">
+											{card.icon}
+										</div>
+										<div className="space-y-1">
+											<h2 className="text-lg font-bold uppercase tracking-[-0.04em] text-vt-text">{card.title}</h2>
+											<p className="max-w-md text-sm leading-6 text-vt-muted">{card.description}</p>
+										</div>
 									</div>
-									<div className="space-y-1">
-										<h3 className="text-lg font-bold uppercase tracking-[-0.04em] text-vt-text">{card.title}</h3>
-										<p className="max-w-md text-sm leading-6 text-vt-muted">{card.description}</p>
-									</div>
+									<Badge tone="muted" className="shrink-0">{card.destino}</Badge>
 								</div>
-								<Badge tone="muted" className="shrink-0">{card.destino}</Badge>
-							</div>
-							<div className="mt-4 rounded-2xl border border-vt-border bg-vt-panel px-4 py-3 text-sm text-vt-text/80">
-								{card.lectura}
-							</div>
-							<div className="mt-3">
-								<Link className={buttonClasses("ghost", "sm")} to={card.enlace as string}>
-									{card.destino} →
-								</Link>
-							</div>
-						</Card>
-					))}
-				</div>
-			)}
+								<div className="mt-4 rounded-2xl border border-vt-border bg-vt-panel px-4 py-3 text-sm text-vt-text/80">
+									{card.lectura}
+								</div>
+								<div className="mt-3">
+									<Link className={buttonClasses("ghost", "sm")} to={card.enlace as string}>
+										{card.destino} →
+									</Link>
+								</div>
+							</Card>
+						))}
+					</div>
+				)}
+			</div>
 		</StateBoundary>
 	);
 }
