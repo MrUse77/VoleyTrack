@@ -1,65 +1,110 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Modal } from "../../components/primitives/Modal";
-import { PUBLIC_TEAMS, SCORING_ROSTER } from "../../fixtures";
+import type { MiembroPlantelDTO } from "../../api/equipos";
+import { etiquetaPosicion as etiquetaPosicionPlantel } from "../../api/equipos";
+import { etiquetaPosicionCancha } from "../../api/scoring";
+
+/**
+ * El diálogo de asignación de la preparación: elige qué miembro del plantel
+ * real ocupa una posición de cancha de un equipo. Los datos llegan por props
+ * desde la pantalla de preparación (el plantel de la capa de datos); el
+ * diálogo no consulta ni guarda nada por sí mismo.
+ */
 
 interface PlayerSelectionModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Nombre del equipo al que pertenece la asignación. */
+  equipoNombre: string;
+  /** Posición de cancha que se está llenando (1 a 6); nula si no hay objetivo. */
+  posicion: number | null;
+  /** Plantel del equipo, tal como lo entrega la capa de datos. */
+  jugadores: MiembroPlantelDTO[];
+  /** Posición → jugadorId ya asignado en este equipo. */
+  asignados: Record<number, string>;
+  onSeleccionar: (jugadorId: string) => void;
+  onQuitar: () => void;
 }
 
-export function PlayerSelectionModal({ isOpen, onClose }: PlayerSelectionModalProps) {
-  const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
-  const playersByTeam = useMemo(
-    () => PUBLIC_TEAMS.map((team) => ({
-      team,
-      players: SCORING_ROSTER.filter((player) => player.teamId === team.id),
-    })),
-    [],
+export function PlayerSelectionModal({
+  isOpen,
+  onClose,
+  equipoNombre,
+  posicion,
+  jugadores,
+  asignados,
+  onSeleccionar,
+  onQuitar,
+}: PlayerSelectionModalProps) {
+  const jugadorActual = useMemo(
+    () => (posicion === null ? undefined : asignados[posicion]),
+    [asignados, posicion],
   );
 
-  const togglePlayer = (playerId: string) => {
-    setSelectedPlayerIds((current) =>
-      current.includes(playerId)
-        ? current.filter((id) => id !== playerId)
-        : [...current, playerId],
-    );
-  };
-
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Seleccionar jugadores">
+    <Modal
+      isOpen={isOpen}
+      onClose={onClose}
+      title={
+        equipoNombre && posicion !== null
+          ? `Seleccionar jugador · ${equipoNombre} · ${etiquetaPosicionCancha(posicion)}`
+          : "Seleccionar jugador"
+      }
+    >
       <p className="mb-5 text-sm text-vt-muted">
-        Elegí los jugadores que participan de este partido.
+        Elegí el jugador que ocupará esta posición. Cada jugador puede ocupar una sola posición; los
+        ya asignados aparecen deshabilitados. La asignación actual permanece disponible para
+        editarla.
       </p>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {playersByTeam.map(({ team, players }) => (
-          <fieldset className="rounded-xl border border-vt-border bg-vt-surface p-4" key={team.id}>
-            <legend className="px-1 text-sm font-semibold text-vt-text">{team.name}</legend>
-            <div className="mt-3 space-y-2">
-              {players.map((player) => (
-                <label className="flex cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-sm text-vt-text hover:bg-vt-panel" key={player.id}>
-                  <input
-                    aria-label={`Seleccionar ${player.fullName}`}
-                    checked={selectedPlayerIds.includes(player.id)}
-                    className="h-4 w-4 accent-vt-accent"
-                    onChange={() => togglePlayer(player.id)}
-                    type="checkbox"
-                  />
-                  <span>{player.fullName}</span>
-                  <span className="ml-auto text-vt-muted">#{player.number}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        ))}
+      <div aria-label={`Jugadores disponibles de ${equipoNombre}`} className="grid gap-2" role="group">
+        {jugadores.map((jugador) => {
+          const posicionOcupada = Object.entries(asignados).find(
+            ([posicionAsignada, jugadorId]) =>
+              jugadorId === jugador.id && Number(posicionAsignada) !== posicion,
+          );
+          const posicionOcupadaNumero = posicionOcupada ? Number(posicionOcupada[0]) : undefined;
+          const noDisponible = posicionOcupadaNumero !== undefined;
+          const esElAsignado = jugadorActual === jugador.id;
+          const nombreCompleto = `${jugador.nombre} ${jugador.apellido}`;
+
+          return (
+            <button
+              aria-label={
+                noDisponible
+                  ? `${nombreCompleto} no disponible: ya asignada a posición ${posicionOcupadaNumero}`
+                  : `Asignar jugador ${nombreCompleto} a posición ${posicion}`
+              }
+              aria-pressed={esElAsignado}
+              className={`flex min-h-12 items-center justify-between gap-3 rounded-lg border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent ${
+                esElAsignado
+                  ? "border-vt-accent bg-vt-accent text-vt-background"
+                  : "border-vt-border bg-vt-surface text-vt-text hover:border-vt-accent"
+              } disabled:cursor-not-allowed disabled:opacity-60`}
+              data-player-id={jugador.id}
+              disabled={noDisponible}
+              key={jugador.id}
+              onClick={() => onSeleccionar(jugador.id)}
+              type="button"
+            >
+              <span>{nombreCompleto}</span>
+              <span className="text-xs text-vt-muted">
+                #{jugador.dorsal} · {etiquetaPosicionPlantel(jugador.posicion)}
+              </span>
+              {noDisponible ? (
+                <span className="text-xs text-vt-muted">Ya asignada a posición {posicionOcupadaNumero}</span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
-      <div className="mt-6 flex items-center justify-between gap-4">
-        <span className="text-xs text-vt-muted">{selectedPlayerIds.length} seleccionados</span>
+      <div className="mt-5 flex justify-end">
         <button
-          className="rounded-lg bg-vt-accent px-4 py-2 text-sm font-semibold text-vt-background hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
-          onClick={onClose}
+          className="rounded-lg border border-vt-border bg-vt-surface px-4 py-2 text-sm font-semibold text-vt-text hover:border-vt-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!jugadorActual}
+          onClick={onQuitar}
           type="button"
         >
-          Confirmar selección
+          Quitar asignación
         </button>
       </div>
     </Modal>

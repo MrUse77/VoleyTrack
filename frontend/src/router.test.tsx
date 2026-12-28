@@ -87,21 +87,68 @@ const apiJugadores = vi.hoisted(() => ({
 const apiPizarra = vi.hoisted(() => ({
   usePizarraEnVivo: vi.fn<(...args: any[]) => any>(),
 }));
-// El alta de planilleros también es capa de datos.
-const apiUsuarios = vi.hoisted(() => ({
-  useCrearPlanillero: vi.fn<(...args: any[]) => any>(),
+// El flujo de scoring (preparación, puntos y sustituciones) también es capa
+// de datos: las consultas se proyectan con las identidades del fixture y las
+// mutaciones quedan inactivas hasta que un test las observe.
+const apiScoring = vi.hoisted(() => ({
+  POSICIONES_CANCHA: [4, 3, 2, 5, 6, 1].map((valor: number) => ({
+    value: valor,
+    label: `Posición ${valor}`,
+    descripcion: "",
+  })),
+  etiquetaPosicionCancha: (posicion: number) => `Posición ${posicion}`,
+  FUNDAMENTOS: ["SAQUE", "ATAQUE", "BLOQUEO", "DEFENSA", "RECEPCION", "ERROR_NO_FORZADO", "ERROR_SAQUE"],
+  esFundamentoValido: (valor: string) =>
+    ["SAQUE", "ATAQUE", "BLOQUEO", "DEFENSA", "RECEPCION", "ERROR_NO_FORZADO", "ERROR_SAQUE"].includes(valor),
+  etiquetaFundamento: (valor: string) =>
+    ({
+      SAQUE: "Saque",
+      ATAQUE: "Ataque",
+      BLOQUEO: "Bloqueo",
+      DEFENSA: "Defensa",
+      RECEPCION: "Recepción",
+      ERROR_NO_FORZADO: "Error no forzado",
+      ERROR_SAQUE: "Error de saque",
+    })[valor] ?? valor,
+  useOpcionesPunto: vi.fn<(...args: any[]) => any>(),
+  useCrearSet: vi.fn<(...args: any[]) => any>(),
+  useGuardarAlineacion: vi.fn<(...args: any[]) => any>(),
+  useSeleccionarSaqueInicial: vi.fn<(...args: any[]) => any>(),
+  useIniciarPartido: vi.fn<(...args: any[]) => any>(),
+  useConfirmarPunto: vi.fn<(...args: any[]) => any>(),
+  useRegistrarSustitucion: vi.fn<(...args: any[]) => any>(),
 }));
 
 vi.mock("./api/partidos", () => apiPartidos);
 vi.mock("./api/equipos", () => apiEquipos);
 vi.mock("./api/jugadores", () => apiJugadores);
 vi.mock("./api/pizarra", () => apiPizarra);
+vi.mock("./api/scoring", () => apiScoring);
 vi.mock("./api/usuarios", () => apiUsuarios);
+// El alta de planilleros también es capa de datos.
+const apiUsuarios = vi.hoisted(() => ({
+  useCrearPlanillero: vi.fn<(...args: any[]) => any>(),
+}));
 
 function crearJwt(carga: Record<string, unknown>): string {
   const codificar = (valor: string) =>
     btoa(valor).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   return `${codificar(JSON.stringify({ alg: "HS256" }))}.${codificar(JSON.stringify(carga))}.firma`;
+}
+
+function cerosEstadistica() {
+  return {
+    ataques: 0,
+    bloqueos: 0,
+    saques: 0,
+    errores: 0,
+    puntosJugados: 0,
+    recepciones: 0,
+    erroresNoForzados: 0,
+    erroresSaque: 0,
+    puntos: 0,
+    ataquePorcentaje: 0,
+  };
 }
 
 function sembrarSesion(rol: "ADMIN" | "PLANILLERO", debeCambiarPassword = false) {
@@ -198,9 +245,45 @@ describe("router", () => {
       const partido = partidosEspejo.find((item) => item.id === partidoId);
       return partido ? ok(partido) : { data: undefined, isPending: false, error: new Error("Partido inexistente") };
     });
-    apiPartidos.usePizarra.mockReturnValue(ok(undefined));
+    apiPartidos.usePizarra.mockImplementation((partidoId: string) => {
+      const partido = partidosEspejo.find((item) => item.id === partidoId);
+      return ok(
+        partido
+          ? {
+              equipoLocal: { id: partido.equipoLocalId, nombre: partido.equipoLocalNombre },
+              equipoVisitante: { id: partido.equipoVisitanteId, nombre: partido.equipoVisitanteNombre },
+              setsLocal: 2,
+              setsVisitante: 1,
+              setActual: null,
+              equipoSaqueId: null,
+              estadoPartido: partido.estado,
+              estadoSet: null,
+              ultimosEventos: [],
+              estadisticas: {
+                sets: [],
+                equipoLocal: { equipoId: partido.equipoLocalId, nombre: partido.equipoLocalNombre, totales: cerosEstadistica(), jugadores: [] },
+                equipoVisitante: { equipoId: partido.equipoVisitanteId, nombre: partido.equipoVisitanteNombre, totales: cerosEstadistica(), jugadores: [] },
+              },
+            }
+          : undefined,
+      );
+    });
     apiPartidos.usePizarras.mockImplementation((ids: string[]) => ids.map(() => ok(undefined)));
     apiPartidos.useInicioPartido.mockReturnValue(ok(undefined));
+    apiPartidos.useEquiposPartido.mockImplementation((partidoId: string) => {
+      const partido = partidosEspejo.find((item) => item.id === partidoId);
+      return ok(
+        partido
+          ? {
+              local: { id: partido.equipoLocalId, nombre: partido.equipoLocalNombre },
+              visitante: { id: partido.equipoVisitanteId, nombre: partido.equipoVisitanteNombre },
+              setActual: 1,
+              puntosLocal: 0,
+              puntosVisitante: 0,
+            }
+          : undefined,
+      );
+    });
     apiEquipos.useEquipos.mockReturnValue(ok(equiposEspejo));
     apiEquipos.useEquipo.mockImplementation((equipoId: string) => {
       const equipo = equiposEspejo.find((item) => item.id === equipoId);
@@ -244,6 +327,20 @@ describe("router", () => {
     apiJugadores.useEliminarJugador.mockImplementation(mutacionInactiva);
     apiPartidos.useCrearPartido.mockImplementation(mutacionInactiva);
     apiUsuarios.useCrearPlanillero.mockImplementation(mutacionInactiva);
+    apiScoring.useCrearSet.mockImplementation(mutacionInactiva);
+    apiScoring.useGuardarAlineacion.mockImplementation(mutacionInactiva);
+    apiScoring.useSeleccionarSaqueInicial.mockImplementation(mutacionInactiva);
+    apiScoring.useIniciarPartido.mockImplementation(mutacionInactiva);
+    apiScoring.useConfirmarPunto.mockImplementation(mutacionInactiva);
+    apiScoring.useRegistrarSustitucion.mockImplementation(mutacionInactiva);
+    apiScoring.useOpcionesPunto.mockImplementation((_setId: string, equipoId: string) =>
+      ok({
+        equipoId,
+        equipoNombre: equiposEspejo.find((equipo) => equipo.id === equipoId)?.nombreClub ?? "",
+        jugadores: [],
+        Fundamentos: [...apiScoring.FUNDAMENTOS],
+      }),
+    );
 
     // La sesión en vivo espejo toma las identidades del último partido pedido.
     let ultimoPartido: (typeof partidosEspejo)[number] | undefined;
@@ -252,8 +349,10 @@ describe("router", () => {
       ultimoPartido = partido;
       return partido ? ok(partido) : { data: undefined, isPending: false, error: new Error("Partido inexistente") };
     });
-    apiPizarra.usePizarraEnVivo.mockImplementation(() => {
-      const base = ultimoPartido;
+    apiPizarra.usePizarraEnVivo.mockImplementation((partidoId: string) => {
+      // El cuadro se resuelve por el partido pedido; si la pantalla no pasa
+      // identificador, se usa la última identidad vista.
+      const base = partidosEspejo.find((item) => item.id === partidoId) ?? ultimoPartido;
       return {
         pizarra: base
           ? {
@@ -264,7 +363,7 @@ describe("router", () => {
               setActual: { numeroSet: 3, esTieBreak: false, limitePuntos: 25, puntosLocal: 21, puntosVisitante: 18 },
               equipoSaqueId: base.equipoLocalId,
               estadoPartido: base.estado,
-              estadoSet: base.estado === "EN_CURSO" ? "EN_JUEGO" : null,
+              estadoSet: base.estado === "EN_CURSO" ? "EN_CURSO" : null,
               ultimosEventos: [],
               estadisticas: null,
             }
@@ -640,15 +739,17 @@ describe("router", () => {
     await act(async () => {
       await router.navigate({
         to: "/admin/matches/$id/scoring",
-        params: { id: "match-1" },
-        search: { modal: "substitution" },
+        params: { id: PUBLIC_MATCHES.live[0].id },
+        search: { set: "set-1", modal: "substitution" },
       });
       root.render(<RouterProvider router={router} />);
     });
 
-    expect(window.location.pathname).toBe("/admin/matches/match-1/scoring");
-    expect(window.location.search).toBe("?modal=substitution");
-    expect(container.querySelector('[role="dialog"]')?.textContent).toContain("Sustitución - Equipo Local");
+    expect(window.location.pathname).toBe(`/admin/matches/${PUBLIC_MATCHES.live[0].id}/scoring`);
+    expect(window.location.search).toBe("?set=set-1&modal=substitution");
+    // El diálogo de sustitución lleva el nombre real del equipo de la pizarra.
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain("Sustitución - ");
+    expect(container.querySelector('[role="dialog"]')?.textContent).toContain("Jugador que SALE (en cancha)");
 
     await act(async () => root.unmount());
     container.remove();
@@ -662,15 +763,15 @@ describe("router", () => {
     await act(async () => {
       await router.navigate({
         to: "/admin/matches/$id/point-entry",
-        params: { id: "match-1" },
-        search: { step: "point-step-action" },
+        params: { id: PUBLIC_MATCHES.live[0].id },
+        search: { set: "set-1", step: "point-step-action" },
       });
       root.render(<RouterProvider router={router} />);
     });
 
-    expect(window.location.pathname).toBe("/admin/matches/match-1/point-entry");
-    expect(window.location.search).toBe("?step=point-step-action");
-    expect(container.textContent).toContain("Registrar acción");
+    expect(window.location.pathname).toBe(`/admin/matches/${PUBLIC_MATCHES.live[0].id}/point-entry`);
+    expect(window.location.search).toBe("?set=set-1&step=point-step-action");
+    expect(container.textContent).toContain("Seleccionar jugador");
 
     await act(async () => root.unmount());
     container.remove();
@@ -943,7 +1044,7 @@ describe("router", () => {
     expect(container.textContent).toContain("contra");
     expect(container.textContent).not.toContain("Partidos asignados");
     expect(
-      container.querySelector('a[href="/admin/matches/' + match.id + '/scoring"]'),
+      container.querySelector('a[href="/admin/matches/setup?partido=' + match.id + '"]'),
     ).not.toBeNull();
 
     await act(async () => root.unmount());
@@ -1141,7 +1242,7 @@ describe("router", () => {
     });
 
     expect(window.location.pathname).toBe("/admin/matches/match-liga-rosarina-04/summary");
-    expect(container.textContent).toContain("Resumen del partido");
+    expect(container.textContent).toContain("Resumen ·");
     expect(container.textContent).toContain("Finalizado");
 
     await act(async () => root.unmount());

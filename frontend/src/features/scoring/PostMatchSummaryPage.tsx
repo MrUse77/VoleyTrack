@@ -1,30 +1,108 @@
 import { useParams } from "@tanstack/react-router";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
-import { useState } from "react";
-import { Button } from "../../components/primitives/Button";
+import { usePartido, usePizarra } from "../../api/partidos";
+import { extraerMensaje } from "../../api/types";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
 import { Card } from "../../components/primitives/Card";
 import { Badge } from "../../components/primitives/Badge";
 import { EmptyState } from "../../components/primitives/EmptyState";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { SCORING } from "../../fixtures";
+import { LoadingState } from "../../components/states/StateBoundary";
+
+/**
+ * El resumen de un partido terminado con los datos reales del servicio: el
+ * marcador final por sets, los puntos de cada set y las estadísticas por
+ * equipo llegan en la proyección del partido; el máximo anotador se deriva de
+ * los totales por jugador que trae esa misma proyección.
+ *
+ * El "Jugador del partido (MVP)" del prototipo no tiene contrapartida en el
+ * servicio, así que el panel muestra el máximo anotador calculado de los
+ * datos en lugar de un dato inventado.
+ */
+
+type Consulta = { data?: unknown; isPending: boolean; error: unknown };
+
+type Valores = {
+  ataques: number;
+  bloqueos: number;
+  saques: number;
+  errores: number;
+  puntosJugados: number;
+  recepciones: number;
+  erroresNoForzados: number;
+  erroresSaque: number;
+  puntos: number;
+  ataquePorcentaje: number;
+};
+
+type EstadisticaEquipo = {
+  equipoId: string;
+  nombre: string;
+  totales: Valores;
+  jugadores: { jugadorId: string; nombre: string; apellido: string; valores: Valores }[];
+};
+
+type Estadisticas = {
+  sets: {
+    numeroSet: number;
+    esTieBreak: boolean;
+    estado: string;
+    equipoLocal: EstadisticaEquipo;
+    equipoVisitante: EstadisticaEquipo;
+  }[];
+};
+
+type PizarraResumen = {
+  equipoLocal: { id: string; nombre: string };
+  equipoVisitante: { id: string; nombre: string };
+  setsLocal: number;
+  setsVisitante: number;
+  estadoPartido: string;
+  estadisticas: (Estadisticas & {
+    equipoLocal: EstadisticaEquipo;
+    equipoVisitante: EstadisticaEquipo;
+  }) | null;
+};
+
+const METRICAS: { campo: keyof Valores; etiqueta: string }[] = [
+  { campo: "ataques", etiqueta: "Ataques" },
+  { campo: "bloqueos", etiqueta: "Bloqueos" },
+  { campo: "saques", etiqueta: "Saques directos" },
+  { campo: "recepciones", etiqueta: "Recepciones" },
+  { campo: "erroresNoForzados", etiqueta: "Errores no forzados" },
+  { campo: "erroresSaque", etiqueta: "Errores de saque" },
+  { campo: "errores", etiqueta: "Errores" },
+  { campo: "puntos", etiqueta: "Puntos" },
+];
 
 export function PostMatchSummaryPage() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const summary = SCORING.summary.matchId === id ? SCORING.summary : undefined;
-  const [reviewCompleted, setReviewCompleted] = useState(false);
 
-  if (!summary) {
+  const partidoConsulta = usePartido(id) as Consulta;
+  const pizarraConsulta = usePizarra(id) as Consulta;
+  const partido = partidoConsulta.data as
+    | { equipoLocalNombre: string; equipoVisitanteNombre: string; estado: string }
+    | undefined;
+  const pizarra = pizarraConsulta.data as PizarraResumen | undefined;
+
+  if (partidoConsulta.isPending || pizarraConsulta.isPending) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          description="Resultado final, sets completados y estadísticas del partido."
+          eyebrow="Planillero"
+          title="Resumen del partido"
+        />
+        <LoadingState />
+      </div>
+    );
+  }
+
+  if (partidoConsulta.error || !partido) {
     /*
-     * The unknown-id fallback, on the same primitives as every other not-found branch in the
-     * app (`AdminTeamNotFound` / `AdminTournamentNotFound`): the design's structural `Card`
-     * (`padded={false}`, voleytrack.css:75-78) holding the announced `role="status"`
-     * `EmptyState` block, with the way back as the design's ghost `.btn`. The design has no
-     * counterpart for this branch (its prototype always resolves the match it links to), so
-     * `EmptyState` is the app's own aligned block rather than a design region.
-     *
-     * Before this, the branch rendered the legacy uniform-padding `Card` plus its own `<h1>`
-     * and paragraph: the last screen in the app that still built a fallback by hand.
+     * El fallback de id desconocido, con las mismas primitivas del resto de
+     * las pantallas: la Card estructural del diseño con el EmptyState
+     * anunciado y el camino de vuelta como acción fantasma.
      */
     return (
       <Card padded={false}>
@@ -41,23 +119,58 @@ export function PostMatchSummaryPage() {
     );
   }
 
-  const completedSets = summary.sets ?? [];
-  const statistics = summary.stats ?? [];
-  const mvp = summary.mvp ?? null;
+  if (pizarraConsulta.error || !pizarra) {
+    return (
+      <Card padded={false}>
+        <EmptyState
+          description={extraerMensaje(
+            pizarraConsulta.error,
+            "Todavía no hay una proyección disponible para este partido.",
+          )}
+          title="Resumen no disponible"
+        />
+        <div className="px-5 pb-[18px]">
+          <Link className={buttonClasses("ghost")} to="/admin/matches">
+            ← Volver a partidos
+          </Link>
+        </div>
+      </Card>
+    );
+  }
+
+  const estadisticas = pizarra.estadisticas;
+  const sets = estadisticas?.sets ?? [];
+  const maximoAnotador = estadisticas
+    ? [...estadisticas.equipoLocal.jugadores, ...estadisticas.equipoVisitante.jugadores].reduce<{
+        nombre: string;
+        equipo: string;
+        puntos: number;
+      } | null>((mejor, jugador) => {
+        if (!mejor || jugador.valores.puntos > mejor.puntos) {
+          const esLocal = estadisticas.equipoLocal.jugadores.includes(jugador);
+          return {
+            nombre: `${jugador.nombre} ${jugador.apellido}`,
+            equipo: esLocal ? estadisticas.equipoLocal.nombre : estadisticas.equipoVisitante.nombre,
+            puntos: jugador.valores.puntos,
+          };
+        }
+        return mejor;
+      }, null)
+    : null;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        description="Resultado final, sets completados y resumen local del partido."
+        description="Resultado final, sets completados y estadísticas del partido."
         eyebrow="Planillero"
-        title={summary.title}
+        title={`Resumen · ${partido.equipoLocalNombre} vs ${partido.equipoVisitanteNombre}`}
       />
       <div className="space-y-6">
         <section aria-labelledby="final-score-heading">
           <Card className="border-vt-border p-6 sm:p-8" variant="raised">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <Badge variant="success">{summary.statusLabel}</Badge>
+                <Badge variant="success">Finalizado</Badge>
                 <h2 className="mt-4 text-xl font-black text-vt-text" id="final-score-heading">
                   Marcador final
                 </h2>
@@ -66,19 +179,19 @@ export function PostMatchSummaryPage() {
             </div>
 
             <div
-              aria-label={`Marcador final: ${summary.homeTeamName} ${summary.finalScore.home}, ${summary.awayTeamName} ${summary.finalScore.away}`}
+              aria-label={`Marcador final: ${pizarra.equipoLocal.nombre} ${pizarra.setsLocal} sets, ${pizarra.equipoVisitante.nombre} ${pizarra.setsVisitante} sets`}
               className="mt-8 grid items-center gap-5 md:grid-cols-[1fr_auto_1fr]"
             >
               <div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-vt-muted">Local</p>
-                <p className="mt-2 text-xl font-black text-vt-text">{summary.homeTeamName}</p>
+                <p className="mt-2 text-xl font-black text-vt-text">{pizarra.equipoLocal.nombre}</p>
               </div>
               <p className="text-center text-5xl font-black tracking-tight text-vt-accent sm:text-6xl">
-                {summary.finalScore.home} – {summary.finalScore.away}
+                {pizarra.setsLocal} – {pizarra.setsVisitante}
               </p>
               <div className="md:text-right">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-vt-muted">Visitante</p>
-                <p className="mt-2 text-xl font-black text-vt-text">{summary.awayTeamName}</p>
+                <p className="mt-2 text-xl font-black text-vt-text">{pizarra.equipoVisitante.nombre}</p>
               </div>
             </div>
           </Card>
@@ -91,33 +204,39 @@ export function PostMatchSummaryPage() {
                 <h2 className="text-lg font-black text-vt-text" id="set-history-heading">
                   Resultados por set
                 </h2>
-                <p className="mt-1 text-sm text-vt-muted">Historial de sets completados</p>
+                <p className="mt-1 text-sm text-vt-muted">Puntos de cada set completado</p>
               </div>
               <p className="text-sm font-semibold text-vt-muted">
-                {completedSets.length > 0 ? `${completedSets.length} sets` : "Sin datos"}
+                {sets.length > 0 ? `${sets.length} sets` : "Sin datos"}
               </p>
             </div>
 
-            {completedSets.length > 0 ? (
+            {sets.length > 0 ? (
               <ol className="mt-5 grid gap-3">
-                {completedSets.map((set) => {
-                  const winner = set.home === set.away
-                    ? "Sin ganador registrado"
-                    : `Ganó ${set.home > set.away ? summary.homeTeamName : summary.awayTeamName}`;
+                {sets.map((set) => {
+                  const puntosLocal = set.equipoLocal.totales.puntos;
+                  const puntosVisitante = set.equipoVisitante.totales.puntos;
+                  const ganador =
+                    puntosLocal === puntosVisitante
+                      ? "Sin ganador registrado"
+                      : `Ganó ${puntosLocal > puntosVisitante ? pizarra.equipoLocal.nombre : pizarra.equipoVisitante.nombre}`;
 
                   return (
                     <li
                       className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-vt-border bg-vt-panel px-4 py-3"
-                      key={set.id}
+                      key={set.numeroSet}
                     >
-                      <span className="min-w-20 text-sm font-bold text-vt-text">{set.label}</span>
+                      <span className="min-w-20 text-sm font-bold text-vt-text">
+                        Set {set.numeroSet}
+                        {set.esTieBreak ? " (tie-break)" : ""}
+                      </span>
                       <span
-                        aria-label={`${set.label}: ${summary.homeTeamName} ${set.home}, ${summary.awayTeamName} ${set.away}`}
+                        aria-label={`Set ${set.numeroSet}: ${pizarra.equipoLocal.nombre} ${puntosLocal}, ${pizarra.equipoVisitante.nombre} ${puntosVisitante}`}
                         className="text-xl font-black text-vt-accent"
                       >
-                        {set.home} – {set.away}
+                        {puntosLocal} – {puntosVisitante}
                       </span>
-                      <span className="text-xs text-vt-muted">{winner}</span>
+                      <span className="text-xs text-vt-muted">{ganador}</span>
                     </li>
                   );
                 })}
@@ -137,14 +256,14 @@ export function PostMatchSummaryPage() {
                 <h2 className="text-lg font-black text-vt-text" id="match-stats-heading">
                   Estadísticas del partido
                 </h2>
-                <p className="mt-1 text-sm text-vt-muted">Comparativa de métricas registradas en la planilla local</p>
+                <p className="mt-1 text-sm text-vt-muted">Totales de cada equipo registrados en la planilla</p>
               </div>
 
-              {statistics.length > 0 ? (
+              {estadisticas ? (
                 <div className="mt-5 overflow-x-auto">
                   <table className="w-full min-w-[30rem] border-separate border-spacing-y-2 text-sm">
                     <caption className="sr-only">
-                      Estadísticas de {summary.homeTeamName} y {summary.awayTeamName}
+                      Estadísticas de {pizarra.equipoLocal.nombre} y {pizarra.equipoVisitante.nombre}
                     </caption>
                     <thead>
                       <tr>
@@ -152,21 +271,25 @@ export function PostMatchSummaryPage() {
                           Métrica
                         </th>
                         <th className="px-4 py-2 text-right text-xs font-bold uppercase tracking-[0.12em] text-vt-muted" scope="col">
-                          {summary.homeTeamName}
+                          {pizarra.equipoLocal.nombre}
                         </th>
                         <th className="px-4 py-2 text-right text-xs font-bold uppercase tracking-[0.12em] text-vt-muted" scope="col">
-                          {summary.awayTeamName}
+                          {pizarra.equipoVisitante.nombre}
                         </th>
                       </tr>
                     </thead>
                     <tbody>
-                      {statistics.map((metric) => (
-                        <tr className="bg-vt-panel" key={metric.id}>
+                      {METRICAS.map((metrica) => (
+                        <tr className="bg-vt-panel" key={metrica.campo}>
                           <th className="rounded-l-lg px-4 py-3 text-left font-semibold text-vt-text" scope="row">
-                            {metric.label}
+                            {metrica.etiqueta}
                           </th>
-                          <td className="px-4 py-3 text-right text-lg font-black text-vt-accent">{metric.home}</td>
-                          <td className="rounded-r-lg px-4 py-3 text-right text-lg font-black text-vt-text">{metric.away}</td>
+                          <td className="px-4 py-3 text-right text-lg font-black text-vt-accent">
+                            {estadisticas.equipoLocal.totales[metrica.campo]}
+                          </td>
+                          <td className="rounded-r-lg px-4 py-3 text-right text-lg font-black text-vt-text">
+                            {estadisticas.equipoVisitante.totales[metrica.campo]}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -180,29 +303,31 @@ export function PostMatchSummaryPage() {
             </Card>
           </section>
 
-          <section aria-labelledby="mvp-heading">
+          <section aria-labelledby="maximo-anotador-heading">
             <Card className="h-full">
-              <h2 className="text-lg font-black text-vt-text" id="mvp-heading">
-                Jugador del partido (MVP)
+              <h2 className="text-lg font-black text-vt-text" id="maximo-anotador-heading">
+                Máximo anotador
               </h2>
-              {mvp ? (
+              {maximoAnotador ? (
                 <div className="mt-6 flex items-center gap-4 rounded-xl border border-vt-accent/30 bg-vt-accent/10 p-4">
                   <div
-                    aria-label={`Camiseta número ${mvp.number}`}
-                    className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-vt-accent text-2xl font-black text-vt-background"
+                    aria-label={`${maximoAnotador.puntos} puntos`}
+                    className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-vt-accent text-lg font-black text-vt-background"
                     role="img"
                   >
-                    #{mvp.number}
+                    {maximoAnotador.puntos}
                   </div>
                   <div className="min-w-0">
-                    <h3 className="text-xl font-black text-vt-text">{mvp.playerName}</h3>
-                    <p className="mt-1 text-sm font-semibold text-vt-accent">{mvp.teamName}</p>
-                    <p className="mt-2 text-sm leading-5 text-vt-muted">{mvp.detail}</p>
+                    <h3 className="text-xl font-black text-vt-text">{maximoAnotador.nombre}</h3>
+                    <p className="mt-1 text-sm font-semibold text-vt-accent">{maximoAnotador.equipo}</p>
+                    <p className="mt-2 text-sm leading-5 text-vt-muted">
+                      {maximoAnotador.puntos} puntos en el partido.
+                    </p>
                   </div>
                 </div>
               ) : (
                 <p className="mt-5 rounded-xl border border-dashed border-vt-border p-4 text-sm text-vt-muted" role="status">
-                  Todavía no se registró un jugador del partido.
+                  Todavía no hay puntos por jugador para este partido.
                 </p>
               )}
             </Card>
@@ -215,7 +340,7 @@ export function PostMatchSummaryPage() {
               Acciones de cierre
             </h2>
             <p className="mt-1 text-sm text-vt-muted">
-              Elegí cómo continuar. Las acciones de esta versión son locales y no publican ni guardan cambios.
+              Volvé al listado de partidos o abrí la vista pública del resultado.
             </p>
             <div className="mt-5 flex flex-wrap gap-3">
               <Link
@@ -226,24 +351,11 @@ export function PostMatchSummaryPage() {
               </Link>
               <Link
                 className="inline-flex h-10 items-center justify-center rounded-lg border border-vt-border px-4 text-sm font-semibold text-vt-text hover:bg-vt-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
-                to={`/matches/${summary.matchId}/live` as string}
+                to={`/matches/${id}/live` as string}
               >
                 Abrir vista pública
               </Link>
-              <Button
-                aria-describedby="local-review-note"
-                onClick={() => setReviewCompleted(true)}
-                variant="ghost"
-              >
-                {reviewCompleted ? "Revisión finalizada" : "Finalizar revisión"}
-              </Button>
             </div>
-            <p className="mt-4 text-xs text-vt-muted" id="local-review-note">
-              El estado de revisión se mantiene solo en esta sesión; no se persiste ni se envía a un servidor.
-            </p>
-            <p aria-live="polite" className="sr-only" role="status">
-              {reviewCompleted ? "Revisión finalizada solo en esta sesión." : ""}
-            </p>
           </Card>
         </section>
       </div>

@@ -1,6 +1,6 @@
 # Feature: Fase 4 — Integración frontend ↔ backend (RF-13, RF-14, RF-15, RF-17, RF-18)
 
-**Status:** F4-4 cerrado — 490 tests frontend verdes; siguiente F4-5.
+**Status:** F4-5 cerrado — 513 tests frontend verdes; siguiente F4-6.
 **Branch:** `feat/fase-4-integracion-frontend` (desde `main` `88a4499`; issue #139).
 **Fuentes:** `MVP.md` (Fase 4, M4.1..M4.7 y "Listo cuando") · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-13..RF-18, RNF-01/02/04) · frontend actual (fixtures + boundary) · backend F3 en `main`.
 
@@ -91,7 +91,7 @@
 | F4-2 | Auth real: sesión JWT, login/logout/cambio, guards admin/scoring, 401, must-change | S3 | `feat(frontend): integrar autenticacion real` — **hecho** |
 | F4-3 | Público: dashboard, partidos, equipos/jugadores, pizarra WS + fallback + estadísticas | S6 | `feat(frontend): consumir api publica y pizarra en vivo` — **hecho** |
 | F4-4 | Admin: equipos, jugadores, plantel, partidos y alta de planillero contra API | S4 | `feat(frontend): integrar administracion con la api` — **hecho** |
-| F4-5 | Scoring: selección partido, preparación (set/alineación/saque/inicio), puntos y sustituciones | S5 | `feat(frontend): integrar scoring con la api` — pendiente |
+| F4-5 | Scoring: selección partido, preparación (set/alineación/saque/inicio), puntos y sustituciones | S5 | `feat(frontend): integrar scoring con la api` — **hecho** |
 | F4-6 | Ocultar torneos del MVP: navegación/rutas + tests | S7 | `feat(frontend): ocultar torneos fuera del mvp` — pendiente |
 | F4-7 | Cierre: tests/lint/build, golden path, docs y PR | S8 | `docs(fase-4): cerrar integracion frontend` — pendiente |
 
@@ -133,9 +133,9 @@ Regla general: un commit por tarea, tests junto con el código, `cd frontend && 
 
 ### F4-5 — Scoring contra API
 
-- [ ] `PlanilleroPage` selección de partido real (`GET /api/partidos`); `MatchSetupPage` con crear set, alineaciones de ambos equipos (desde plantel API), saque inicial e inicio; `ScoringConsolePage`/`PointEntryPage` con `GET /api/partidos/{id}/equipos`, `GET /api/sets/{id}/equipos/{equipoId}/opciones-punto`, `POST /confirmar-punto`; `PostMatchSummaryPage` con pizarra/estadísticas reales; sustituciones `POST .../sustituciones`.
-- [ ] Mapear enums/labels `TipoFundamento` (`SAQUE|ATAQUE|BLOQUEO|DEFENSA|RECEPCION|ERROR_NO_FORZADO|ERROR_SAQUE`) y posiciones; manejo 409/403/401 y refresco por WS/refetch.
-- [ ] Tests de scoring/preparación/puntos/sustituciones y actualización de suites afectadas.
+- [x] `PlanilleroPage` selección de partido real (`GET /api/partidos`); `MatchSetupPage` con crear set, alineaciones de ambos equipos (desde plantel API), saque inicial e inicio; `ScoringConsolePage`/`PointEntryPage` con `GET /api/partidos/{id}/equipos`, `GET /api/sets/{id}/equipos/{equipoId}/opciones-punto`, `POST /confirmar-punto`; `PostMatchSummaryPage` con pizarra/estadísticas reales; sustituciones `POST .../sustituciones`.
+- [x] Mapear enums/labels `TipoFundamento` (`SAQUE|ATAQUE|BLOQUEO|DEFENSA|RECEPCION|ERROR_NO_FORZADO|ERROR_SAQUE`) y posiciones; manejo 409/403/401 y refresco por WS/refetch.
+- [x] Tests de scoring/preparación/puntos/sustituciones y actualización de suites afectadas.
 
 **Listo cuando:** planillero logueado completa preparación, inicio, puntos y sustituciones contra API; pizarra/estadísticas reflejan los cambios.
 
@@ -162,3 +162,4 @@ Regla general: un commit por tarea, tests junto con el código, `cd frontend && 
 - L3 — 2026-12-28 — F4-2 cerrado: `api/auth.ts` login/logout/changePassword contra backend, sesión persistida con rol del JWT y flag must-change, `http.ts` maneja 401→login y 403 must-change→change-password, guards en router (`exigirAccesoAdmin`/`redirigirSegunSesion`/`exigirSesion`), LoginPage/ChangePasswordPage reales con errores/loading, logout en AdminShell. Tests: 56 archivos / 428 tests, lint y build verdes. Nota: handler 401/403 se registra en main.tsx; `Cancelar` de ChangePasswordPage sigue no-op (fuera de alcance).
 - L4 — 2026-12-28 — F4-3 cerrado: API pública tipada (`equipos`, `jugadores`, `partidos`, `pizarra` tipos/hooks) y Socket de pizarra con backoff 1-2-4-10s + fallback REST/polling; páginas públicas no-torneo (Dashboard, Matches, LiveNow, LiveMatch, Teams/TeamDetail/Roster/Matches/Stats, Players/PlayerDetail) consumen hooks reales sin fixtures; `paginasSinFixtures.test.ts` y tests de WS/fallback/adapters. Cambios compile-followers fuera de alcance: `features/admin/teamList.ts` (movido de public) + 4 páginas admin mínimas para dejar de importar `TeamJourney` con fixture; F4-4 las termina de cablear. `pnpm test` 63 archivos/469 tests, `pnpm lint`/`pnpm build` verdes. Gaps backend registrados para F4-4/5: sin historial por set, rotación pública, agregados por equipo/jugador ni sede/torneo en DTOs.
 - L5 — 2026-12-28 — F4-4 cerrado: capa api admin con mutaciones tipadas + invalidación de cache (equipos CRUD/plantel, jugadores CRUD, crear partido, alta planillero), páginas admin no-torneo migradas a API real sin fixtures (AdminPage, equipos/detalle/plantel/partidos/stats, jugadores, partidos, staff) con loading/error/empty y sin controles falsos; `paginasSinFixtures.test.ts` ampliado a admin. Gaps respetados: sin PUT/DELETE partido, sin listado/edición de staff ni agregados backend (stats derivadas de pizarras). `pnpm test` 64 archivos/490 tests, lint/build verdes.
+- L6 — 2026-12-28 — F4-5 cerrado: `api/scoring.ts` (crear set, alineación, saque inicial, inicio, opciones-punto, confirmar-punto, sustituciones; enums/labels y mutaciones con invalidación); PlanilleroPage, MatchSetupPage (6 titulares por equipo, set/alineación/saque/inicio), ScoringConsolePage (pizarra WS/fallback + modal sustitución + historial sets), PointEntryPage (4 pasos), PlayerSelectionModal y PostMatchSummaryPage consumen API real sin fixtures; tests actualizados + scan fixture-free scoring. `pnpm test` 65 archivos/513 tests, lint/build verdes. Gaps: sin endpoint set actual/historial (console usa `?set=`), sustituciones sin broadcast WS (#122), sin deshacer punto (control retirado), `posicionEnCancha` validada en UI 1–6.
