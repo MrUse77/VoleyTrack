@@ -54,25 +54,49 @@ const apiPartidos = vi.hoisted(() => ({
   useEstadisticasPartido: vi.fn<(...args: any[]) => any>(),
   useEquiposPartido: vi.fn<(...args: any[]) => any>(),
   useInicioPartido: vi.fn<(...args: any[]) => any>(),
+  useCrearPartido: vi.fn<(...args: any[]) => any>(),
 }));
 const apiEquipos = vi.hoisted(() => ({
   useEquipos: vi.fn<(...args: any[]) => any>(),
   useEquipo: vi.fn<(...args: any[]) => any>(),
   usePlantel: vi.fn<(...args: any[]) => any>(),
   usePlanteles: vi.fn<(...args: any[]) => any>(),
+  useCrearEquipo: vi.fn<(...args: any[]) => any>(),
+  useEditarEquipo: vi.fn<(...args: any[]) => any>(),
+  useEliminarEquipo: vi.fn<(...args: any[]) => any>(),
+  useAsignarJugador: vi.fn<(...args: any[]) => any>(),
+  useEditarMiembro: vi.fn<(...args: any[]) => any>(),
+  useDesasignarJugador: vi.fn<(...args: any[]) => any>(),
+  posiciones: [
+    { value: "ARMADOR", label: "Armador" },
+    { value: "PUNTA_RECEPTOR", label: "Punta receptor" },
+    { value: "OPUESTO", label: "Opuesto" },
+    { value: "CENTRAL", label: "Central" },
+    { value: "LIBERO", label: "Líbero" },
+  ],
+  etiquetaPosicion: (posicion: string) =>
+    ({ ARMADOR: "Armador", PUNTA_RECEPTOR: "Punta receptor", OPUESTO: "Opuesto", CENTRAL: "Central", LIBERO: "Líbero" })[posicion] ?? posicion,
 }));
 const apiJugadores = vi.hoisted(() => ({
   useJugadores: vi.fn<(...args: any[]) => any>(),
   useJugador: vi.fn<(...args: any[]) => any>(),
+  useCrearJugador: vi.fn<(...args: any[]) => any>(),
+  useEditarJugador: vi.fn<(...args: any[]) => any>(),
+  useEliminarJugador: vi.fn<(...args: any[]) => any>(),
 }));
 const apiPizarra = vi.hoisted(() => ({
   usePizarraEnVivo: vi.fn<(...args: any[]) => any>(),
+}));
+// El alta de planilleros también es capa de datos.
+const apiUsuarios = vi.hoisted(() => ({
+  useCrearPlanillero: vi.fn<(...args: any[]) => any>(),
 }));
 
 vi.mock("./api/partidos", () => apiPartidos);
 vi.mock("./api/equipos", () => apiEquipos);
 vi.mock("./api/jugadores", () => apiJugadores);
 vi.mock("./api/pizarra", () => apiPizarra);
+vi.mock("./api/usuarios", () => apiUsuarios);
 
 function crearJwt(carga: Record<string, unknown>): string {
   const codificar = (valor: string) =>
@@ -205,6 +229,21 @@ describe("router", () => {
           })
         : { data: undefined, isPending: false, error: new Error("Jugador inexistente") };
     });
+
+    // Las mutaciones de administración son dobles inactivos: las pantallas
+    // solo las reciben para llamarlas en sus envíos.
+    const mutacionInactiva = () => ({ mutate: vi.fn(), isPending: false });
+    apiEquipos.useCrearEquipo.mockImplementation(mutacionInactiva);
+    apiEquipos.useEditarEquipo.mockImplementation(mutacionInactiva);
+    apiEquipos.useEliminarEquipo.mockImplementation(mutacionInactiva);
+    apiEquipos.useAsignarJugador.mockImplementation(mutacionInactiva);
+    apiEquipos.useEditarMiembro.mockImplementation(mutacionInactiva);
+    apiEquipos.useDesasignarJugador.mockImplementation(mutacionInactiva);
+    apiJugadores.useCrearJugador.mockImplementation(mutacionInactiva);
+    apiJugadores.useEditarJugador.mockImplementation(mutacionInactiva);
+    apiJugadores.useEliminarJugador.mockImplementation(mutacionInactiva);
+    apiPartidos.useCrearPartido.mockImplementation(mutacionInactiva);
+    apiUsuarios.useCrearPlanillero.mockImplementation(mutacionInactiva);
 
     // La sesión en vivo espejo toma las identidades del último partido pedido.
     let ultimoPartido: (typeof partidosEspejo)[number] | undefined;
@@ -648,20 +687,28 @@ describe("router", () => {
     });
 
     expect(window.location.pathname).toBe("/admin/staff/register");
-    // The design's staff screen is the table plus the create/edit dialog on one page, so the
-    // old register-only assertion moves onto what the screen now renders.
+    // Con el alta real de planilleros la pantalla no muestra filas fingidas:
+    // el backend todavía no publica listado del staff, y lo que muestra es el
+    // estado explícito más la acción de alta.
     expect(container.textContent).toContain("Staff & gestión");
-    expect(container.textContent).toContain(ADMIN.staff[0].fullName);
     expect(container.textContent).toContain("+ Nuevo integrante");
+    expect(container.textContent).toContain("Sin planilleros registrados");
 
-    // The dialog's own search contract: `?editar=<id>` opens it on the record.
+    // The dialog's own search contract: `?nuevo=1` opens the real alta. El
+    // `?editar=` del prototipo no tiene registro que editar (no hay listado):
+    // se ignora en lugar de fingir el modo.
     await act(async () => {
-      await router.navigate({ to: "/admin/staff/register", search: { editar: ADMIN.staff[0].id } });
+      await router.navigate({ to: "/admin/staff/register", search: { nuevo: true } });
     });
 
-    expect(window.location.search).toBe(`?editar=${ADMIN.staff[0].id}`);
+    expect(window.location.search).toBe("?nuevo=true");
     expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(container.textContent).toContain("Editar integrante");
+    expect(container.textContent).toContain("Nuevo planillero");
+
+    await act(async () => {
+      await router.navigate({ to: "/admin/staff/register", search: { editar: "x" } });
+    });
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
 
     await act(async () => root.unmount());
     container.remove();
@@ -795,7 +842,7 @@ describe("router", () => {
 
     expect(window.location.pathname).toBe("/admin/matches");
     expect(container.textContent).toContain("Consulta la programación y gestiona los partidos creados.");
-    expect(container.textContent).toContain(ADMIN.matches[0].homeTeamName);
+    expect(container.textContent).toContain(Object.values(PUBLIC_MATCHES).flat()[0].homeTeamName);
 
     await act(async () => root.unmount());
     container.remove();
@@ -813,7 +860,7 @@ describe("router", () => {
 
     expect(window.location.pathname).toBe("/admin/teams");
     expect(container.textContent).toContain("Listado de equipos. Seleccioná un equipo para ver su detalle.");
-    expect(container.textContent).toContain(ADMIN.teams[0].name);
+    expect(container.textContent).toContain(PUBLIC_TEAMS[0].name);
 
     await act(async () => root.unmount());
     container.remove();
@@ -932,8 +979,10 @@ describe("router", () => {
     });
 
     expect(window.location.pathname).toBe("/admin/players");
-    expect(container.textContent).toContain("Jugadores registrados, con su equipo, posición, altura y puntos.");
-    expect(container.textContent).toContain(ADMIN.players[0].fullName);
+    expect(container.textContent).toContain("Jugadores del catálogo, con su equipo y posición cuando están asignados.");
+    expect(container.textContent).toContain(
+      PUBLIC_PLAYERS[0].fullName.split(" ").slice(1).join(" ") || PUBLIC_PLAYERS[0].fullName,
+    );
 
     await act(async () => root.unmount());
     container.remove();

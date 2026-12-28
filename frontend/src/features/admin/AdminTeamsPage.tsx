@@ -1,5 +1,8 @@
+import { useMemo, useState } from "react";
+import { useEquipos, usePlanteles } from "../../api/equipos";
+import { usePartidos, usePizarras } from "../../api/partidos";
+import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
-import { useState } from "react";
 import { Button } from "../../components/primitives/Button";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
 import { Card, CardBody } from "../../components/primitives/Card";
@@ -7,52 +10,38 @@ import { DataTable, type DataTableColumn } from "../../components/primitives/Dat
 import { EmptyState } from "../../components/primitives/EmptyState";
 import { Field, fieldControlClasses } from "../../components/primitives/Field";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { ADMIN } from "../../fixtures";
-import { teamListExtras } from "./teamList";
+import { ErrorState, LoadingState, StateBoundary } from "../../components/states/StateBoundary";
+import { recordEtiqueta, recordPorEquipo, type ResultadoPorEquipo } from "../public/datosPublicos";
 
 /**
  * Design: frontend/design/html/voleytrack-admin-equipos.html — the `teams` view is a
  * `.page-head` ("Equipos") whose actions are a `Filtros` toggle and the accent
  * "Crear equipo" link, a collapsible `.card` filter panel (`#teams-filter-panel`: a
- * "Buscar por nombre" search, a "Torneo" select, the `#team-results-count` aria-live line and
+ * "Buscar por nombre" search, the `#team-results-count` aria-live line and
  * "Limpiar filtros"), and a `.table-wrap` whose columns are `Equipo | Torneo | Jugadores |
  * PG / PP` (its `PG / PP` header is marked `.num`). An empty result swaps the table for the
  * design's `#teams-empty-state` status card.
  *
- * Three departures from the prototype, each forced by the data rather than chosen:
- * 1. The design's rows are `tr[onclick]`; an anchor is the same destination with link
- *    semantics instead of a click handler on a row, which is the call the public teams list
- *    already made.
- * 2. The design's row actions do not exist: its row IS the link to the team detail, so the
- *    app's hand-rolled `Ver` / `Editar` / `Borrar` buttons and their view-local removal are
- *    gone. Editing has a real destination (the detail's "Editar equipo" action), which is the
- *    design's own entry point for it.
- * 3. The design's "Torneo" filter and its two derived columns read `teamListExtras`; when no
- *    admin team row carries a tournament, the select is not rendered at all rather than
- *    shipped as a control whose only option is the current value.
+ * Los datos reales (M4.4): el listado es el catálogo del backend con la cantidad real de
+ * integrantes por plantel y el récord derivado de las pizarras de los partidos finalizados
+ * (el mismo cálculo del listado público, para que las dos listas no discrepen).
  *
- * Fixture gap, not a design choice: `ADMIN.teams` carries no tournament assignment and no
- * record, so both columns print an em dash until the fixture gains them (see
- * `src/fixtures/admin.ts`).
+ * Departures recorded before, kept here:
+ * 1. The design's rows are `tr[onclick]`; an anchor is the same destination with link
+ *    semantics instead of a click handler on a row.
+ * 2. The design's "Torneo" filter and column have no real dimension in the MVP: the filter
+ *    select is not rendered rather than shipped with a control whose only option is the
+ *    current value, and the column prints an em dash.
+ * 3. La baja y la edición del equipo viven en su pantalla de detalle (el registro existe
+ *    ahí), así que la fila no agrega acciones que el diseño no declara.
  */
 type AdminTeamRow = Readonly<{
   id: string;
   name: string;
-  city: string;
   tournamentName: string | null;
-  playerCount: number;
+  playerCount: number | null;
   record: string | null;
 }>;
-
-function adminTeamRows(): readonly AdminTeamRow[] {
-  return ADMIN.teams.map((team) => ({
-    id: team.id,
-    name: team.name,
-    city: team.city,
-    playerCount: team.playerCount,
-    ...teamListExtras(team.id, team.name),
-  }));
-}
 
 /** The design's own `normalizeSearch`: strip accents, lower-case, trim. */
 function normalizeSearch(value: string): string {
@@ -63,22 +52,40 @@ function normalizeSearch(value: string): string {
     .trim();
 }
 
-const allTournaments = "";
-
 export function AdminTeamsPage() {
-  const rows = adminTeamRows();
+  const equiposConsulta = useEquipos();
+  const partidosConsulta = usePartidos();
+  const equipos = useMemo(() => equiposConsulta.data ?? [], [equiposConsulta.data]);
+  const ids = useMemo(() => equipos.map((equipo) => equipo.id), [equipos]);
+  const planteles = usePlanteles(ids);
+
+  const partidos = useMemo(() => partidosConsulta.data ?? [], [partidosConsulta.data]);
+  const finalizados = useMemo(
+    () => partidos.filter((partido) => partido.estado === "FINALIZADO"),
+    [partidos],
+  );
+  const pizarrasFinalizados = usePizarras(finalizados.map((partido) => partido.id));
+  const pizarrasListas = pizarrasFinalizados.every((resultado) => resultado.data !== undefined);
+  const records: Map<string, ResultadoPorEquipo> = pizarrasListas
+    ? recordPorEquipo(finalizados, pizarrasFinalizados.map((resultado) => resultado.data))
+    : new Map();
+
+  const error = equiposConsulta.error ?? partidosConsulta.error;
+  const cargando = equiposConsulta.isPending || partidosConsulta.isPending;
+
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [nameQuery, setNameQuery] = useState("");
-  const [tournament, setTournament] = useState(allTournaments);
 
-  const tournamentOptions = [
-    ...new Set(rows.flatMap((row) => (row.tournamentName ? [row.tournamentName] : []))),
-  ];
+  const rows: AdminTeamRow[] = equipos.map((equipo, indice) => ({
+    id: equipo.id,
+    name: equipo.nombreClub,
+    tournamentName: null,
+    playerCount: planteles[indice]?.data?.length ?? null,
+    record: recordEtiqueta(records.get(equipo.id)),
+  }));
   const normalizedQuery = normalizeSearch(nameQuery);
   const visibleRows = rows.filter(
-    (row) =>
-      (!normalizedQuery || normalizeSearch(row.name).includes(normalizedQuery)) &&
-      (tournament === allTournaments || row.tournamentName === tournament),
+    (row) => !normalizedQuery || normalizeSearch(row.name).includes(normalizedQuery),
   );
 
   const columns: DataTableColumn<AdminTeamRow>[] = [
@@ -91,118 +98,113 @@ export function AdminTeamsPage() {
           to={`/admin/teams/${row.id}` as string}
         >
           {row.name}
-          {/* Design: the cell is `<b>Name</b> <small>· SJ</small>`; the app's fixture stores
-              the full city name, so abbreviating it would drop information. */}
-          <small className="font-normal text-vt-muted"> · {row.city}</small>
         </Link>
       ),
     },
-    { header: "Torneo", key: "tournamentName", render: (row) => row.tournamentName ?? "—" },
-    { header: "Jugadores", key: "playerCount" },
+    // El torneo del diseño no tiene dimensión real en el MVP: la fila conserva su
+    // tratamiento con la raya.
+    { header: "Torneo", key: "tournamentName", render: () => "—" },
+    { header: "Jugadores", key: "playerCount", render: (row) => row.playerCount ?? "—" },
     { header: "PG / PP", key: "record", numeric: true, render: (row) => row.record ?? "—" },
   ];
 
   return (
-    <div>
-      <PageHeader
-        actions={
+    <StateBoundary>
+      <div>
+        <PageHeader
+          actions={
+            <>
+              <button
+                aria-controls="teams-filter-panel"
+                aria-expanded={isFilterOpen}
+                className={buttonClasses("surface")}
+                onClick={() => setIsFilterOpen((current) => !current)}
+                type="button"
+              >
+                Filtros
+              </button>
+              <Link className={buttonClasses("primary")} to={"/admin/teams/create" as string}>
+                Crear equipo
+              </Link>
+            </>
+          }
+          className="mb-[22px]"
+          description="Listado de equipos. Seleccioná un equipo para ver su detalle."
+          title="Equipos"
+        />
+
+        {error ? (
           <>
-            <button
-              aria-controls="teams-filter-panel"
-              aria-expanded={isFilterOpen}
-              className={buttonClasses("surface")}
-              onClick={() => setIsFilterOpen((current) => !current)}
-              type="button"
-            >
-              Filtros
-            </button>
-            <Link className={buttonClasses("primary")} to={"/admin/teams/create" as string}>
-              Crear equipo
-            </Link>
+            <ErrorState />
+            <p className="mt-3 text-center text-[13px] text-vt-danger">{extraerMensaje(error)}</p>
           </>
-        }
-        className="mb-[22px]"
-        description="Listado de equipos. Seleccioná un equipo para ver su detalle."
-        title="Equipos"
-      />
-
-      {/* Design: `#teams-filter-panel` is a `.card` that starts `hidden` and is toggled by
-          `#teams-filter-button` through `aria-expanded`; it stays in the DOM so
-          `aria-controls` always resolves. */}
-      <Card
-        aria-label="Filtros del listado de equipos"
-        className="mb-4"
-        hidden={!isFilterOpen}
-        id="teams-filter-panel"
-        padded={false}
-      >
-        <CardBody data-testid="teams-filter-card-body">
-          {/* Design: the filter panel uses the same `.form-grid` as every other admin form
-              (voleytrack-admin.css:175) — two columns. */}
-          <div className="grid gap-[18px] min-[901px]:grid-cols-2">
-            <Field id="team-name-filter" label="Buscar por nombre">
-              <input
-                autoComplete="off"
-                className={fieldControlClasses}
-                onChange={(event) => setNameQuery(event.target.value)}
-                placeholder="Ej.: Ciudad Vóley"
-                type="search"
-                value={nameQuery}
-              />
-            </Field>
-            {tournamentOptions.length > 0 ? (
-              <Field id="team-tournament-filter" label="Torneo">
-                <select
-                  className={fieldControlClasses}
-                  onChange={(event) => setTournament(event.target.value)}
-                  value={tournament}
-                >
-                  <option value={allTournaments}>Todos los torneos</option>
-                  {tournamentOptions.map((option) => (
-                    <option key={option} value={option}>{option}</option>
-                  ))}
-                </select>
-              </Field>
-            ) : null}
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p
-              aria-live="polite"
-              className="m-0 text-[12px] text-vt-muted"
-              id="team-results-count"
+        ) : cargando ? (
+          <LoadingState />
+        ) : (
+          <>
+            {/* Design: `#teams-filter-panel` is a `.card` that starts `hidden` and is toggled by
+                `#teams-filter-button` through `aria-expanded`; it stays in the DOM so
+                `aria-controls` always resolves. */}
+            <Card
+              aria-label="Filtros del listado de equipos"
+              className="mb-4"
+              hidden={!isFilterOpen}
+              id="teams-filter-panel"
+              padded={false}
             >
-              {visibleRows.length} {visibleRows.length === 1 ? "equipo" : "equipos"}
-            </p>
-            <Button
-              onClick={() => {
-                setNameQuery("");
-                setTournament(allTournaments);
-              }}
-              variant="ghost"
-            >
-              Limpiar filtros
-            </Button>
-          </div>
-        </CardBody>
-      </Card>
+              <CardBody data-testid="teams-filter-card-body">
+                {/* Design: the filter panel uses the same `.form-grid` as every other admin form
+                    (voleytrack-admin.css:175) — two columns. */}
+                <div className="grid gap-[18px] min-[901px]:grid-cols-2">
+                  <Field id="team-name-filter" label="Buscar por nombre">
+                    <input
+                      autoComplete="off"
+                      className={fieldControlClasses}
+                      onChange={(event) => setNameQuery(event.target.value)}
+                      placeholder="Ej.: Ciudad Vóley"
+                      type="search"
+                      value={nameQuery}
+                    />
+                  </Field>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <p
+                    aria-live="polite"
+                    className="m-0 text-[12px] text-vt-muted"
+                    id="team-results-count"
+                  >
+                    {visibleRows.length} {visibleRows.length === 1 ? "equipo" : "equipos"}
+                  </p>
+                  <Button
+                    onClick={() => setNameQuery("")}
+                    variant="ghost"
+                  >
+                    Limpiar filtros
+                  </Button>
+                </div>
+              </CardBody>
+            </Card>
 
-      {visibleRows.length === 0 ? (
-        <Card padded={false}>
-          {/* Design: `#teams-empty-state` copy, word for word. */}
-          <EmptyState
-            description="Prueba con otro nombre o seleccioná un torneo diferente."
-            title="No se encontraron equipos"
-          />
-        </Card>
-      ) : (
-        <section aria-label="Listado de equipos">
-          <DataTable
-            columns={columns}
-            getRowKey={(row) => row.id}
-            rows={[...visibleRows]}
-          />
-        </section>
-      )}
-    </div>
+            {visibleRows.length === 0 ? (
+              <Card padded={false}>
+                {/* Design: `#teams-empty-state` copy, word for word. */}
+                <EmptyState
+                  description="Prueba con otro nombre o creá un equipo nuevo."
+                  title="No se encontraron equipos"
+                />
+              </Card>
+            ) : (
+              <section aria-label="Listado de equipos">
+                <DataTable
+                  columns={columns}
+                  getRowKey={(row) => row.id}
+                  rows={[...visibleRows]}
+                />
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </StateBoundary>
   );
 }

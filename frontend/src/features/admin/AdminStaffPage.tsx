@@ -1,61 +1,63 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useCrearPlanillero, type PlanilleroCreadoDTO } from "../../api/usuarios";
+import { extraerMensaje } from "../../api/types";
 import { Button } from "../../components/primitives/Button";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
+import { Card } from "../../components/primitives/Card";
 import { DataTable, type DataTableColumn } from "../../components/primitives/DataTable";
+import { EmptyState } from "../../components/primitives/EmptyState";
 import { Field, fieldControlClasses } from "../../components/primitives/Field";
 import { Modal } from "../../components/primitives/Modal";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { ADMIN, type AdminStaffFixture } from "../../fixtures";
 
 /**
  * Design: frontend/design/html/voleytrack-admin-gestion.html — one screen holds the staff
- * `.table-wrap` (Staff | Rol | Email | Torneo | action) and the create/edit dialog
- * (`newStaff()` and `editStaff(...)` both open `#staff-overlay`, the same modal), plus the
- * `.page-head` action "+ Nuevo integrante". The app's route was register-only, so the screen
- * is now the design's: table first, one modal for both create and edit.
+ * `.table-wrap` and the create dialog (`newStaff()` opens `#staff-overlay`), plus the
+ * `.page-head` action "+ Nuevo integrante".
  *
- * The design's row action is spelled with prototype inline styles
- * (`style="height:30px;font-size:11px"`); its intent - a control smaller than the 40px
- * `.btn` - is the modelled `sm` button size (32px/12px) rather than a raw 30px one-off.
+ * Los datos reales (M4.4): el backend expone solo el alta de planilleros
+ * (POST /usuarios/planilleros, ADMIN): no hay listado, edición ni baja del staff, así que la
+ * tabla del diseño no puede fingir registros existentes y el modal de edición del prototipo
+ * no tiene qué editar. Lo que la pantalla muestra con honestidad es:
  *
- * The design gives each staff row a `Torneo` and the modal a "Torneo asignado" select whose
- * options are its prototype competitions plus `Todos`; the app derives the options from the
- * real tournament fixture and keeps the design's `Todos` choice.
+ * 1. el estado explícito de que el listado no está disponible desde el backend;
+ * 2. el registro de los planilleros creados en esta sesión (datos reales, de la sesión);
+ * 3. la clave temporal del alta mostrada una sola vez, con el aviso de que no vuelve a
+ *    mostrarse y que obliga a cambiarla en el primer ingreso.
+ *
+ * El formulario mapea los cinco campos del `PlanilleroDTO` del backend (nombre, apellido,
+ * dni, telefono, email). Los roles y el torneo asignado del prototipo no tienen
+ * contrapartida en el backend, así que el diálogo se queda con la identidad y el contacto.
+ * Los errores 400 (validación), 409 (email o dni duplicado), 403 (rol) y 401 (sesión) se
+ * muestran con el mensaje del backend.
  */
-type StaffRole = "scorer" | "referee";
-
-type StaffRecord = AdminStaffFixture;
+type FilaStaff = PlanilleroCreadoDTO & { fullName: string };
 
 type StaffForm = {
+  apellido: string;
+  dni: string;
   email: string;
-  fullName: string;
-  role: StaffRole;
-  tournamentLabel: string;
+  nombre: string;
+  telefono: string;
 };
 
 type StaffErrors = Partial<Record<keyof StaffForm, string>>;
 
-const roleOptions: readonly { label: string; value: StaffRole }[] = [
-  { label: "Planillero", value: "scorer" },
-  { label: "Árbitro", value: "referee" },
-];
-
-/** The design's "Todos" choice (`<option>Todos</option>`) after the real tournaments. */
-const allTournamentsLabel = "Todos";
-
 const fieldIds = {
+  apellido: "staff-apellido",
+  dni: "staff-dni",
   email: "staff-email",
-  fullName: "staff-full-name",
-  role: "staff-role",
-  tournamentLabel: "staff-tournament",
+  nombre: "staff-nombre",
+  telefono: "staff-telefono",
 } as const;
 
 const initialForm: StaffForm = {
+  apellido: "",
+  dni: "",
   email: "",
-  fullName: "",
-  role: "scorer",
-  tournamentLabel: ADMIN.tournaments[0]?.name ?? allTournamentsLabel,
+  nombre: "",
+  telefono: "",
 };
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -63,9 +65,10 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function validateStaffForm(form: StaffForm): StaffErrors {
   const errors: StaffErrors = {};
 
-  if (!form.fullName.trim()) {
-    errors.fullName = "Ingresá el nombre completo.";
-  }
+  if (!form.nombre.trim()) errors.nombre = "Ingresá el nombre.";
+  if (!form.apellido.trim()) errors.apellido = "Ingresá el apellido.";
+  if (!form.dni.trim()) errors.dni = "Ingresá el DNI.";
+  if (!form.telefono.trim()) errors.telefono = "Ingresá el teléfono.";
 
   if (!form.email.trim()) {
     errors.email = "Ingresá el email.";
@@ -76,50 +79,23 @@ function validateStaffForm(form: StaffForm): StaffErrors {
   return errors;
 }
 
-function roleLabel(role: string): string {
-  return roleOptions.find((option) => option.value === role)?.label ?? role;
-}
-
-function staffFormOf(member: StaffRecord): StaffForm {
-  const role = roleOptions.some((option) => option.value === member.role)
-    ? (member.role as StaffRole)
-    : "scorer";
-
-  return {
-    email: member.email,
-    fullName: member.fullName,
-    role,
-    tournamentLabel: member.tournamentLabel,
-  };
-}
-
 /**
- * `Field` renders an optional hint and an optional error as two separate slots, so the old
- * single-message field has to choose one: passing both would put two ids in
- * `aria-describedby`. The error keeps its `role="alert"` wrapper, and `Field` derives
- * `aria-invalid` from `error` being present.
+ * `Field` renders an optional hint and an optional error as two separate slots, so a field
+ * with both has to choose one: passing both would put two ids in `aria-describedby`. The
+ * error keeps its `role="alert"` wrapper, and `Field` derives `aria-invalid` from `error`
+ * being present.
  */
 function feedbackProps(error: string | undefined, hint: string): { error?: ReactNode; hint?: ReactNode } {
   return error ? { error: <span role="alert">{error}</span> } : { hint };
 }
 
-type StaffFormModalProps = {
-  member: StaffRecord | null;
-  onClose: () => void;
-  onSave: (form: StaffForm) => void;
-  tournamentOptions: readonly string[];
-};
-
-/**
- * The design's `#staff-overlay`. It is mounted only while the route's search asks for it
- * (`?nuevo=1` or `?editar=<id>`), so its fields start from the record being edited and reset
- * for the next open instead of carrying the previous draft over.
- */
-function StaffFormModal({ member, onClose, onSave, tournamentOptions }: StaffFormModalProps) {
-  const [form, setForm] = useState<StaffForm>(member ? staffFormOf(member) : initialForm);
+function StaffFormModal({ onClose, onCreado }: { onClose: () => void; onCreado: (creado: PlanilleroCreadoDTO) => void }) {
+  const [form, setForm] = useState<StaffForm>(initialForm);
   const [errors, setErrors] = useState<StaffErrors>({});
+  const [errorDePedido, setErrorDePedido] = useState<string | null>(null);
+  const crear = useCrearPlanillero();
 
-  const updateField = <Field extends keyof StaffForm>(field: Field, value: StaffForm[Field]) => {
+  const updateField = <Field extends keyof StaffForm>(field: Field, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => {
       if (!current[field]) return current;
@@ -128,6 +104,7 @@ function StaffFormModal({ member, onClose, onSave, tournamentOptions }: StaffFor
       delete nextErrors[field];
       return nextErrors;
     });
+    setErrorDePedido(null);
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -141,50 +118,111 @@ function StaffFormModal({ member, onClose, onSave, tournamentOptions }: StaffFor
       return;
     }
 
-    onSave(form);
+    setErrorDePedido(null);
+    crear.mutate(
+      {
+        apellido: form.apellido.trim(),
+        dni: form.dni.trim(),
+        email: form.email.trim(),
+        nombre: form.nombre.trim(),
+        telefono: form.telefono.trim(),
+      },
+      {
+        onSuccess: (creado) => {
+          onCreado(creado);
+          onClose();
+        },
+        onError: (causa) => setErrorDePedido(extraerMensaje(causa, "No se pudo registrar el planillero.")),
+      },
+    );
   };
 
   return (
     <Modal
       closeLabel="Cerrar"
-      description={member ? member.email : "Alta de un miembro del staff"}
+      description="Alta de un planillero: recibe una clave temporal obligatoria de cambio."
       footer={
         <>
           <Button onClick={onClose} type="button" variant="ghost">
             Cancelar
           </Button>
-          <Button form="staff-form" type="submit">
-            {member ? "Guardar cambios" : "Guardar integrante"}
+          <Button disabled={crear.isPending} form="staff-form" type="submit">
+            Guardar integrante
           </Button>
         </>
       }
       isOpen
       onClose={onClose}
-      title={member ? "Editar integrante" : "Nuevo integrante"}
+      title="Nuevo planillero"
     >
       {/* Design: voleytrack-admin.css:175-178 `.form-grid` (two columns, 18px gap, `.full`
           spanning both) with a `.field` per control. */}
       <form className="grid gap-[18px] min-[901px]:grid-cols-2" id="staff-form" noValidate onSubmit={handleSubmit}>
         <Field
-          className="col-span-full"
-          id={fieldIds.fullName}
-          label="Nombre completo"
-          {...feedbackProps(errors.fullName, "Nombre y apellido de la persona.")}
+          error={errors.nombre}
+          id={fieldIds.nombre}
+          label="Nombre"
+          {...feedbackProps(errors.nombre, "Nombre de pila.")}
         >
           <input
-            autoComplete="name"
+            autoComplete="given-name"
             className={fieldControlClasses}
-            name="fullName"
-            onChange={(event) => updateField("fullName", event.target.value)}
-            placeholder="Ej: Ana Peralta"
+            name="nombre"
+            onChange={(event) => updateField("nombre", event.target.value)}
+            placeholder="Ej: Ana"
             required
-            value={form.fullName}
+            value={form.nombre}
           />
         </Field>
         <Field
+          id={fieldIds.apellido}
+          label="Apellido"
+          {...feedbackProps(errors.apellido, "Apellido de la persona.")}
+        >
+          <input
+            autoComplete="family-name"
+            className={fieldControlClasses}
+            name="apellido"
+            onChange={(event) => updateField("apellido", event.target.value)}
+            placeholder="Ej: Peralta"
+            required
+            value={form.apellido}
+          />
+        </Field>
+        <Field
+          id={fieldIds.dni}
+          label="DNI"
+          {...feedbackProps(errors.dni, "Documento sin puntos.")}
+        >
+          <input
+            className={fieldControlClasses}
+            inputMode="numeric"
+            name="dni"
+            onChange={(event) => updateField("dni", event.target.value)}
+            placeholder="Ej: 30123456"
+            required
+            value={form.dni}
+          />
+        </Field>
+        <Field
+          id={fieldIds.telefono}
+          label="Teléfono"
+          {...feedbackProps(errors.telefono, "Contacto directo.")}
+        >
+          <input
+            className={fieldControlClasses}
+            name="telefono"
+            onChange={(event) => updateField("telefono", event.target.value)}
+            placeholder="Ej: 3415551234"
+            required
+            value={form.telefono}
+          />
+        </Field>
+        <Field
+          className="col-span-full"
           id={fieldIds.email}
           label="Email"
-          {...feedbackProps(errors.email, "correo@ejemplo.com")}
+          {...feedbackProps(errors.email, "Será su usuario para ingresar.")}
         >
           <input
             autoComplete="email"
@@ -197,113 +235,53 @@ function StaffFormModal({ member, onClose, onSave, tournamentOptions }: StaffFor
             value={form.email}
           />
         </Field>
-        <Field id={fieldIds.role} label="Rol">
-          <select
-            className={fieldControlClasses}
-            name="role"
-            onChange={(event) => updateField("role", event.target.value as StaffRole)}
-            value={form.role}
-          >
-            {roleOptions.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
-        </Field>
-        <Field className="col-span-full" id={fieldIds.tournamentLabel} label="Torneo asignado">
-          <select
-            className={fieldControlClasses}
-            name="tournamentLabel"
-            onChange={(event) => updateField("tournamentLabel", event.target.value)}
-            value={form.tournamentLabel}
-          >
-            {tournamentOptions.map((name) => (
-              <option key={name} value={name}>{name}</option>
-            ))}
-          </select>
-        </Field>
+        {errorDePedido ? (
+          <p aria-live="assertive" className="col-span-full m-0 text-[13px] font-semibold text-vt-danger" role="alert">
+            {errorDePedido}
+          </p>
+        ) : null}
       </form>
     </Modal>
   );
 }
 
 export function AdminStaffPage() {
-  const [staff, setStaff] = useState<readonly StaffRecord[]>([...ADMIN.staff]);
-  const [feedback, setFeedback] = useState<string | null>(null);
-  const { search } = useLocation() as { search: Record<string, unknown> };
+  const location = useLocation() as { search: Record<string, unknown> };
   const navigate = useNavigate();
+  // Registro de la sesión: datos reales de los altas de esta sesión, porque el
+  // backend todavía no publica un listado del staff.
+  const [creados, setCreados] = useState<readonly PlanilleroCreadoDTO[]>([]);
+  // La clave temporal se muestra una sola vez: guardarla en pantalla más allá
+  // del alta invitaría a tratarla como persistente.
+  const [claveMostrada, setClaveMostrada] = useState<{ email: string; password: string } | null>(null);
+  // El diálogo se abre por el contrato de la ruta (`?nuevo=1`) y también por el
+  // botón; cerrarlo vuelve al estado base de la URL y limpia el estado local.
+  const [abiertoPorBoton, setAbiertoPorBoton] = useState(false);
+  // Un cierre explícito manda sobre la URL aún pendiente de refrescarse.
+  const [cerrado, setCerrado] = useState(false);
 
-  const editingId = typeof search.editar === "string" ? search.editar : null;
-  const editing = editingId ? staff.find((member) => member.id === editingId) ?? null : null;
-  const isOpen = editing !== null || search.nuevo === true;
-
-  const tournamentOptions = [
-    ...ADMIN.tournaments.map((tournament) => tournament.name),
-    allTournamentsLabel,
-  ];
+  const isOpen = !cerrado && (searchPideDialogo(location.search) || abiertoPorBoton);
 
   const closeModal = () => {
+    setAbiertoPorBoton(false);
+    setCerrado(true);
     navigate({ to: "/admin/staff/register", search: {} });
   };
 
-  const openEdit = (member: StaffRecord) => {
-    navigate({ to: "/admin/staff/register", search: { editar: member.id } });
+  const alCreado = (creado: PlanilleroCreadoDTO) => {
+    setCreados((current) => [...current, creado]);
+    setClaveMostrada({ email: creado.email, password: creado.passwordTemporal });
   };
 
-  const save = (form: StaffForm) => {
-    const fullName = form.fullName.trim();
-
-    if (editing) {
-      setStaff((current) =>
-        current.map((member) =>
-          member.id === editing.id
-            ? { ...member, ...form, fullName, roleLabel: roleLabel(form.role) }
-            : member,
-        ),
-      );
-      setFeedback(`Integrante "${fullName}" actualizado solo en esta vista. No se enviaron datos al servidor.`);
-    } else {
-      setStaff((current) => [
-        ...current,
-        {
-          email: form.email.trim(),
-          fullName,
-          id: `staff-local-${current.length + 1}`,
-          role: form.role,
-          roleLabel: roleLabel(form.role),
-          status: "active",
-          statusLabel: "Activo",
-          tournamentLabel: form.tournamentLabel,
-        },
-      ]);
-      setFeedback(`Integrante "${fullName}" agregado solo en esta vista. No se enviaron datos al servidor.`);
-    }
-
-    closeModal();
-  };
-
-  const columns: DataTableColumn<StaffRecord>[] = [
+  const columns: DataTableColumn<FilaStaff>[] = [
     {
       header: "Staff",
       key: "fullName",
-      render: (member) => <b className="font-bold text-vt-text">{member.fullName}</b>,
+      render: (creado) => <b className="font-bold text-vt-text">{creado.fullName}</b>,
     },
-    { header: "Rol", key: "roleLabel" },
     { header: "Email", key: "email" },
-    { header: "Torneo", key: "tournamentLabel" },
-    {
-      header: "Acciones",
-      key: "id",
-      render: (member) => (
-        <button
-          aria-label={`Editar ${member.fullName}`}
-          className={buttonClasses("surface", "sm")}
-          onClick={() => openEdit(member)}
-          type="button"
-        >
-          Editar
-        </button>
-      ),
-    },
+    { header: "DNI", key: "dni" },
+    { header: "Teléfono", key: "telefono" },
   ];
 
   return (
@@ -312,39 +290,63 @@ export function AdminStaffPage() {
         actions={
           <button
             className={buttonClasses("primary")}
-            onClick={() => navigate({ to: "/admin/staff/register", search: { nuevo: true } })}
+            onClick={() => {
+              setAbiertoPorBoton(true);
+              setCerrado(false);
+              navigate({ to: "/admin/staff/register", search: { nuevo: true } });
+            }}
             type="button"
           >
             + Nuevo integrante
           </button>
         }
-        description="Gestión del staff: planilleros y árbitros."
+        description="Alta de planilleros con clave temporal. El backend todavía no publica listado, edición ni baja del staff."
         title="Staff & gestión"
       />
 
-      {feedback ? (
-        <p
-          aria-live="polite"
-          className="rounded-xl border border-vt-border bg-vt-background px-[14px] py-3 text-[13px] font-bold text-vt-text"
-          role="status"
-        >
-          {feedback}
-        </p>
+      {claveMostrada ? (
+        <Card padded={false}>
+          <div className="p-[18px]" data-testid="staff-password-reveal">
+            <p className="m-0 font-mono text-[9px] font-extrabold uppercase tracking-[0.08em] text-vt-muted">
+              CLAVE TEMPORAL · SE MUESTRA UNA SOLA VEZ
+            </p>
+            <p className="mb-0 mt-1 text-[13px] text-vt-text">
+              Para <b>{claveMostrada.email}</b>:{" "}
+              <code className="rounded-vt-sm bg-vt-surface-2 px-1.5 py-0.5 font-mono text-[13px] font-extrabold text-vt-text">
+                {claveMostrada.password}
+              </code>
+            </p>
+            <p className="mb-0 mt-2 text-[12px] text-vt-muted">
+              El planillero deberá cambiarla en su primer ingreso. Copiala ahora: no vuelve a mostrarse.
+            </p>
+          </div>
+        </Card>
       ) : null}
 
-      <section aria-label="Listado de staff">
-        <DataTable columns={columns} getRowKey={(member) => member.id} rows={[...staff]} />
-      </section>
+      {creados.length > 0 ? (
+        <section aria-label="Planilleros creados en esta sesión">
+          <p className="mb-2 text-[12px] text-vt-muted" role="status">
+            Registrados desde esta sesión de administración:
+          </p>
+          <DataTable columns={columns} getRowKey={(creado) => String(creado.id)} rows={creados.map((creado) => ({ ...creado, fullName: `${creado.apellido}, ${creado.nombre}` }))} />
+        </section>
+      ) : (
+        <Card padded={false}>
+          <EmptyState
+            description="Todavía no registraste planilleros desde esta pantalla."
+            title="Sin planilleros registrados"
+          />
+        </Card>
+      )}
 
-      {isOpen ? (
-        <StaffFormModal
-          key={editing?.id ?? "nuevo"}
-          member={editing}
-          onClose={closeModal}
-          onSave={save}
-          tournamentOptions={tournamentOptions}
-        />
-      ) : null}
+      {isOpen ? <StaffFormModal onClose={closeModal} onCreado={alCreado} /> : null}
     </div>
   );
+}
+
+// El contrato de búsqueda de la ruta es parte del router (`?nuevo=1`), así que
+// el diálogo sigue abriendose por URL. El `?editar=` del prototipo no tiene
+// registro que editar (no hay listado): se ignora en lugar de fingir el modo.
+function searchPideDialogo(search: Record<string, unknown>): boolean {
+  return search.nuevo === true || search.nuevo === "1";
 }

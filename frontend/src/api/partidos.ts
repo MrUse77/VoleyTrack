@@ -3,7 +3,7 @@
 // en vivo viven en pizarra.ts (solo tipado, sin dependencia en tiempo de
 // ejecución).
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "./http";
 import type { EstadisticasPartidoDTO, PizarraEnVivoDTO } from "./pizarra";
 
@@ -144,5 +144,29 @@ export function useInicioPartido(partidoId: string | undefined) {
     queryKey: clavesPartidos.inicio(partidoId ?? ""),
     queryFn: () => obtenerInicioPartido(partidoId as string),
     enabled: Boolean(partidoId),
+  });
+}
+
+// --- Escrituras de administración (M4.4). El backend no publica edición ni
+// baja de partidos, así que la administración solo los lista y los crea.
+
+export type CrearPartidoDTO = {
+  equipoLocalId: string;
+  equipoVisitanteId: string;
+  /** Fecha y hora locales sin zona: "2026-03-15T20:30". */
+  fechaHora: string;
+  cantSets?: number;
+};
+
+export async function crearPartido(pedido: CrearPartidoDTO): Promise<PartidoDTO> {
+  const respuesta = await apiClient.post<PartidoDTO>("/partidos", pedido);
+  return respuesta.data;
+}
+
+export function useCrearPartido() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: crearPartido,
+    onSuccess: () => client.invalidateQueries({ queryKey: ["partidos"] }),
   });
 }

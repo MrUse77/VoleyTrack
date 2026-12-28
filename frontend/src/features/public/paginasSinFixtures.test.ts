@@ -3,19 +3,29 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findBoundaryViolations } from "../../boundary";
 
-// F4-3: las pantallas públicas consumen la capa de datos; ninguna importa los
-// fixtures en tiempo de ejecución. La regla se fuerza escaneando el código
-// fuente de la carpeta (los módulos de datos van por src/api, los datos de
-// prueba viven en archivos *.test.* y en datosPrueba.ts). Las páginas de
-// torneos quedan fuera del MVP: se mantienen sobre fixtures hasta F4-6.
-const EXCLUIDAS = /^Tournament/;
+// F4-3/F4-4: las pantallas públicas y las de administración del MVP consumen
+// la capa de datos; ninguna importa los fixtures en tiempo de ejecución. La
+// regla se fuerza escaneando el código fuente de las carpetas (los módulos de
+// datos van por src/api, los datos de prueba viven en archivos *.test.* y en
+// datosPrueba.ts). Las páginas de torneos quedan fuera del MVP: se mantienen
+// sobre fixtures hasta F4-6.
+const EXCLUIDAS = /^(Tournament|AdminTournament)/;
+// La consulta de los torneos admin también vive sobre fixtures hasta F4-6.
+const EXCLUIDOS_POR_NOMBRE = new Set(["adminTournamentLookup.ts", "tournamentFormValues.ts"]);
 
-const publicDir = join(process.cwd(), "src", "features", "public");
-const archivos = readdirSync(publicDir, { withFileTypes: true })
-  .filter((entry) => entry.isFile() && /\.(ts|tsx)$/.test(entry.name))
-  .filter((entry) => !entry.name.endsWith(".test.ts") && !entry.name.endsWith(".test.tsx"))
-  .filter((entry) => entry.name !== "datosPrueba.ts" && !EXCLUIDAS.test(entry.name))
-  .map((entry) => join(publicDir, entry.name));
+function fuentes(dirName: "public" | "admin"): string[] {
+  const dir = join(process.cwd(), "src", "features", dirName);
+  return readdirSync(dir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && /\.(ts|tsx)$/.test(entry.name))
+    .filter((entry) => !entry.name.endsWith(".test.ts") && !entry.name.endsWith(".test.tsx"))
+    .filter((entry) => entry.name !== "datosPrueba.ts" && !EXCLUIDAS.test(entry.name) && !EXCLUIDOS_POR_NOMBRE.has(entry.name))
+    .map((entry) => join(dir, entry.name));
+}
+
+const publicDir = fuentes("public");
+const adminDir = fuentes("admin");
+// El landing de la administración vive en src/pages, junto al shell.
+const paginaAdmin = [join(process.cwd(), "src", "pages", "AdminPage.tsx")];
 
 // Solo tipos está permitido: las importaciones `import type` se borran en la
 // compilación, así que se quitan del escaneo (incluidos los bloques
@@ -28,9 +38,17 @@ function sinTipos(fuente: string): string {
 
 const IMPORTA_FIXTURES = /(?:from|import)\s*["'][^"']*fixtures(?:\/[^"']*)?["']/;
 
-describe("pantallas públicas sin fixtures", () => {
-  it("no importa los fixtures en tiempo de ejecución", () => {
-    const infractores = archivos.filter((archivo) =>
+describe("pantallas del MVP sin fixtures", () => {
+  it("las pantallas públicas no importan los fixtures en tiempo de ejecución", () => {
+    const infractores = publicDir.filter((archivo) =>
+      IMPORTA_FIXTURES.test(sinTipos(readFileSync(archivo, "utf8"))),
+    );
+
+    expect(infractores).toEqual([]);
+  });
+
+  it("las pantallas de administración del MVP no importan los fixtures en tiempo de ejecución", () => {
+    const infractores = [...adminDir, ...paginaAdmin].filter((archivo) =>
       IMPORTA_FIXTURES.test(sinTipos(readFileSync(archivo, "utf8"))),
     );
 

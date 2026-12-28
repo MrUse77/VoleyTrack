@@ -1,33 +1,32 @@
-import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
+import { useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useCrearJugador } from "../../api/jugadores";
+import { extraerMensaje } from "../../api/types";
+import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
 import { Button } from "../../components/primitives/Button";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
 import { Card, CardBody, CardHeader } from "../../components/primitives/Card";
 import { Field, fieldControlClasses } from "../../components/primitives/Field";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { ADMIN } from "../../fixtures";
 
 /**
  * Design: frontend/design/html/voleytrack-admin-crear-jugador.html — a `.page-head`
  * ("Crear jugador") over the `.form-card` (max-width 760px): a `.card-h` reading
  * "Datos del jugador" with the `Estado automático: Activo` eyebrow, then the form's
- * `.card-b` holding a `.form-grid` of Nombre | Apellido | Fecha de nacimiento | Posición |
- * Equipo | Dorsal and a `.form-actions` row (Cancelar | Crear jugador).
+ * `.card-b` holding a `.form-grid` and a `.form-actions` row (Cancelar | Crear jugador).
  *
- * The design's Equipo select carries the hint "El dorsal debe ser único dentro del equipo
- * seleccionado." and its prototype enforces it, so the rule is implemented against the
- * fixture roster instead of shipping a hint that nothing checks.
- *
- * The design groups its fields in one two-column grid with no fieldset, so the app's
- * "Datos personales" / "Datos deportivos" groupings are gone.
+ * Los datos reales (M4.4): el formulario envía el `CrearJugadorDTO` del backend — nombre,
+ * apellido y fecha de nacimiento, nada más. La posición, el dorsal y el equipo del prototipo
+ * pertenecen a la membresía (miembro_plantel), no al jugador: se cargan al asignar al
+ * jugador a un equipo desde la pestaña Plantel, que es el flujo en dos pasos que el backend
+ * exige, así que esos campos del diseño no se renderizan en lugar de fingir una alta que el
+ * backend no acepta. La validez la repite la UI para el foco temprano, y el mensaje real del
+ * backend llega por la línea de estado del diseño.
  */
 type PlayerForm = {
   birthDate: string;
   firstName: string;
   lastName: string;
-  number: string;
-  position: string;
-  teamName: string;
 };
 
 type PlayerField = keyof PlayerForm;
@@ -37,22 +36,13 @@ const initialForm: PlayerForm = {
   birthDate: "",
   firstName: "",
   lastName: "",
-  number: "",
-  position: "",
-  teamName: "",
 };
 
 const fieldIds: Record<PlayerField, string> = {
   birthDate: "player-birth-date",
   firstName: "player-first-name",
   lastName: "player-last-name",
-  number: "player-number",
-  position: "player-position",
-  teamName: "player-team",
 };
-
-/** The design's own option list, in its order. */
-const positionOptions = ["Armador", "Central", "Líbero", "Opuesto", "Punta"] as const;
 
 function validatePlayerForm(form: PlayerForm): PlayerErrors {
   const errors: PlayerErrors = {};
@@ -69,28 +59,6 @@ function validatePlayerForm(form: PlayerForm): PlayerErrors {
     errors.birthDate = "Ingresá la fecha de nacimiento.";
   }
 
-  if (!form.position) {
-    errors.position = "Seleccioná una posición.";
-  }
-
-  if (!form.teamName) {
-    errors.teamName = "Seleccioná un equipo.";
-  }
-
-  if (!form.number.trim()) {
-    errors.number = "Ingresá el dorsal.";
-  } else if (!Number.isInteger(Number(form.number)) || Number(form.number) < 1) {
-    errors.number = "Ingresá un dorsal válido.";
-  } else if (Number(form.number) > 99) {
-    errors.number = "Ingresá un dorsal entre 1 y 99.";
-  } else if (
-    ADMIN.players.some(
-      (player) => player.teamName === form.teamName && player.number === Number(form.number),
-    )
-  ) {
-    errors.number = "Dorsal duplicado, ingresar otro valor";
-  }
-
   return errors;
 }
 
@@ -105,11 +73,13 @@ function feedbackProps(error: string | undefined, hint: string): { error?: React
 }
 
 export function CreatePlayerPage() {
+  const navigate = useNavigate();
   const [form, setForm] = useState<PlayerForm>(initialForm);
   const [errors, setErrors] = useState<PlayerErrors>({});
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [errorDePedido, setErrorDePedido] = useState<string | null>(null);
+  const crear = useCrearJugador();
 
-  const updateField = <Field extends PlayerField>(field: Field, value: PlayerForm[Field]) => {
+  const updateField = <Field extends PlayerField>(field: Field, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     setErrors((current) => {
       if (!current[field]) {
@@ -120,7 +90,7 @@ export function CreatePlayerPage() {
       delete nextErrors[field];
       return nextErrors;
     });
-    setIsSubmitted(false);
+    setErrorDePedido(null);
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -129,20 +99,30 @@ export function CreatePlayerPage() {
     setErrors(nextErrors);
 
     if (Object.keys(nextErrors).length > 0) {
-      setIsSubmitted(false);
       const firstInvalidField = Object.keys(nextErrors)[0] as PlayerField;
       event.currentTarget.querySelector<HTMLElement>(`#${fieldIds[firstInvalidField]}`)?.focus();
       return;
     }
 
-    setIsSubmitted(true);
+    setErrorDePedido(null);
+    crear.mutate(
+      {
+        nombre: form.firstName.trim(),
+        apellido: form.lastName.trim(),
+        fechaNacimiento: form.birthDate,
+      },
+      {
+        onSuccess: () => void navigate({ to: "/admin/players" }),
+        onError: (causa) => setErrorDePedido(extraerMensaje(causa, "No se pudo crear el jugador.")),
+      },
+    );
   };
 
   return (
     <div>
       <PageHeader
         className="mb-[22px]"
-        description="Completá los datos deportivos para incorporar al jugador al equipo."
+        description="Registrá la identidad del jugador; después lo asignás a un equipo con su dorsal."
         title="Crear jugador"
       />
 
@@ -153,17 +133,14 @@ export function CreatePlayerPage() {
         </CardHeader>
         <CardBody data-testid="create-player-card-body">
           <form className="grid gap-[18px]" noValidate onSubmit={handleSubmit}>
-            {isSubmitted ? (
-              /* Design: voleytrack-admin.css:191-192 `.form-status.success`. */
-              <p
-                aria-live="polite"
-                className="rounded-vt-md border border-vt-success-soft-border bg-vt-success-soft px-[14px] py-3 text-[13px] font-bold text-vt-success-soft-text"
-                role="status"
-                tabIndex={-1}
-              >
-                Jugador preparado localmente. No se enviaron datos al servidor.
-              </p>
-            ) : null}
+            {/* Design: voleytrack-admin.css:191-192 `.form-status.success`. */}
+            <p
+              aria-live="polite"
+              className="rounded-vt-md border border-vt-border bg-vt-background px-[14px] py-3 text-[13px] text-vt-muted"
+              role="status"
+            >
+              La posición y el dorsal se cargan al asignar al jugador a un equipo (pestaña Plantel).
+            </p>
 
             {/* Design: voleytrack-admin.css:175-176 `.form-grid` — two columns with an 18px
                 gap, one column below 901px. */}
@@ -212,62 +189,13 @@ export function CreatePlayerPage() {
                   value={form.birthDate}
                 />
               </Field>
-              <Field
-                id={fieldIds.position}
-                label="Posición"
-                {...feedbackProps(errors.position, "Elegí la posición habitual del jugador.")}
-              >
-                <select
-                  className={fieldControlClasses}
-                  name="position"
-                  onChange={(event) => updateField("position", event.target.value)}
-                  required
-                  value={form.position}
-                >
-                  <option value="">Seleccionar posición</option>
-                  {positionOptions.map((position) => (
-                    <option key={position} value={position}>{position}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field
-                id={fieldIds.teamName}
-                label="Equipo"
-                {...feedbackProps(errors.teamName, "El dorsal debe ser único dentro del equipo seleccionado.")}
-              >
-                <select
-                  className={fieldControlClasses}
-                  name="teamName"
-                  onChange={(event) => updateField("teamName", event.target.value)}
-                  required
-                  value={form.teamName}
-                >
-                  <option value="">Seleccionar equipo</option>
-                  {ADMIN.teams.map((team) => (
-                    <option key={team.id} value={team.name}>{team.name}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field
-                id={fieldIds.number}
-                label="Dorsal"
-                {...feedbackProps(errors.number, "Número de camiseta (ej. 10)")}
-              >
-                <input
-                  className={fieldControlClasses}
-                  inputMode="numeric"
-                  max="99"
-                  min="1"
-                  name="number"
-                  onChange={(event) => updateField("number", event.target.value)}
-                  placeholder="10"
-                  required
-                  step="1"
-                  type="number"
-                  value={form.number}
-                />
-              </Field>
             </div>
+
+            {errorDePedido ? (
+              <p aria-live="assertive" className="m-0 text-[13px] font-semibold text-vt-danger" role="alert">
+                {errorDePedido}
+              </p>
+            ) : null}
 
             {/* Design: voleytrack-admin.css:187 `.form-actions` — 22px above, an 18px
                 --border-2 rule, a 10px gap and right alignment; below 600px it reverses into
@@ -276,7 +204,7 @@ export function CreatePlayerPage() {
               <Link className={buttonClasses("ghost")} to={"/admin/players" as string}>
                 Cancelar
               </Link>
-              <Button type="submit">Crear jugador</Button>
+              <Button disabled={crear.isPending} type="submit">Crear jugador</Button>
             </div>
           </form>
         </CardBody>

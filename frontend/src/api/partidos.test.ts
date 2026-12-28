@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { PartidoDTO } from "./partidos";
 
-const apiClient = vi.hoisted(() => ({ get: vi.fn() }));
+const apiClient = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
 vi.mock("./http", () => ({ apiClient }));
 vi.mock("./pizarra", () => ({}));
 
 import {
   clavesPartidos,
+  crearPartido,
   listarPartidos,
   obtenerEquiposPartido,
   obtenerInicioPartido,
@@ -16,6 +17,7 @@ import {
 
 beforeEach(() => {
   apiClient.get.mockReset();
+  apiClient.post.mockReset();
 });
 
 const partido: PartidoDTO = {
@@ -63,5 +65,26 @@ describe("partidos", () => {
     expect(clavesPartidos.pizarra("p1")).toEqual(["partidos", "p1", "pizarra"]);
     expect(clavesPartidos.todas({ estado: "EN_CURSO" })).toEqual(["partidos", "EN_CURSO", null]);
     expect(clavesPartidos.todas()).toEqual(["partidos", null, null]);
+  });
+
+  it("crearPartido envía CrearPartidoDTO con la fecha local ISO a POST /partidos", async () => {
+    const pedido = {
+      equipoLocalId: "e1",
+      equipoVisitanteId: "e2",
+      fechaHora: "2026-03-15T20:30",
+      cantSets: 5,
+    };
+    apiClient.post.mockResolvedValue({ data: partido });
+
+    await expect(crearPartido(pedido)).resolves.toMatchObject({ id: "p1" });
+    expect(apiClient.post).toHaveBeenCalledWith("/partidos", pedido);
+  });
+
+  it("crearPartido omite cantSets cuando no se envía", async () => {
+    const pedido = { equipoLocalId: "e1", equipoVisitanteId: "e2", fechaHora: "2026-03-15T20:30" };
+    apiClient.post.mockResolvedValue({ data: partido });
+
+    await crearPartido(pedido);
+    expect(apiClient.post).toHaveBeenCalledWith("/partidos", pedido);
   });
 });

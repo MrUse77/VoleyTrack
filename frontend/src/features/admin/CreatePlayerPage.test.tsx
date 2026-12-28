@@ -1,34 +1,35 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 // @vitest-environment jsdom
 import { act, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { ADMIN } from "../../fixtures";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CreatePlayerPage } from "./CreatePlayerPage";
 
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ activeOptions: _exactMarking, to, ...props }: { activeOptions?: unknown; to: string } & ComponentPropsWithoutRef<"a"> & { children?: ReactNode }) => {
-    // `activeOptions` is the exactness option the app's own Link
-    // (components/navigation/NavigationLink) always passes; a plain anchor has no such
-    // attribute, so the option is consumed here instead of leaking into the markup.
-    void _exactMarking;
+const routerMocks = vi.hoisted(() => ({ navigate: vi.fn() }));
 
+vi.mock("@tanstack/react-router", () => ({
+  Link: ({ activeOptions: _exactMarking, to, ...props }: { activeOptions?: unknown; to: string; children?: ReactNode } & ComponentPropsWithoutRef<"a">) => {
+    void _exactMarking;
     return <a {...props} href={to} />;
   },
+  useLocation: () => ({ search: {} }),
+  useNavigate: () => routerMocks.navigate,
 }));
 
-function renderPage() {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() => root.render(<CreatePlayerPage />));
-  return { container, root };
+// El alta real es el CrearJugadorDTO del backend: identidad pura, sin posición
+// ni dorsal (esos pertenecen a la membresía de cada equipo).
+const apiJugadores = vi.hoisted(() => ({
+  useCrearJugador: vi.fn<(...args: any[]) => any>(),
+}));
+
+vi.mock("../../api/jugadores", () => apiJugadores);
+
+function visibleText(html: string) {
+  return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function getControlByLabel<Control extends HTMLInputElement | HTMLSelectElement>(
-  container: HTMLElement,
-  labelText: string,
-) {
+function controlByLabel(container: HTMLElement, labelText: string): HTMLElement {
   const label = [...container.querySelectorAll("label")].find((candidate) => candidate.textContent === labelText);
   const controlId = label?.htmlFor;
 
@@ -36,7 +37,7 @@ function getControlByLabel<Control extends HTMLInputElement | HTMLSelectElement>
     throw new Error(`Missing control label: ${labelText}`);
   }
 
-  return container.querySelector<Control>(`#${controlId}`)!;
+  return container.querySelector<HTMLElement>(`#${controlId}`)!;
 }
 
 function setInputValue(input: HTMLInputElement, value: string) {
@@ -44,144 +45,86 @@ function setInputValue(input: HTMLInputElement, value: string) {
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
-function setSelectValue(select: HTMLSelectElement, value: string) {
-  select.value = value;
-  select.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
-function fillValidForm(container: HTMLElement, overrides: Partial<Record<string, string>> = {}) {
-  act(() => {
-    setInputValue(getControlByLabel<HTMLInputElement>(container, "Nombre"), overrides.Nombre ?? "Lucía");
-    setInputValue(getControlByLabel<HTMLInputElement>(container, "Apellido"), overrides.Apellido ?? "Gómez");
-    setInputValue(getControlByLabel<HTMLInputElement>(container, "Fecha de nacimiento"), overrides["Fecha de nacimiento"] ?? "2001-04-12");
-    setInputValue(getControlByLabel<HTMLInputElement>(container, "Dorsal"), overrides.Dorsal ?? "9");
-    setSelectValue(getControlByLabel<HTMLSelectElement>(container, "Posición"), overrides.Posición ?? "Opuesto");
-    setSelectValue(getControlByLabel<HTMLSelectElement>(container, "Equipo"), overrides.Equipo ?? ADMIN.teams[1].name);
-  });
-}
-
 describe("CreatePlayerPage", () => {
-  it("SSR renders the design's form card and its six fields", () => {
+  let mutar: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    routerMocks.navigate.mockReset();
+    mutar = vi.fn();
+    apiJugadores.useCrearJugador.mockReturnValue({ mutate: mutar, isPending: false });
+  });
+
+  it("SSR renders the design's form card with the real CrearJugadorDTO fields", () => {
     const html = renderToStaticMarkup(<CreatePlayerPage />);
+    const text = visibleText(html);
 
-    expect(html).toContain("Crear jugador");
-    expect(html).toContain("Datos del jugador");
-    expect(html).toContain("Estado automático: Activo");
+    expect(text).toContain("Crear jugador");
+    expect(text).toContain("Datos del jugador");
+    expect(text).toContain("Estado automático: Activo");
+    expect(text).toContain("Nombre");
+    expect(text).toContain("Apellido");
+    expect(text).toContain("Fecha de nacimiento");
+    // La posición, el equipo y el dorsal pertenecen a la membresía: no se
+    // renderizan en lugar de fingir una alta que el backend no acepta.
+    expect(text).not.toContain("Posición");
+    expect(text).not.toContain("Equipo");
+    expect(text).not.toContain("Dorsal");
+    // El destino de la asignación en dos pasos queda explicado.
+    expect(text).toContain("pestaña Plantel");
     expect(html).toContain("Cancelar");
-    expect(html).toContain('href="/admin/players"');
-    expect(html).toContain("Nombre");
-    expect(html).toContain("Apellido");
-    expect(html).toContain("Fecha de nacimiento");
-    expect(html).toContain("Posición");
-    expect(html).toContain("Equipo");
-    expect(html).toContain("Dorsal");
-    // The design has one two-column grid, not the app's former personal/sporting fieldsets.
-    expect(html).not.toContain("Datos personales");
-    expect(html).not.toContain("Datos deportivos");
-    for (const team of ADMIN.teams) expect(html).toContain(team.name);
+    expect(html).toContain("Crear jugador");
   });
 
-  it("marks every field as required and reports each one when submitted empty", () => {
-    const rendered = renderPage();
+  it("reports each missing field through its own error slot when submitted empty", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
-      const form = rendered.container.querySelector("form")!;
-      const controls = [
-        getControlByLabel<HTMLInputElement>(rendered.container, "Nombre"),
-        getControlByLabel<HTMLInputElement>(rendered.container, "Apellido"),
-        getControlByLabel<HTMLInputElement>(rendered.container, "Fecha de nacimiento"),
-        getControlByLabel<HTMLInputElement>(rendered.container, "Dorsal"),
-        getControlByLabel<HTMLSelectElement>(rendered.container, "Posición"),
-        getControlByLabel<HTMLSelectElement>(rendered.container, "Equipo"),
-      ];
+      act(() => root.render(<CreatePlayerPage />));
 
-      expect(controls.every((control) => control.required)).toBe(true);
+      act(() => container.querySelector("form")!.requestSubmit());
 
-      act(() => form.requestSubmit());
-
-      expect(controls.every((control) => control.getAttribute("aria-invalid") === "true")).toBe(true);
-      expect(document.activeElement).toBe(controls[0]);
-      expect(rendered.container.textContent).not.toContain("Jugador preparado localmente");
+      expect(controlByLabel(container, "Nombre").getAttribute("aria-invalid")).toBe("true");
+      expect(controlByLabel(container, "Apellido").getAttribute("aria-invalid")).toBe("true");
+      expect(controlByLabel(container, "Fecha de nacimiento").getAttribute("aria-invalid")).toBe("true");
+      expect(container.textContent).toContain("Ingresá el nombre.");
+      expect(container.textContent).toContain("Ingresá el apellido.");
+      expect(container.textContent).toContain("Ingresá la fecha de nacimiento.");
+      expect(mutar).not.toHaveBeenCalled();
+      expect(routerMocks.navigate).not.toHaveBeenCalled();
     } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 
-  it("rejects a dorsal above 99 and a dorsal already taken inside the chosen team", () => {
-    const rendered = renderPage();
+  it("submits the real DTO, navigates back to the catalog and reports the backend error", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
-      const form = rendered.container.querySelector("form")!;
-      const number = getControlByLabel<HTMLInputElement>(rendered.container, "Dorsal");
-      const team = getControlByLabel<HTMLSelectElement>(rendered.container, "Equipo");
+      act(() => root.render(<CreatePlayerPage />));
 
-      fillValidForm(rendered.container, { Dorsal: "100" });
-      act(() => form.requestSubmit());
+      const nombre = controlByLabel(container, "Nombre") as HTMLInputElement;
+      const apellido = controlByLabel(container, "Apellido") as HTMLInputElement;
+      const fecha = controlByLabel(container, "Fecha de nacimiento") as HTMLInputElement;
 
-      expect(number.max).toBe("99");
-      expect(number.getAttribute("aria-invalid")).toBe("true");
-      expect(rendered.container.querySelector(`#${number.getAttribute("aria-describedby")}`)?.textContent).toBe(
-        "Ingresá un dorsal entre 1 y 99.",
-      );
-
-      // The design's hint: "El dorsal debe ser único dentro del equipo seleccionado."
-      const takenPlayer = ADMIN.players[0];
       act(() => {
-        setSelectValue(team, takenPlayer.teamName);
-        setInputValue(number, String(takenPlayer.number));
+        setInputValue(nombre, "Sofía");
+        setInputValue(apellido, "Fernández");
+        setInputValue(fecha, "2003-08-02");
       });
-      act(() => form.requestSubmit());
+      act(() => container.querySelector("form")!.requestSubmit());
 
-      expect(number.getAttribute("aria-invalid")).toBe("true");
-      expect(rendered.container.querySelector(`#${number.getAttribute("aria-describedby")}`)?.textContent).toBe(
-        "Dorsal duplicado, ingresar otro valor",
+      expect(mutar).toHaveBeenCalledWith(
+        { nombre: "Sofía", apellido: "Fernández", fechaNacimiento: "2003-08-02" },
+        expect.objectContaining({ onSuccess: expect.any(Function), onError: expect.any(Function) }),
       );
-      expect(rendered.container.textContent).not.toContain("Jugador preparado localmente");
     } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
-    }
-  });
-
-  it("keeps typed player values locally, submits without a network request, and resets on remount", () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network requests are not allowed"));
-
-    try {
-      const first = renderPage();
-
-      try {
-        const form = first.container.querySelector("form")!;
-        fillValidForm(first.container);
-
-        expect(getControlByLabel<HTMLInputElement>(first.container, "Nombre").value).toBe("Lucía");
-        expect(getControlByLabel<HTMLInputElement>(first.container, "Dorsal").value).toBe("9");
-        expect(getControlByLabel<HTMLSelectElement>(first.container, "Posición").value).toBe("Opuesto");
-
-        act(() => form.requestSubmit());
-
-        expect(fetchSpy).not.toHaveBeenCalled();
-        expect(first.container.textContent).toContain("Jugador preparado localmente");
-      } finally {
-        act(() => first.root.unmount());
-        first.container.remove();
-      }
-    } finally {
-      fetchSpy.mockRestore();
-    }
-
-    const second = renderPage();
-    try {
-      expect(getControlByLabel<HTMLInputElement>(second.container, "Nombre").value).toBe("");
-      expect(getControlByLabel<HTMLInputElement>(second.container, "Apellido").value).toBe("");
-      expect(getControlByLabel<HTMLInputElement>(second.container, "Fecha de nacimiento").value).toBe("");
-      expect(getControlByLabel<HTMLInputElement>(second.container, "Dorsal").value).toBe("");
-      expect(getControlByLabel<HTMLSelectElement>(second.container, "Posición").value).toBe("");
-      expect(getControlByLabel<HTMLSelectElement>(second.container, "Equipo").value).toBe("");
-      expect(second.container.textContent).not.toContain("Jugador preparado localmente");
-    } finally {
-      act(() => second.root.unmount());
-      second.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 });

@@ -1,34 +1,41 @@
+import { useNavigate } from "@tanstack/react-router";
+import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useEquipos } from "../../api/equipos";
+import { useCrearPartido } from "../../api/partidos";
+import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
-import { useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "../../components/primitives/Button";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
 import { Card, CardBody, CardHeader } from "../../components/primitives/Card";
 import { Field, fieldControlClasses } from "../../components/primitives/Field";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { ADMIN } from "../../fixtures";
+import { ErrorState, LoadingState } from "../../components/states/StateBoundary";
 
 /**
  * Design: frontend/design/html/voleytrack-admin-crear-partido.html — a `.page-head`
  * ("Crear partido") over the `.form-card`: a `.card-h` reading "Datos del partido" with the
  * `Estado automático: Programado` eyebrow, then the form's `.card-b` holding the
- * `.form-grid` (Torneo full width, Equipo local | Equipo visitante, the `.team-summary`
- * confirmation, Fecha | Horario disponible) and the `.form-actions` row.
+ * `.form-grid` (Equipo local | Equipo visitante, the `.team-summary` confirmation, Fecha |
+ * Horario) and the `.form-actions` row.
  *
- * The design's choreography is kept: the team selects unlock once a tournament is chosen,
- * the date unlocks once two different teams are chosen, and the slot select unlocks once a
- * date is chosen. The design's "Horario disponible" options are the prototype's three slots;
- * UNBUILT — the design filters them against the matches already scheduled for that
- * tournament and date, and the app's admin match fixture carries no machine-readable
- * schedule (its single live match's label is the set clock "Set 3 · 18:42"), so the
- * availability rule has no data to run against and the three slots are offered as-is rather
- * than filtered by an invented calendar.
+ * Los datos reales (M4.4): el formulario envía el `CrearPartidoDTO` del backend. Los equipos
+ * salen del catálogo real (activos) y la fecha y la hora se combinan en el LocalDateTime ISO
+ * sin zona que el backend espera ("2026-03-15T20:30"). El select de torneo del prototipo no
+ * tiene dimensión real en el MVP (los torneos están fuera), así que la cadencia
+ * torneo → equipos → fecha del prototipo se aplana: los equipos están siempre habilitados y
+ * la fecha se habilita con dos equipos distintos. El "Horario disponible" con sus tres
+ * franjas era una agenda de muestra sin datos que la respalden; el backend no filtra
+ * disponibilidad, así que la hora es un input real.
+ *
+ * `cantSets` es el único campo extra que el backend acepta y el diseño no declara: se
+ * ofrece con su valor por defecto (5) en el mismo grid.
  */
 type MatchForm = {
   awayTeamId: string;
   date: string;
   homeTeamId: string;
   time: string;
-  tournamentId: string;
+  cantSets: string;
 };
 
 type MatchField = keyof MatchForm;
@@ -39,19 +46,16 @@ const initialForm: MatchForm = {
   date: "",
   homeTeamId: "",
   time: "",
-  tournamentId: "",
+  cantSets: "5",
 };
 
 const fieldIds: Record<MatchField, string> = {
   awayTeamId: "match-away-team",
+  cantSets: "match-cant-sets",
   date: "match-date",
   homeTeamId: "match-home-team",
   time: "match-time",
-  tournamentId: "match-tournament",
 };
-
-/** The design's prototype slots (`const slots=['18:00','19:30','21:00']`). */
-const availableSlots = ["18:00", "19:30", "21:00"] as const;
 
 /** The design builds its `min` from the local date parts, not from a UTC timestamp. */
 function todayIsoDate(): string {
@@ -75,13 +79,19 @@ function feedbackProps(error: string | undefined, hint?: string): { error?: Reac
 }
 
 export function CreateMatchPage() {
+  const navigate = useNavigate();
+  const equiposConsulta = useEquipos();
+  const crear = useCrearPartido();
   const [form, setForm] = useState<MatchForm>(initialForm);
   const [errors, setErrors] = useState<MatchErrors>({});
-  const [isSubmitted, setIsSubmitted] = useState(false);
+  const [errorDePedido, setErrorDePedido] = useState<string | null>(null);
 
-  const tournament = ADMIN.tournaments.find((item) => item.id === form.tournamentId) ?? null;
-  const homeTeam = ADMIN.teams.find((team) => team.id === form.homeTeamId) ?? null;
-  const awayTeam = ADMIN.teams.find((team) => team.id === form.awayTeamId) ?? null;
+  const equipos = useMemo(() => (equiposConsulta.data ?? []).filter((equipo) => equipo.activo), [equiposConsulta.data]);
+  const cargandoEquipos = equiposConsulta.isPending;
+  const errorEquipos = equiposConsulta.error;
+
+  const homeTeam = equipos.find((equipo) => equipo.id === form.homeTeamId) ?? null;
+  const awayTeam = equipos.find((equipo) => equipo.id === form.awayTeamId) ?? null;
   const teamsReady = Boolean(homeTeam && awayTeam && homeTeam.id !== awayTeam.id);
 
   const clearError = (field: MatchField) => {
@@ -94,24 +104,17 @@ export function CreateMatchPage() {
     });
   };
 
-  const updateField = <Field extends MatchField>(field: Field, value: MatchForm[Field]) => {
+  const updateField = (field: MatchField, value: string) => {
     setForm((current) => ({ ...current, [field]: value }));
     clearError(field);
-    setIsSubmitted(false);
-  };
-
-  const handleTournamentChange = (value: string) => {
-    // Design: choosing a tournament clears both team selects and the whole schedule.
-    setForm((current) => ({ ...current, tournamentId: value, homeTeamId: "", awayTeamId: "", date: "", time: "" }));
-    setErrors({});
-    setIsSubmitted(false);
+    setErrorDePedido(null);
   };
 
   const handleTeamChange = (field: "homeTeamId" | "awayTeamId", value: string) => {
     setForm((current) => ({ ...current, [field]: value, date: "", time: "" }));
     clearError(field);
     clearError("awayTeamId");
-    setIsSubmitted(false);
+    setErrorDePedido(null);
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -122,7 +125,6 @@ export function CreateMatchPage() {
       nextErrors.awayTeamId = "Un equipo no puede jugar contra sí mismo";
     }
 
-    if (!form.tournamentId) nextErrors.tournamentId = "Seleccioná un torneo.";
     if (!form.homeTeamId) nextErrors.homeTeamId = "Seleccioná el equipo local.";
     if (!form.awayTeamId) nextErrors.awayTeamId = "Seleccioná el equipo visitante.";
     if (!form.date) {
@@ -130,18 +132,30 @@ export function CreateMatchPage() {
     } else if (form.date < todayIsoDate()) {
       nextErrors.date = "Selecciona una fecha válida a partir de hoy.";
     }
-    if (!form.time) nextErrors.time = "Seleccioná un horario disponible.";
+    if (!form.time) nextErrors.time = "Seleccioná el horario del encuentro.";
 
     setErrors(nextErrors);
 
     const firstInvalidField = (Object.keys(nextErrors) as MatchField[])[0];
     if (firstInvalidField) {
-      setIsSubmitted(false);
       event.currentTarget.querySelector<HTMLElement>(`#${fieldIds[firstInvalidField]}`)?.focus();
       return;
     }
 
-    setIsSubmitted(true);
+    setErrorDePedido(null);
+    crear.mutate(
+      {
+        equipoLocalId: form.homeTeamId,
+        equipoVisitanteId: form.awayTeamId,
+        // LocalDateTime ISO sin zona, el formato que espera el backend.
+        fechaHora: `${form.date}T${form.time}`,
+        ...(form.cantSets === "3" ? { cantSets: 3 } : {}),
+      },
+      {
+        onSuccess: () => void navigate({ to: "/admin/matches" }),
+        onError: (causa) => setErrorDePedido(extraerMensaje(causa, "No se pudo crear el partido.")),
+      },
+    );
   };
 
   return (
@@ -159,38 +173,16 @@ export function CreateMatchPage() {
         </CardHeader>
         <CardBody data-testid="create-match-card-body">
           <form className="grid gap-[18px]" noValidate onSubmit={handleSubmit}>
-            {isSubmitted ? (
-              <p
-                aria-live="polite"
-                className="rounded-vt-md border border-vt-success-soft-border bg-vt-success-soft px-[14px] py-3 text-[13px] font-bold text-vt-success-soft-text"
-                role="status"
-                tabIndex={-1}
-              >
-                Partido preparado localmente. No se enviaron datos al servidor.
-              </p>
+            {errorEquipos ? (
+              <>
+                <ErrorState />
+                <p className="m-0 text-center text-[13px] text-vt-danger">{extraerMensaje(errorEquipos)}</p>
+              </>
+            ) : cargandoEquipos ? (
+              <LoadingState />
             ) : null}
 
             <div className="grid gap-[18px] min-[901px]:grid-cols-2">
-              <Field
-                full
-                id={fieldIds.tournamentId}
-                label="Torneo"
-                {...feedbackProps(errors.tournamentId)}
-              >
-                <select
-                  className={fieldControlClasses}
-                  name="tournamentId"
-                  onChange={(event) => handleTournamentChange(event.target.value)}
-                  required
-                  value={form.tournamentId}
-                >
-                  <option value="">Seleccionar torneo</option>
-                  {ADMIN.tournaments.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select>
-              </Field>
-
               <Field
                 id={fieldIds.homeTeamId}
                 label="Equipo local"
@@ -198,15 +190,14 @@ export function CreateMatchPage() {
               >
                 <select
                   className={fieldControlClasses}
-                  disabled={!tournament}
                   name="homeTeamId"
                   onChange={(event) => handleTeamChange("homeTeamId", event.target.value)}
                   required
                   value={form.homeTeamId}
                 >
                   <option value="">Seleccionar equipo local</option>
-                  {ADMIN.teams.map((team) => (
-                    <option key={team.id} value={team.id}>{team.name}</option>
+                  {equipos.map((equipo) => (
+                    <option key={equipo.id} value={equipo.id}>{equipo.nombreClub}</option>
                   ))}
                 </select>
               </Field>
@@ -217,15 +208,14 @@ export function CreateMatchPage() {
               >
                 <select
                   className={fieldControlClasses}
-                  disabled={!tournament}
                   name="awayTeamId"
                   onChange={(event) => handleTeamChange("awayTeamId", event.target.value)}
                   required
                   value={form.awayTeamId}
                 >
                   <option value="">Seleccionar equipo visitante</option>
-                  {ADMIN.teams.map((team) => (
-                    <option key={team.id} value={team.id}>{team.name}</option>
+                  {equipos.map((equipo) => (
+                    <option key={equipo.id} value={equipo.id}>{equipo.nombreClub}</option>
                   ))}
                 </select>
               </Field>
@@ -243,8 +233,8 @@ export function CreateMatchPage() {
                     <small className="mb-1 block font-mono text-[9px] font-extrabold uppercase tracking-[0.07em] text-vt-muted">
                       {role}
                     </small>
-                    <b className="text-[13px] font-bold text-vt-text">{team?.name}</b>
-                    <span className="mt-0.5 block text-[11px] text-vt-success-soft-text">{team?.statusLabel}</span>
+                    <b className="text-[13px] font-bold text-vt-text">{team?.nombreClub}</b>
+                    <span className="mt-0.5 block text-[11px] text-vt-success-soft-text">{team?.activo ? "Activo" : ""}</span>
                   </div>
                 ))}
               </div>
@@ -268,7 +258,7 @@ export function CreateMatchPage() {
                     setForm((current) => ({ ...current, date: event.target.value, time: "" }));
                     clearError("date");
                     clearError("time");
-                    setIsSubmitted(false);
+                    setErrorDePedido(null);
                   }}
                   required
                   type="date"
@@ -277,35 +267,52 @@ export function CreateMatchPage() {
               </Field>
               <Field
                 id={fieldIds.time}
-                label="Horario disponible"
+                label="Horario"
                 {...feedbackProps(
                   errors.time,
                   form.date
-                    ? "Solo se muestran horarios disponibles."
-                    : "Seleccioná una fecha para consultar la disponibilidad.",
+                    ? "Hora local del comienzo del encuentro."
+                    : "Seleccioná una fecha para habilitar el horario.",
                 )}
               >
-                <select
+                <input
                   className={fieldControlClasses}
                   disabled={!form.date}
                   name="time"
                   onChange={(event) => updateField("time", event.target.value)}
                   required
+                  type="time"
                   value={form.time}
+                />
+              </Field>
+              <Field
+                id={fieldIds.cantSets}
+                label="Cantidad de sets"
+                hint="Al mejor de 5 (por defecto) o de 3."
+              >
+                <select
+                  className={fieldControlClasses}
+                  name="cantSets"
+                  onChange={(event) => updateField("cantSets", event.target.value)}
+                  value={form.cantSets}
                 >
-                  <option value="">Seleccionar horario</option>
-                  {availableSlots.map((slot) => (
-                    <option key={slot} value={slot}>{slot}</option>
-                  ))}
+                  <option value="5">Al mejor de 5</option>
+                  <option value="3">Al mejor de 3</option>
                 </select>
               </Field>
             </div>
+
+            {errorDePedido ? (
+              <p aria-live="assertive" className="m-0 text-[13px] font-semibold text-vt-danger" role="alert">
+                {errorDePedido}
+              </p>
+            ) : null}
 
             <div className="mt-[22px] flex flex-wrap justify-end gap-2.5 border-t border-vt-border-2 pt-[18px] max-[600px]:flex-col-reverse">
               <Link className={buttonClasses("ghost")} to={"/admin/matches" as string}>
                 Cancelar
               </Link>
-              <Button type="submit">Crear partido</Button>
+              <Button disabled={crear.isPending} type="submit">Crear partido</Button>
             </div>
           </form>
         </CardBody>

@@ -1,28 +1,39 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 // @vitest-environment jsdom
 import { act, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { ADMIN } from "../../fixtures";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CreateTeamPage } from "./CreateTeamPage";
+
+const routerMocks = vi.hoisted(() => ({ navigate: vi.fn() }));
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ activeOptions: _exactMarking, to, ...props }: { activeOptions?: unknown; to: string; children?: ReactNode } & ComponentPropsWithoutRef<"a">) => {
-    // `activeOptions` is the exactness option the app's own Link
-    // (components/navigation/NavigationLink) always passes; a plain anchor has no such
-    // attribute, so the option is consumed here instead of leaking into the markup.
     void _exactMarking;
-
     return <a {...props} href={to} />;
   },
+  useLocation: () => ({ search: {} }),
+  useNavigate: () => routerMocks.navigate,
 }));
 
-function renderPage() {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() => root.render(<CreateTeamPage />));
-  return { container, root };
+// La operación real es el CrearEquipoDTO del backend (CU-08): equipo y
+// plantel en un solo pedido.
+const apiEquipos = vi.hoisted(() => ({
+  useCrearEquipo: vi.fn<(...args: any[]) => any>(),
+  posiciones: [
+    { value: "ARMADOR", label: "Armador" },
+    { value: "PUNTA_RECEPTOR", label: "Punta receptor" },
+    { value: "OPUESTO", label: "Opuesto" },
+    { value: "CENTRAL", label: "Central" },
+    { value: "LIBERO", label: "Líbero" },
+  ],
+}));
+
+vi.mock("../../api/equipos", () => apiEquipos);
+
+function visibleText(html: string) {
+  return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function controlByLabel(container: HTMLElement, labelText: string): HTMLElement {
@@ -36,44 +47,41 @@ function controlByLabel(container: HTMLElement, labelText: string): HTMLElement 
   return container.querySelector<HTMLElement>(`#${controlId}`)!;
 }
 
-function getInputByLabel(container: HTMLElement, labelText: string): HTMLInputElement {
-  return controlByLabel(container, labelText) as HTMLInputElement;
-}
-
-function getSelectByLabel(container: HTMLElement, labelText: string): HTMLSelectElement {
-  return controlByLabel(container, labelText) as HTMLSelectElement;
-}
-
 function setInputValue(input: HTMLInputElement, value: string) {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 function setSelectValue(select: HTMLSelectElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(select, value);
+  select.value = value;
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-function submitClubForm(container: HTMLElement) {
-  act(() => container.querySelector("form")!.requestSubmit());
-}
-
 describe("CreateTeamPage", () => {
+  let mutar: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    routerMocks.navigate.mockReset();
+    mutar = vi.fn();
+    apiEquipos.useCrearEquipo.mockReturnValue({ mutate: mutar, isPending: false });
+  });
+
   it("SSR renders the design's two cards and its form actions", () => {
     const html = renderToStaticMarkup(<CreateTeamPage />);
+    const text = visibleText(html);
 
-    expect(html).toContain("Crear equipo");
-    expect(html).toContain("Registrá un club con su entrenador y su plantel de jugadores.");
-    expect(html).toContain("Datos del club");
-    expect(html).toContain("OBLIGATORIO");
-    expect(html).toContain("Nombre del club");
-    expect(html).toContain("Entrenador");
-    expect(html).toContain("Plantel");
-    expect(html).toContain("JUGADORES");
-    expect(html).toContain("Todavía no cargaste jugadores");
-    expect(html).toContain("Agregar jugador");
-    expect(html).toContain("Cancelar");
-    expect(html).toContain("Crear");
+    expect(text).toContain("Crear equipo");
+    expect(text).toContain("Registrá un club con su entrenador y su plantel de jugadores.");
+    expect(text).toContain("Datos del club");
+    expect(text).toContain("OBLIGATORIO");
+    expect(text).toContain("Nombre del club");
+    expect(text).toContain("Entrenador");
+    expect(text).toContain("Plantel");
+    expect(text).toContain("JUGADORES");
+    expect(text).toContain("Todavía no cargaste jugadores");
+    expect(text).toContain("Agregar jugador");
+    expect(text).toContain("Cancelar");
+    expect(text).toContain("Crear");
     // The design's `.file-field` needs an upload path the app does not have, so the region is
     // not rendered rather than shipped as a control that does nothing.
     expect(html).not.toContain("Escudo");
@@ -81,172 +89,235 @@ describe("CreateTeamPage", () => {
   });
 
   it("links Volver and Cancelar to the teams administration page", () => {
-    const page = renderPage();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
-      const links = [...page.container.querySelectorAll("a")];
+      act(() => root.render(<CreateTeamPage />));
+
+      const links = [...container.querySelectorAll("a")];
       expect(links.find((link) => link.textContent?.includes("Volver"))?.getAttribute("href")).toBe("/admin/teams");
       expect(links.find((link) => link.textContent === "Cancelar")?.getAttribute("href")).toBe("/admin/teams");
     } finally {
-      act(() => page.root.unmount());
-      page.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 
-  it("keeps typed club values locally and validates them without a network request", () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Network requests are not allowed"));
-    const page = renderPage();
+  it("validates the club name locally before touching the real operation", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
-      const clubName = getInputByLabel(page.container, "Nombre del club");
-      const coach = getInputByLabel(page.container, "Entrenador");
+      act(() => root.render(<CreateTeamPage />));
+      const clubName = controlByLabel(container, "Nombre del club") as HTMLInputElement;
+      const entrenador = controlByLabel(container, "Entrenador") as HTMLInputElement;
 
       act(() => {
         setInputValue(clubName, "Nuevo Club Vóley");
-        setInputValue(coach, "Marcelo Gallardo");
+        setInputValue(entrenador, "Marcelo Gallardo");
       });
-
       expect(clubName.value).toBe("Nuevo Club Vóley");
-      expect(coach.value).toBe("Marcelo Gallardo");
+      expect(entrenador.value).toBe("Marcelo Gallardo");
 
-      // FA-01: incomplete data.
+      // FA-01: datos incompletos.
       act(() => {
         setInputValue(clubName, "");
-        setInputValue(coach, "");
+        setInputValue(entrenador, "");
       });
-      submitClubForm(page.container);
-      expect(page.container.textContent).toContain("Completá el nombre del club y el entrenador.");
-
-      // FA-02: duplicate name.
-      act(() => {
-        setInputValue(clubName, ADMIN.teams[0].name);
-        setInputValue(coach, "Marcelo Gallardo");
-      });
-      submitClubForm(page.container);
-      expect(page.container.textContent).toContain("Ya existe un equipo con ese nombre.");
-
-      act(() => setInputValue(clubName, "Nuevo Club Vóley"));
-      submitClubForm(page.container);
-      expect(page.container.textContent).toContain("Equipo preparado localmente con estado Activo. No se guardó nada.");
-      expect(fetchSpy).not.toHaveBeenCalled();
+      act(() => container.querySelector("form")!.requestSubmit());
+      expect(container.textContent).toContain("Completá el nombre del club.");
+      expect(mutar).not.toHaveBeenCalled();
     } finally {
-      act(() => page.root.unmount());
-      page.container.remove();
-      fetchSpy.mockRestore();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 
   it("opens the design's create-player dialog from the roster button as local state", () => {
-    const page = renderPage();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
+      act(() => root.render(<CreateTeamPage />));
+
       // The dialog is component state, not a route: the create screen declares no search
       // contract, so no link may carry a modal query.
-      expect(page.container.querySelector('[role="dialog"]')).toBeNull();
-      expect(page.container.querySelector('a[href*="modal="]')).toBeNull();
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(container.querySelector('a[href*="modal="]')).toBeNull();
 
-      const addPlayer = [...page.container.querySelectorAll("button")].find(
+      const addPlayer = [...container.querySelectorAll("button")].find(
         (button) => button.textContent === "Agregar jugador",
       );
       expect(addPlayer).not.toBeNull();
 
       act(() => addPlayer!.click());
 
-      const dialog = page.container.querySelector('[role="dialog"]')!;
+      const dialog = container.querySelector('[role="dialog"]')!;
       expect(dialog.getAttribute("aria-modal")).toBe("true");
       expect(dialog.textContent).toContain("Crear jugador");
       expect(dialog.textContent).toContain("Integrante del plantel");
       expect(dialog.textContent).toContain("Cancelar");
       expect(dialog.textContent).toContain("Agregar");
-      // Design: the `.modal-close` control is named "Cerrar" (voleytrack-admin-crear-equipo.html),
-      // which is the label the aligned admin dialogs already pass.
+      // El formulario real del jugador del plantel.
+      expect(dialog.textContent).toContain("Apellido");
+      expect(dialog.textContent).toContain("Fecha de nacimiento");
       expect(dialog.querySelector('button[aria-label="Cerrar"]')).not.toBeNull();
     } finally {
-      act(() => page.root.unmount());
-      page.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 
   it("validates the player fields and adds a removable roster chip", () => {
-    const page = renderPage();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
+      act(() => root.render(<CreateTeamPage />));
+
       act(() =>
-        [...page.container.querySelectorAll("button")]
+        [...container.querySelectorAll("button")]
           .find((button) => button.textContent === "Agregar jugador")
           ?.click(),
       );
 
-      const form = page.container.querySelector<HTMLFormElement>("#create-team-player-form")!;
-      const fullName = getInputByLabel(page.container, "Nombre");
-      const number = getInputByLabel(page.container, "Dorsal");
-      const position = getSelectByLabel(page.container, "Posición");
-      const addButton = [...page.container.querySelectorAll("button")].find(
-        (button) => button.textContent === "Agregar",
-      )!;
-
-      expect(addButton.getAttribute("form")).toBe("create-team-player-form");
-      expect(addButton.getAttribute("type")).toBe("submit");
+      const form = container.querySelector<HTMLFormElement>("#create-team-player-form")!;
+      const nombre = controlByLabel(container, "Nombre") as HTMLInputElement;
+      const apellido = controlByLabel(container, "Apellido") as HTMLInputElement;
+      const fecha = controlByLabel(container, "Fecha de nacimiento") as HTMLInputElement;
+      const dorsal = controlByLabel(container, "Dorsal") as HTMLInputElement;
+      const posicion = controlByLabel(container, "Posición") as HTMLSelectElement;
 
       act(() => form.requestSubmit());
-
-      expect(fullName.getAttribute("aria-invalid")).toBe("true");
-      expect(number.getAttribute("aria-invalid")).toBe("true");
-      expect(position.getAttribute("aria-invalid")).toBe("true");
-      expect(page.container.querySelector('[role="dialog"]')?.textContent).toContain(
+      expect(nombre.getAttribute("aria-invalid")).toBe("true");
+      expect(apellido.getAttribute("aria-invalid")).toBe("true");
+      expect(fecha.getAttribute("aria-invalid")).toBe("true");
+      expect(dorsal.getAttribute("aria-invalid")).toBe("true");
+      expect(posicion.getAttribute("aria-invalid")).toBe("true");
+      expect(container.querySelector('[role="dialog"]')?.textContent).toContain(
         "Completá los campos obligatorios",
       );
 
       act(() => {
-        setInputValue(fullName, "Sofía Fernández");
-        setInputValue(number, "18");
-        setSelectValue(position, "Central");
+        setInputValue(nombre, "Sofía");
+        setInputValue(apellido, "Fernández");
+        setInputValue(fecha, "2003-08-02");
+        setInputValue(dorsal, "18");
+        setSelectValue(posicion, "CENTRAL");
       });
       act(() => form.requestSubmit());
 
       // The dialog closed and the roster now holds one removable chip.
-      expect(page.container.querySelector('[role="dialog"]')).toBeNull();
-      expect(page.container.querySelectorAll('[data-testid="create-team-squad-item"]')).toHaveLength(1);
-      expect(page.container.textContent).toContain("Sofía Fernández");
-      expect(page.container.textContent).toContain("Central · Dorsal #18");
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(container.querySelectorAll('[data-testid="create-team-squad-item"]')).toHaveLength(1);
+      expect(container.textContent).toContain("Fernández, Sofía");
+      // El chip real lleva la posición del dominio, la fecha de nacimiento y el dorsal.
+      expect(container.textContent).toContain("Central · Nació el 2003-08-02 · Dorsal #18");
 
-      const remove = page.container.querySelector<HTMLButtonElement>(
-        'button[aria-label="Quitar a Sofía Fernández del plantel"]',
+      const remove = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Quitar a Fernández, Sofía del plantel"]',
       );
       expect(remove).not.toBeNull();
 
       act(() => remove!.click());
 
-      expect(page.container.querySelectorAll('[data-testid="create-team-squad-item"]')).toHaveLength(0);
-      expect(page.container.textContent).toContain("Todavía no cargaste jugadores");
+      expect(container.querySelectorAll('[data-testid="create-team-squad-item"]')).toHaveLength(0);
+      expect(container.textContent).toContain("Todavía no cargaste jugadores");
     } finally {
-      act(() => page.root.unmount());
-      page.container.remove();
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("submits the real CrearEquipoDTO and navigates to the list", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    try {
+      act(() => root.render(<CreateTeamPage />));
+      const clubName = controlByLabel(container, "Nombre del club") as HTMLInputElement;
+      const entrenador = controlByLabel(container, "Entrenador") as HTMLInputElement;
+
+      act(() => {
+        setInputValue(clubName, "Nuevo Club Vóley");
+        setInputValue(entrenador, "Marcelo Gallardo");
+      });
+
+      // El plantel vacío es válido: el backend permite el listado vacío.
+      act(() => container.querySelector("form")!.requestSubmit());
+
+      expect(mutar).toHaveBeenCalledWith(
+        {
+          nombreClub: "Nuevo Club Vóley",
+          entrenador: "Marcelo Gallardo",
+          jugadores: [],
+        },
+        expect.objectContaining({ onSuccess: expect.any(Function) }),
+      );
+
+      const llamado = mutar.mock.calls[0][1];
+      act(() => llamado.onSuccess());
+      expect(routerMocks.navigate).toHaveBeenCalledWith({ to: "/admin/teams" });
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("reports the backend error on the design's error line", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    try {
+      act(() => root.render(<CreateTeamPage />));
+      const clubName = controlByLabel(container, "Nombre del club") as HTMLInputElement;
+
+      act(() => setInputValue(clubName, "Nuevo Club Vóley"));
+      act(() => container.querySelector("form")!.requestSubmit());
+
+      const llamado = mutar.mock.calls[0][1];
+      act(() => llamado.onError(new Error("Ya existe un equipo con ese nombre")));
+      expect(container.textContent).toContain("Ya existe un equipo con ese nombre");
+      expect(routerMocks.navigate).not.toHaveBeenCalled();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
     }
   });
 
   it("closes the player dialog on Cancelar without touching the roster", () => {
-    const page = renderPage();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
+      act(() => root.render(<CreateTeamPage />));
+
       act(() =>
-        [...page.container.querySelectorAll("button")]
+        [...container.querySelectorAll("button")]
           .find((button) => button.textContent === "Agregar jugador")
           ?.click(),
       );
-      expect(page.container.querySelector('[role="dialog"]')).not.toBeNull();
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
 
       act(() =>
-        [...page.container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+        [...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
           .find((button) => button.textContent === "Cancelar")
           ?.click(),
       );
 
-      expect(page.container.querySelector('[role="dialog"]')).toBeNull();
-      expect(page.container.querySelectorAll('[data-testid="create-team-squad-item"]')).toHaveLength(0);
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(container.querySelectorAll('[data-testid="create-team-squad-item"]')).toHaveLength(0);
     } finally {
-      act(() => page.root.unmount());
-      page.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 });
