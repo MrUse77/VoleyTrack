@@ -1,6 +1,6 @@
 # Feature: Fase 5 — Operación mínima
 
-**Status:** F5-1 cerrado — 416 tests backend verdes; siguiente F5-2.
+**Status:** F5-2 cerrado — 422 tests backend verdes; siguiente F5-3.
 **Branch:** `feat/fase-5-operacion` (desde `main` `0e23a98`; issue #144).
 **Fuentes:** `MVP.md` (Fase 5, M5.1..M5.5 y "Listo cuando") · `backend/TECHNICAL_DEBT.md` (#4, #5, #6, #7) · `AGENTS.md` · `backend/ENVIRONMENT.md`.
 
@@ -54,7 +54,7 @@
 | ID | Tarea | Specs | Commit sugerido |
 |----|-------|-------|-----------------|
 | F5-1 | Actuator/health + perfiles dev/prod + CORS + tests | S2, S3 | `feat(ops): exponer health y configurar perfiles y cors` — **hecho** |
-| F5-2 | Testcontainers PostgreSQL/Flyway V1..V6 + deuda #5 | S5 | `test(db): validar flyway y repositorios contra postgres real` — pendiente |
+| F5-2 | Testcontainers PostgreSQL/Flyway V1..V6 + deuda #5 | S5 | `test(db): validar flyway y repositorios contra postgres real` — **hecho** |
 | F5-3 | Dockerfile multi-stage + compose app+postgres + verificación | S1 | `build(ops): dockerizar backend y compose con postgres` — pendiente |
 | F5-4 | CI GitHub Actions backend/frontend + verificación | S4 | `ci(ops): ejecutar tests lint y build en actions` — pendiente |
 | F5-5 | Cierre: docs, suite final, issue/PR | S6 | `docs(fase-5): cerrar operacion minima` — pendiente |
@@ -70,9 +70,9 @@ Regla general: un commit por tarea, tests junto con el código, checks verdes an
 
 ### F5-2 — Testcontainers PostgreSQL / Flyway
 
-- [ ] Dependencias Testcontainers (Spring Boot Testcontainers + PostgreSQL + JUnit) y test `PostgresFlywayIntegrationTest` con `postgres:16-alpine`, `@Testcontainers(disabledWithoutDocker = true)`, Flyway real V1..V6 y properties de test dinámicas.
-- [ ] Verificar `flyway_schema_history` versiones 1..6 exitosas y columnas clave (V6: `miembro_plantel.posicion` presente NOT NULL, `jugadores.posicion` ausente; V5 auth; V4 evento equipo); roundtrip real de `EquipoRepositoryPort`/`JugadorRepositoryPort`/`PlantelRepositoryPort`/`UsuarioRepositoryPort` o equivalente.
-- [ ] Correr el test contra Docker local y suite completa; actualizar deuda #5 en feature doc/Log (se cierra o queda documentada la cobertura restante).
+- [x] Dependencias Testcontainers (Spring Boot Testcontainers + PostgreSQL + JUnit) y test `PostgresFlywayIntegrationTest` con `postgres:16-alpine`, `@Testcontainers(disabledWithoutDocker = true)`, Flyway real V1..V6 y properties de test dinámicas.
+- [x] Verificar `flyway_schema_history` versiones 1..6 exitosas y columnas clave (V6: `miembro_plantel.posicion` presente NOT NULL, `jugadores.posicion` ausente; V5 auth; V4 evento equipo); roundtrip real de `EquipoRepositoryPort`/`JugadorRepositoryPort`/`PlantelRepositoryPort`/`UsuarioRepositoryPort` o equivalente.
+- [x] Correr el test contra Docker local y suite completa; actualizar deuda #5 en feature doc/Log (se cierra o queda documentada la cobertura restante).
 
 ### F5-3 — Dockerfile + Compose
 
@@ -94,3 +94,4 @@ Regla general: un commit por tarea, tests junto con el código, checks verdes an
 
 - L1 — 2026-12-28 — «Ok, mergea» → PR #143 (Fase 4) mergeado en `main` `0e23a98`; issue #139 cerrada. Luego «Empeza» → inicio Fase 5: rama `feat/fase-5-operacion`, issue #144, feature doc y tasks F5-1..F5-5; el agente implementa producción/tests/docs.
 - L2 — 2026-12-28 — F5-1 cerrado: `spring-boot-starter-actuator` con health público (`GET /actuator/health` 200 UP, show-details never, sólo health expuesto; otros actuator 401); perfiles `application-dev.yml` (default dev: DB localhost/JWT/admin/CORS 5173) y `application-prod.yml` (env obligatorias sin secretos hardcodeados); `CorsConfig` (`app.cors.allowed-origins`, métodos GET/POST/PUT/DELETE/OPTIONS, headers Authorization/Content-Type, sin credentials) + `.cors(withDefaults())`; tests nuevos: ActuatorHealth 4, Cors 6, Perfiles 4, ApplicationProperties 3. Backend suite: **416 tests verdes** (0 fallos). Pendiente ENVIRONMENT/docs en F5-5.
+- L3 — 2026-12-28 — F5-2 cerrado: Testcontainers 2.0.5 (BOM Boot 4.1; artefactos `testcontainers-junit-jupiter`/`testcontainers-postgresql`) con `PostgresFlywayIntegrationTest` (6 tests): `postgres:16-alpine`, Flyway V1..V6 exitoso, invariantes de esquema V3/V5/V6 (`miembro_plantel.posicion` NOT NULL, sin `jugadores.posicion`/`dorsal`, auth y evento equipo), roundtrips reales equipo/jugador/plantel/usuario y unique email; JDBC URL requiere `stringtype=unspecified` (agregado con & al URL del contenedor) por binding de enums PG. Suite backend **422 tests verdes** (0 fallos/skipped con Docker local).
