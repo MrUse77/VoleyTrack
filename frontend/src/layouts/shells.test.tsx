@@ -1,6 +1,11 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const navegar = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -22,11 +27,19 @@ vi.mock("@tanstack/react-router", () => ({
     );
   },
   Outlet: () => <div data-route-content="true">Route content</div>,
+  useNavigate: () => navegar,
+}));
+
+// El logout del shell llama al servicio de auth de la capa api; el pedido real
+// se prueba en src/api, aquí se fija el contrato del botón.
+vi.mock("../api/auth", () => ({
+  cerrarSesion: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { AdminShell } from "./AdminShell";
 import * as adminShellExports from "./AdminShell";
 import { PublicShell } from "./PublicShell";
+import { cerrarSesion } from "../api/auth";
 import { Sidebar, type SidebarNavigationGroup } from "../components/navigation/Sidebar";
 
 const publicNavigation: SidebarNavigationGroup[] = [
@@ -61,6 +74,42 @@ const adminNavigation = [
 ];
 
 describe("application shells", () => {
+  beforeEach(() => {
+    navegar.mockClear();
+    vi.mocked(cerrarSesion).mockClear();
+  });
+
+  it("logs out from the admin header: clears the session and navigates to the login", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <AdminShell
+          currentPath="/admin/players"
+          navigation={adminNavigation}
+          roleLabel="ADMIN"
+        />,
+      );
+    });
+
+    const boton = [...container.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Cerrar sesión",
+    );
+    expect(boton).not.toBeNull();
+
+    await act(async () => {
+      boton?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+
+    expect(cerrarSesion).toHaveBeenCalledTimes(1);
+    expect(navegar).toHaveBeenCalledWith({ to: "/login" });
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
   it("renders the design-aligned public shell and accessible live controls", () => {
     const html = renderToStaticMarkup(
       <PublicShell

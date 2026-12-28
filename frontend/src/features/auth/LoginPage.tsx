@@ -1,5 +1,8 @@
 import { type ChangeEvent, type FormEvent, useState } from "react";
 import { Field } from "../../components/primitives/Field";
+import { iniciarSesion } from "../../api/auth";
+import { navegarSegunSesion } from "../../api/navegacion";
+import { extraerMensaje } from "../../api/types";
 import { BrandingPanel } from "./BrandingPanel";
 
 /**
@@ -36,12 +39,10 @@ type LoginErrors = {
 };
 
 /**
- * The design's own two checks and their messages (voleytrack-login.html:88-90). The app
- * had no validation on this screen before, so these are the spec's rules rather than a
- * migration: a trimmed email must contain an `@`, and a trimmed password must be at least
- * three characters. The prototype's success branch navigates to the admin console; this
- * app has no session store and no auth destination to reach, so a valid submit only clears
- * the errors and stops — no destination was added.
+ * The design's own two checks and their messages (voleytrack-login.html:88-90). They are
+ * the client-side minimum: the backend is authoritative about the credential itself, so
+ * a well-formed pair goes to the login service and its 401 "Credenciales incorrectas"
+ * (or any other failure) is announced in the form's message slot.
  */
 function validateLogin(email: string, password: string): LoginErrors {
 	const errors: LoginErrors = {};
@@ -72,6 +73,8 @@ export function LoginPage() {
 	const [email, setEmail] = useState("");
 	const [password, setPassword] = useState("");
 	const [errors, setErrors] = useState<LoginErrors>({});
+	const [errorDeSesion, setErrorDeSesion] = useState<string | null>(null);
+	const [enviando, setEnviando] = useState(false);
 
 	const updateField = (field: keyof LoginErrors, setValue: (value: string) => void) => (
 		event: ChangeEvent<HTMLInputElement>,
@@ -88,7 +91,7 @@ export function LoginPage() {
 		});
 	};
 
-	const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+	const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 
 		const nextErrors = validateLogin(email.trim(), password.trim());
@@ -97,6 +100,20 @@ export function LoginPage() {
 		if (Object.keys(nextErrors).length > 0) {
 			const firstInvalidId = nextErrors.email ? "login-email" : "login-password";
 			event.currentTarget.querySelector<HTMLElement>(`#${firstInvalidId}`)?.focus();
+			return;
+		}
+
+		// El destino lo decide la sesión guardada por el servicio: cambio de
+		// contraseña pendiente, luego rol (admin → dashboard, planillero → panel).
+		setErrorDeSesion(null);
+		setEnviando(true);
+		try {
+			await iniciarSesion({ email: email.trim(), password: password.trim() });
+			await navegarSegunSesion();
+		} catch (error) {
+			setErrorDeSesion(extraerMensaje(error, "No se pudo iniciar sesión."));
+		} finally {
+			setEnviando(false);
 		}
 	};
 
@@ -117,7 +134,9 @@ export function LoginPage() {
 			{/* Design: `.form-col{display:flex;align-items:center;justify-content:center;padding:40px;
 			   background:var(--bg)}` (line 50) holding `.form-box{width:100%;max-width:480px}` (line 51). */}
 			<section className="flex items-center justify-center bg-vt-background p-10">
-				<form className="w-full max-w-[480px]" noValidate onSubmit={handleSubmit}>
+				<form className="w-full max-w-[480px]" noValidate onSubmit={(event) => {
+					void handleSubmit(event);
+				}}>
 					{/* Design: `.form-box h1{font-size:32px;font-weight:900;letter-spacing:-0.02em;margin:0}`
 					   (line 52), with the body's inherited line-height. The design's heading is the
 					   ROLE it was drawn for ("Admin", line 78) and this app has one login for every
@@ -159,9 +178,18 @@ export function LoginPage() {
 						</Field>
 					</div>
 
-					<button className={loginSubmitClasses} type="submit">
-						Iniciar sesión →
+					<button className={loginSubmitClasses} disabled={enviando} type="submit">
+						{enviando ? "Iniciando sesión…" : "Iniciar sesión →"}
 					</button>
+					{/* Design: line 86 — the form's single message slot, below the control. The
+					    field-level checks use the fields' own error lines; the backend's answer
+					    (401 "Credenciales incorrectas", 400 validation, network failure) is
+					    announced here, in this codebase's role="alert" convention. */}
+					{errorDeSesion && (
+						<p className="mt-3 text-sm font-semibold text-vt-danger" role="alert">
+							{errorDeSesion}
+						</p>
+					)}
 				</form>
 			</section>
 		</main>

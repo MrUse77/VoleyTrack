@@ -6,8 +6,24 @@ import {
   type InternalAxiosRequestConfig,
 } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { apiClient, setUnauthorizedHandler } from "./http";
+import { apiClient, setCambioObligatorioHandler, setUnauthorizedHandler } from "./http";
 import { crearSesion, guardarSesion, limpiarSesion, obtenerSesion } from "./session";
+
+function adaptadorConDatos(estado: number, datos: unknown): AxiosAdapter {
+  return (config: InternalAxiosRequestConfig) => {
+    const respuesta = {
+      data: datos,
+      status: estado,
+      statusText: "Respuesta",
+      headers: {},
+      config,
+    } as AxiosResponse;
+    if (estado >= 200 && estado < 300) return Promise.resolve(respuesta);
+    return Promise.reject(
+      new AxiosError("Fallo", "ERR_BAD_REQUEST", config, undefined, respuesta),
+    );
+  };
+}
 
 function crearJwt(carga: Record<string, unknown>): string {
   const codificar = (valor: string) =>
@@ -54,6 +70,7 @@ describe("cliente http", () => {
   afterEach(() => {
     limpiarSesion();
     setUnauthorizedHandler(null);
+    setCambioObligatorioHandler(null);
     autorizaciones.length = 0;
   });
 
@@ -114,6 +131,45 @@ describe("cliente http", () => {
 
     await expect(
       apiClient.post("/equipos", {}, { adapter: adaptadorDeEstado(409) }),
+    ).rejects.toThrow();
+
+    expect(obtenerSesion()).toEqual(sesion);
+    expect(manejador).not.toHaveBeenCalled();
+  });
+
+  it("con 403 de cambio obligatorio marca la sesión y avisa a su manejador", async () => {
+    const manejador = vi.fn();
+    setCambioObligatorioHandler(manejador);
+    const sesion = crearSesion(TOKEN, false);
+    expect(sesion).not.toBeNull();
+    guardarSesion(sesion!);
+
+    await expect(
+      apiClient.post(
+        "/partidos",
+        {},
+        { adapter: adaptadorConDatos(403, { mensaje: "Debe cambiar la contraseña" }) },
+      ),
+    ).rejects.toThrow();
+
+    // El 403 no invalida la sesión: solo el cambio de contraseña pendiente.
+    expect(obtenerSesion()?.debeCambiarPassword).toBe(true);
+    expect(manejador).toHaveBeenCalledTimes(1);
+  });
+
+  it("con 403 de rol no toca la sesión ni el manejador de cambio", async () => {
+    const manejador = vi.fn();
+    setCambioObligatorioHandler(manejador);
+    const sesion = crearSesion(TOKEN, false);
+    expect(sesion).not.toBeNull();
+    guardarSesion(sesion!);
+
+    await expect(
+      apiClient.post(
+        "/partidos",
+        {},
+        { adapter: adaptadorConDatos(403, { mensaje: "No autorizado" }) },
+      ),
     ).rejects.toThrow();
 
     expect(obtenerSesion()).toEqual(sesion);

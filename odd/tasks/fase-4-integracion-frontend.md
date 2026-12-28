@@ -1,6 +1,6 @@
 # Feature: Fase 4 — Integración frontend ↔ backend (RF-13, RF-14, RF-15, RF-17, RF-18)
 
-**Status:** F4-1 cerrado — 389 tests frontend verdes; siguiente F4-2.
+**Status:** F4-2 cerrado — 428 tests frontend verdes; siguiente F4-3/F4-4.
 **Branch:** `feat/fase-4-integracion-frontend` (desde `main` `88a4499`; issue #139).
 **Fuentes:** `MVP.md` (Fase 4, M4.1..M4.7 y "Listo cuando") · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-13..RF-18, RNF-01/02/04) · frontend actual (fixtures + boundary) · backend F3 en `main`.
 
@@ -88,7 +88,7 @@
 | ID | Tarea | Specs | Commit sugerido |
 |----|-------|-------|-----------------|
 | F4-1 | Frontera boundary + cliente axios/react-query + Vite proxy + `src/api` base | S1, S2 | `feat(frontend): habilitar capa api y proxy de desarrollo` — **hecho** |
-| F4-2 | Auth real: sesión JWT, login/logout/cambio, guards admin/scoring, 401, must-change | S3 | `feat(frontend): integrar autenticacion real` — pendiente |
+| F4-2 | Auth real: sesión JWT, login/logout/cambio, guards admin/scoring, 401, must-change | S3 | `feat(frontend): integrar autenticacion real` — **hecho** |
 | F4-3 | Público: dashboard, partidos, equipos/jugadores, pizarra WS + fallback + estadísticas | S6 | `feat(frontend): consumir api publica y pizarra en vivo` — pendiente |
 | F4-4 | Admin: equipos, jugadores, plantel, partidos y alta de planillero contra API | S4 | `feat(frontend): integrar administracion con la api` — pendiente |
 | F4-5 | Scoring: selección partido, preparación (set/alineación/saque/inicio), puntos y sustituciones | S5 | `feat(frontend): integrar scoring con la api` — pendiente |
@@ -108,9 +108,9 @@ Regla general: un commit por tarea, tests junto con el código, `cd frontend && 
 
 ### F4-2 — Auth real y guards
 
-- [ ] Sesión/servicio de auth (`login/logout/changePassword`, token `sessionStorage` solo en `src/api`, rol desde JWT, `debeCambiarPassword`), hooks react-query/mutaciones, manejo global de 401/403.
-- [ ] `LoginPage` real contra `POST /api/usuarios/login` (errores 401/400, redirect por rol/flag), `ChangePasswordPage` real contra `PUT /api/usuarios/password` (old/new/newPassword2, errores 400/409/401), logout desde shell, guards de rutas `/admin/**` y scoring, must-change redirect.
-- [ ] Tests de auth/guards/401/logout/cambio y actualización de `auth.test.tsx`/`router.test.tsx`/`shells.test.tsx` afectados.
+- [x] Sesión/servicio de auth (`login/logout/changePassword`, token `sessionStorage` solo en `src/api`, rol desde JWT, `debeCambiarPassword`), hooks react-query/mutaciones, manejo global de 401/403.
+- [x] `LoginPage` real contra `POST /api/usuarios/login` (errores 401/400, redirect por rol/flag), `ChangePasswordPage` real contra `PUT /api/usuarios/password` (old/new/newPassword2, errores 400/409/401), logout desde shell, guards de rutas `/admin/**` y scoring, must-change redirect.
+- [x] Tests de auth/guards/401/logout/cambio y actualización de `auth.test.tsx`/`router.test.tsx`/`shells.test.tsx` afectados.
 
 **Listo cuando:** admin/planillero/invitado navegan según sesión real; login/logout/cambio/401/must-change funcionan contra API mockeada/real.
 
@@ -159,3 +159,4 @@ Regla general: un commit por tarea, tests junto con el código, `cd frontend && 
 
 - L1 — 2026-12-28 — «Fijatea ahora ya esta el ssh-agent, mergea y avanzamos con la fase 4 que eso si lo haces vos». PR #138 (Fase 3) mergeado en `main` (`88a4499`, issue #137 cerrada). Inicio Fase 4: rama `feat/fase-4-integracion-frontend`, issue #139, feature doc y plan F4-1..F4-7; el agente implementa producción/tests/docs.
 - L2 — 2026-12-28 — F4-1 cerrado: boundary con excepción acotada para `src/api/**` (transporte/imports api/auth names) y `sessionStorage` sólo en `api/session.ts`; creados `api/http.ts` (axios, Bearer, 401 handler), `api/session.ts` (JWT rol decode/session), `api/queryClient.ts`, `api/types.ts`; `QueryClientProvider` en `main.tsx`; proxy Vite `/api`→8080 y `/ws`→8080; tests boundary/api nuevos. `pnpm test` 54 files/389 tests, `pnpm lint` y `pnpm build` verdes. `.env.example` bloqueado por policy de seguridad de archivos `.env*`: se documenta en F4-7/README y los defaults `/api`/`/ws` ya están en código.
+- L3 — 2026-12-28 — F4-2 cerrado: `api/auth.ts` login/logout/changePassword contra backend, sesión persistida con rol del JWT y flag must-change, `http.ts` maneja 401→login y 403 must-change→change-password, guards en router (`exigirAccesoAdmin`/`redirigirSegunSesion`/`exigirSesion`), LoginPage/ChangePasswordPage reales con errores/loading, logout en AdminShell. Tests: 56 archivos / 428 tests, lint y build verdes. Nota: handler 401/403 se registra en main.tsx; `Cancelar` de ChangePasswordPage sigue no-op (fuera de alcance).

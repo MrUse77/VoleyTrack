@@ -5,6 +5,7 @@ import {
   decodificarRol,
   guardarSesion,
   limpiarSesion,
+  marcarCambioObligatorio,
   obtenerSesion,
   obtenerToken,
 } from "./session";
@@ -87,5 +88,28 @@ describe("sesión", () => {
     expect(obtenerSesion()).toBeNull();
     expect(obtenerToken()).toBeNull();
     expect(() => limpiarSesion()).not.toThrow();
+  });
+
+  it("marcarCambioObligatorio activa el flag de la sesión guardada", () => {
+    const sesion = crearSesion(TOKEN_ADMIN, false);
+    expect(sesion).not.toBeNull();
+    guardarSesion(sesion!);
+
+    marcarCambioObligatorio();
+
+    expect(obtenerSesion()).toEqual({ ...sesion, debeCambiarPassword: true });
+  });
+
+  it("marcarCambioObligatorio no cambia nada sin sesión o con el flag ya puesto", () => {
+    marcarCambioObligatorio();
+    expect(obtenerSesion()).toBeNull();
+
+    const sesion = crearSesion(TOKEN_ADMIN, true);
+    expect(sesion).not.toBeNull();
+    guardarSesion(sesion!);
+
+    marcarCambioObligatorio();
+
+    expect(obtenerSesion()).toEqual(sesion);
   });
 });

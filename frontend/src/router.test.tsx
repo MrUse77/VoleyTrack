@@ -39,6 +39,20 @@ import { TeamRosterPage } from "./features/public/TeamRosterPage";
 import { TeamStatsPage } from "./features/public/TeamStatsPage";
 import { TeamsPage } from "./features/public/TeamsPage";
 import { routeTree } from "./router";
+import { crearSesion, guardarSesion, limpiarSesion } from "./api/session";
+
+function crearJwt(carga: Record<string, unknown>): string {
+  const codificar = (valor: string) =>
+    btoa(valor).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return `${codificar(JSON.stringify({ alg: "HS256" }))}.${codificar(JSON.stringify(carga))}.firma`;
+}
+
+function sembrarSesion(rol: "ADMIN" | "PLANILLERO", debeCambiarPassword = false) {
+  const sesion = crearSesion(crearJwt({ sub: "1", rol, ver: 1 }), debeCambiarPassword);
+  if (!sesion) throw new Error("Sesión de prueba inválida");
+  guardarSesion(sesion);
+  return sesion;
+}
 
 // Each test owns a fresh router. A mounted RouterProvider overwrites the
 // router's startTransition with an acknowledgement-based closure and never
@@ -72,6 +86,10 @@ describe("router", () => {
 
   beforeEach(() => {
     router = createTestRouter();
+    // Las guardas de sesión son parte de la navegación: la suite monta el shell
+    // admin y sus rutas todo el tiempo, así que cada test arranca con una
+    // sesión admin vigente; los tests de guardas la cambian a mano.
+    sembrarSesion("ADMIN");
   });
 
   // Each test mounts a RouterProvider over its own router, and a mounted provider patches
@@ -81,6 +99,7 @@ describe("router", () => {
   // @tanstack/history API that restores the originals and removes the listener.
   afterEach(() => {
     router.history.destroy();
+    limpiarSesion();
   });
 
   it("exposes the auth route and admin shell subtree", () => {
@@ -1021,6 +1040,9 @@ describe("router", () => {
       to: string;
       params?: Record<string, string>;
       search?: Record<string, unknown>;
+      // /login con sesión vigente redirige por su guarda; el caso se recorre sin
+      // sesión y la sesión admin se repone antes del siguiente caso.
+      sinSesion?: boolean;
     }[] = [
       { to: "/" },
       { to: "/matches" },
@@ -1040,7 +1062,7 @@ describe("router", () => {
       { to: "/teams/$id/stats", params: { id: teamId } },
       { to: "/players/$id", params: { id: playerId } },
       { to: "/matches/$id/live", params: { id: liveMatchId } },
-      { to: "/login" },
+      { to: "/login", sinSesion: true },
       { to: "/change-password" },
       { to: "/admin" },
       { to: "/admin/matches" },
@@ -1091,7 +1113,8 @@ describe("router", () => {
       root.render(<RouterProvider router={router} />);
     });
 
-    for (const { to, params, search } of routeCases) {
+    for (const { to, params, search, sinSesion } of routeCases) {
+      if (sinSesion) limpiarSesion();
       await act(async () => {
         await router.navigate({ to, params, search } as never);
       });
@@ -1164,6 +1187,8 @@ describe("router", () => {
             href !== matchedSidebarHref ? null : href === expectedPath ? "page" : "location",
         })),
       );
+
+      if (sinSesion) sembrarSesion("ADMIN");
     }
 
     await act(async () => root.unmount());
@@ -1400,5 +1425,186 @@ describe("router", () => {
     const expectedPaths = new Set(ARTBOARD_MANIFEST.map((entry) => manifestPath(entry.route)));
 
     expect([...expectedPaths].filter((path) => !paths.has(path))).toEqual([]);
+  });
+
+  // Guardas de sesión (F4-2): el shell admin exige sesión (y rol ADMIN fuera de
+  // las rutas de planillero), /change-password exige sesión y /login redirige
+  // según la sesión vigente. Las públicas no exigen nada.
+  describe("guardas de sesión", () => {
+    // Cada montaje usa su PROPIO router y lo destruye al cerrar: un
+    // RouterProvider montado envenena el startTransition del router para todo
+    // uso posterior sin destroy() (comentario en createTestRouter), así que
+    // reutilizar el router del beforeEach entre dos montajes del mismo test se
+    // cuelga en la segunda navegación.
+    async function renderizarRuta(
+      to: string,
+      opciones?: { params?: Record<string, string>; search?: Record<string, unknown> },
+    ) {
+      const routerLocal = createRouter({ routeTree });
+      const container = document.createElement("div");
+      document.body.append(container);
+      const root = createRoot(container);
+      await act(async () => {
+        await routerLocal.navigate({
+          to,
+          params: opciones?.params,
+          search: opciones?.search,
+        } as never);
+        root.render(<RouterProvider router={routerLocal} />);
+      });
+      return {
+        container,
+        cerrar: async () => {
+          await act(async () => root.unmount());
+          routerLocal.history.destroy();
+          container.remove();
+        },
+      };
+    }
+
+    it("sin sesión el shell admin cae en /login", async () => {
+      limpiarSesion();
+      const montado = await renderizarRuta("/admin");
+      try {
+        expect(window.location.pathname).toBe("/login");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("con cambio de contraseña pendiente el shell admin cae en /change-password", async () => {
+      sembrarSesion("ADMIN", true);
+      const montado = await renderizarRuta("/admin");
+      try {
+        expect(window.location.pathname).toBe("/change-password");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("un planillero es redirigido de las rutas admin a su panel", async () => {
+      sembrarSesion("PLANILLERO");
+      const montado = await renderizarRuta("/admin/matches");
+      try {
+        expect(window.location.pathname).toBe("/planillero");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("un planillero entra a su panel", async () => {
+      sembrarSesion("PLANILLERO");
+      const panel = await renderizarRuta("/planillero");
+      try {
+        expect(window.location.pathname).toBe("/planillero");
+      } finally {
+        await panel.cerrar();
+      }
+    });
+
+    it("un planillero entra a las rutas de scoring", async () => {
+      sembrarSesion("PLANILLERO");
+      const scoring = await renderizarRuta("/admin/matches/$id/scoring", {
+        params: { id: PUBLIC_MATCHES.live[0].id },
+      });
+      try {
+        expect(window.location.pathname).toBe(`/admin/matches/${PUBLIC_MATCHES.live[0].id}/scoring`);
+      } finally {
+        await scoring.cerrar();
+      }
+    });
+
+    it("un admin entra al dashboard", async () => {
+      const montado = await renderizarRuta("/admin");
+      try {
+        expect(window.location.pathname).toBe("/admin");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("un admin también entra a las rutas de planillero", async () => {
+      const panel = await renderizarRuta("/planillero");
+      try {
+        expect(window.location.pathname).toBe("/planillero");
+      } finally {
+        await panel.cerrar();
+      }
+    });
+
+    it("/login con sesión admin cae en el dashboard", async () => {
+      const montado = await renderizarRuta("/login");
+      try {
+        expect(window.location.pathname).toBe("/admin");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("/login con sesión planillero cae en su panel", async () => {
+      sembrarSesion("PLANILLERO");
+      const montado = await renderizarRuta("/login");
+      try {
+        expect(window.location.pathname).toBe("/planillero");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("/login con cambio de contraseña pendiente cae en el cambio", async () => {
+      sembrarSesion("ADMIN", true);
+      const montado = await renderizarRuta("/login");
+      try {
+        expect(window.location.pathname).toBe("/change-password");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("sin sesión /login se queda en la pantalla de login", async () => {
+      limpiarSesion();
+      const montado = await renderizarRuta("/login");
+      try {
+        expect(window.location.pathname).toBe("/login");
+        expect(montado.container.textContent).toContain("Iniciar sesión");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it("sin sesión /change-password cae en /login", async () => {
+      limpiarSesion();
+      const montado = await renderizarRuta("/change-password");
+      try {
+        expect(window.location.pathname).toBe("/login");
+      } finally {
+        await montado.cerrar();
+      }
+    });
+
+    it.each(["/", "/matches", "/teams", "/players"])(
+      "sin sesión la ruta pública %s queda abierta para invitados",
+      async (to) => {
+        limpiarSesion();
+        const montado = await renderizarRuta(to);
+        try {
+          expect(window.location.pathname).toBe(to);
+        } finally {
+          await montado.cerrar();
+        }
+      },
+    );
+
+    it("sin sesión el enfoque de la pizarra en vivo queda público", async () => {
+      limpiarSesion();
+      const montado = await renderizarRuta("/matches/$id/live", {
+        params: { id: PUBLIC_MATCHES.live[0].id },
+      });
+      try {
+        expect(window.location.pathname).toBe(`/matches/${PUBLIC_MATCHES.live[0].id}/live`);
+      } finally {
+        await montado.cerrar();
+      }
+    });
   });
 });

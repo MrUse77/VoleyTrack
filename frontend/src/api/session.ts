@@ -43,6 +43,15 @@ export function obtenerToken(): string | null {
   return obtenerSesion()?.token ?? null;
 }
 
+// El backend responde 403 "Debe cambiar la contraseña" en las mutaciones
+// bloqueadas por el cambio obligatorio; la sesión guardada se actualiza para
+// que las guardas de ruta mantengan al usuario en el cambio hasta resolverlo.
+export function marcarCambioObligatorio(): void {
+  const sesion = obtenerSesion();
+  if (!sesion || sesion.debeCambiarPassword) return;
+  guardarSesion({ ...sesion, debeCambiarPassword: true });
+}
+
 export function limpiarSesion(): void {
   if (!sesionDisponible()) return;
   try {

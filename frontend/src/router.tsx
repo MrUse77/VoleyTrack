@@ -3,10 +3,12 @@ import {
 	createRoute,
 	createRootRoute,
 	createRouter,
+	redirect,
 	useLocation,
 } from "@tanstack/react-router";
 import { AdminShell, isScorerPath } from "./layouts/AdminShell";
 import { PublicShell } from "./layouts/PublicShell";
+import { obtenerSesion, type Sesion } from "./api/session";
 import type { SidebarNavigationGroup } from "./components/navigation/Sidebar";
 import { LoginPage as AuthLoginPage } from "./features/auth/LoginPage";
 import { ChangePasswordPage } from "./features/auth/ChangePasswordPage";
@@ -57,6 +59,31 @@ import { UIStatesBoardPage } from "./features/admin/UIStatesBoardPage";
 const rootRoute = createRootRoute({
 	component: () => <Outlet />,
 });
+
+// Guardas de sesión (F4-2): sin sesión → /login; con cambio de contraseña
+// pendiente → /change-password (también para admins). El shell admin exige
+// sesión para todo su subárbol y, fuera de las rutas de planillero, rol ADMIN:
+// un planillero cae en su panel. Las rutas públicas, /login y /matches/$id/live
+// no exigen nada, y /login redirige según la sesión vigente.
+function exigirSesion(): Sesion {
+	const sesion = obtenerSesion();
+	if (!sesion) throw redirect({ to: "/login" });
+	if (sesion.debeCambiarPassword) throw redirect({ to: "/change-password" });
+	return sesion;
+}
+
+function exigirAccesoAdmin(pathname: string): void {
+	const sesion = exigirSesion();
+	if (sesion.rol === "ADMIN" || isScorerPath(pathname)) return;
+	throw redirect({ to: "/planillero" });
+}
+
+function redirigirSegunSesion(): void {
+	const sesion = obtenerSesion();
+	if (!sesion) return;
+	if (sesion.debeCambiarPassword) throw redirect({ to: "/change-password" });
+	throw redirect({ to: sesion.rol === "ADMIN" ? "/admin" : "/planillero" });
+}
 
 // The design's public sidebar is Dashboard / Partidos / Torneos / Equipos / Jugadores /
 // En vivo (frontend/design/html/voleytrack-live.html, `sidebar-public-nav`). Equipos and
@@ -150,6 +177,7 @@ const publicShellRoute = createRoute({
 const adminShellRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	id: "admin",
+	beforeLoad: ({ location }) => exigirAccesoAdmin(location.pathname),
 	component: AdminRouteShell,
 });
 
@@ -179,12 +207,16 @@ const planilleroRoute = createRoute({
 const loginRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/login",
+	beforeLoad: () => redirigirSegunSesion(),
 	component: AuthLoginPage,
 });
 
 const changePasswordRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/change-password",
+	beforeLoad: () => {
+		exigirSesion();
+	},
 	component: ChangePasswordPage,
 });
 
