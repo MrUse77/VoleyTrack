@@ -2,6 +2,7 @@
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiClient } from "./http";
+import { queryClient } from "./queryClient";
 import {
 	cambiarPassword,
 	cerrarSesion,
@@ -90,34 +91,39 @@ describe("servicio de autenticación", () => {
 		expect(obtenerSesion()).toBeNull();
 	});
 
-	it("cerrarSesion hace el pedido de logout y limpia la sesión local", async () => {
+	it("cerrarSesion hace el pedido de logout, limpia la sesión local y vacía la caché", async () => {
 		const sesion = crearSesion(JWT_PLANILLERO, false);
 		expect(sesion).not.toBeNull();
 		guardarSesion(sesion!);
 		const post = vi.spyOn(apiClient, "post").mockResolvedValue(respuesta(204, null));
+		const clear = vi.spyOn(queryClient, "clear");
 
 		await cerrarSesion();
 
 		expect(post).toHaveBeenCalledWith("/usuarios/logout");
 		expect(obtenerSesion()).toBeNull();
+		expect(clear).toHaveBeenCalledTimes(1);
 	});
 
-	it("cerrarSesion limpia la sesión local aunque el pedido falle", async () => {
+	it("cerrarSesion limpia la sesión local y vacía la caché aunque el pedido falle", async () => {
 		const sesion = crearSesion(JWT_PLANILLERO, false);
 		expect(sesion).not.toBeNull();
 		guardarSesion(sesion!);
 		vi.spyOn(apiClient, "post").mockRejectedValue(rechazo(500, "falla del backend"));
+		const clear = vi.spyOn(queryClient, "clear");
 
 		await expect(cerrarSesion()).resolves.toBeUndefined();
 
 		expect(obtenerSesion()).toBeNull();
+		expect(clear).toHaveBeenCalledTimes(1);
 	});
 
-	it("cambiarPassword envía las tres contraseñas y limpia la sesión al confirmar", async () => {
+	it("cambiarPassword envía las tres contraseñas, limpia la sesión y vacía la caché al confirmar", async () => {
 		const sesion = crearSesion(JWT_PLANILLERO, true);
 		expect(sesion).not.toBeNull();
 		guardarSesion(sesion!);
 		const put = vi.spyOn(apiClient, "put").mockResolvedValue(respuesta(204, null));
+		const clear = vi.spyOn(queryClient, "clear");
 		const cambio: CredencialesCambio = {
 			oldPassword: "temporal-1",
 			newPassword: "nueva-secreta",
@@ -128,5 +134,6 @@ describe("servicio de autenticación", () => {
 
 		expect(put).toHaveBeenCalledWith("/usuarios/password", cambio);
 		expect(obtenerSesion()).toBeNull();
+		expect(clear).toHaveBeenCalledTimes(1);
 	});
 });

@@ -7,7 +7,9 @@ import { limpiarSesion, marcarCambioObligatorio, obtenerToken } from "./session"
 import type { ApiError } from "./types";
 
 const RUTA_LOGIN = "/usuarios/login";
+const RUTA_LOGOUT = "/usuarios/logout";
 const MENSAJE_CAMBIO_OBLIGATORIO = "cambiar la contraseña";
+const TIMEOUT_MS = 15_000;
 
 export type ManejadorSesionExpirada = () => void;
 
@@ -27,6 +29,7 @@ export function setCambioObligatorioHandler(manejador: ManejadorSesionExpirada |
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? "/api",
+  timeout: TIMEOUT_MS,
 });
 
 apiClient.interceptors.request.use((config) => {
@@ -38,7 +41,7 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (respuesta) => respuesta,
   (error: AxiosError) => {
-    if (error.response?.status === 401 && !esPedidoLogin(error.config)) {
+    if (error.response?.status === 401 && !esPedidoLogin(error.config) && !esPedidoLogout(error.config)) {
       limpiarSesion();
       manejadorSesionExpirada?.();
     } else if (esCambioObligatorio(error)) {
@@ -51,6 +54,10 @@ apiClient.interceptors.response.use(
 
 function esPedidoLogin(config?: AxiosRequestConfig): boolean {
   return Boolean(config?.url?.includes(RUTA_LOGIN));
+}
+
+function esPedidoLogout(config?: AxiosRequestConfig): boolean {
+  return Boolean(config?.url?.includes(RUTA_LOGOUT));
 }
 
 function esCambioObligatorio(error: AxiosError): boolean {

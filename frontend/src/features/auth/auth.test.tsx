@@ -10,9 +10,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cambiarPassword, iniciarSesion } from "../../api/auth";
+import { cambiarPassword, cerrarSesion, iniciarSesion } from "../../api/auth";
 import { navegarALogin, navegarSegunSesion } from "../../api/navegacion";
-import type { Sesion } from "../../api/session";
+import { obtenerSesion, type Sesion } from "../../api/session";
 import { ChangePasswordPage } from "./ChangePasswordPage";
 import { LoginPage } from "./LoginPage";
 
@@ -28,6 +28,9 @@ vi.mock("../../api/navegacion", () => ({
   navegarALogin: vi.fn(),
   navegarACambioPassword: vi.fn(),
   navegarSegunSesion: vi.fn(),
+}));
+vi.mock("../../api/session", () => ({
+  obtenerSesion: vi.fn(),
 }));
 
 const SESION_FALSA: Sesion = { token: "jwt", rol: "ADMIN", debeCambiarPassword: false };
@@ -92,9 +95,11 @@ async function enviar(container: HTMLElement) {
 
 beforeEach(() => {
   vi.mocked(iniciarSesion).mockReset();
+  vi.mocked(cerrarSesion).mockReset();
   vi.mocked(cambiarPassword).mockReset();
   vi.mocked(navegarALogin).mockReset();
   vi.mocked(navegarSegunSesion).mockReset();
+  vi.mocked(obtenerSesion).mockReset().mockReturnValue(null);
 });
 
 describe("auth feature pages", () => {
@@ -434,6 +439,116 @@ describe("auth feature pages", () => {
       expect(announcedMessages(rendered.container)).toEqual(["La contraseña actual es incorrecta"]);
       expect(navegarALogin).not.toHaveBeenCalled();
       expect(submitButton(rendered.container).disabled).toBe(false);
+    } finally {
+      act(() => rendered.root.unmount());
+      rendered.container.remove();
+    }
+  });
+
+  it("preserves leading and trailing spaces in the login password and exposes autocomplete hints", async () => {
+    vi.mocked(iniciarSesion).mockResolvedValue(SESION_FALSA);
+    vi.mocked(navegarSegunSesion).mockResolvedValue(undefined);
+    const rendered = renderPage();
+
+    try {
+      const email = getControlByLabel<HTMLInputElement>(rendered.container, "Email");
+      const password = getControlByLabel<HTMLInputElement>(rendered.container, "Contraseña");
+
+      expect(email.getAttribute("autocomplete")).toBe("email");
+      expect(password.getAttribute("autocomplete")).toBe("current-password");
+
+      act(() => {
+        setInputValue(email, "  usuario@voleytrack.com  ");
+        setInputValue(password, "  secreto  ");
+      });
+      await enviar(rendered.container);
+
+      expect(iniciarSesion).toHaveBeenCalledWith({
+        email: "usuario@voleytrack.com",
+        password: "  secreto  ",
+      });
+    } finally {
+      act(() => rendered.root.unmount());
+      rendered.container.remove();
+    }
+  });
+
+  it("clears field errors on change and sets autocomplete on change-password inputs", async () => {
+    const rendered = renderPage(<ChangePasswordPage />);
+
+    try {
+      const current = getControlByLabel<HTMLInputElement>(rendered.container, "Contraseña Actual");
+      const nueva = getControlByLabel<HTMLInputElement>(rendered.container, "Nueva Contraseña");
+      const confirmacion = getControlByLabel<HTMLInputElement>(
+        rendered.container,
+        "Confirmar Nueva Contraseña",
+      );
+
+      expect(current.getAttribute("autocomplete")).toBe("current-password");
+      expect(nueva.getAttribute("autocomplete")).toBe("new-password");
+      expect(confirmacion.getAttribute("autocomplete")).toBe("new-password");
+
+      await enviar(rendered.container);
+      expect(announcedMessages(rendered.container)).toHaveLength(2);
+
+      act(() => setInputValue(current, "temporal-1"));
+      expect(announcedMessages(rendered.container)).toEqual([
+        "La contraseña nueva debe tener al menos 8 caracteres",
+      ]);
+      expect(current.getAttribute("aria-invalid")).toBeNull();
+    } finally {
+      act(() => rendered.root.unmount());
+      rendered.container.remove();
+    }
+  });
+
+  it("logs out and returns to login when cancelling a mandatory password change", async () => {
+    vi.mocked(obtenerSesion).mockReturnValue({
+      token: "jwt",
+      rol: "PLANILLERO",
+      debeCambiarPassword: true,
+    });
+    vi.mocked(cerrarSesion).mockResolvedValue(undefined);
+    vi.mocked(navegarALogin).mockResolvedValue(undefined);
+    const rendered = renderPage(<ChangePasswordPage />);
+
+    try {
+      const cancelar = [...rendered.container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancelar",
+      )!;
+      await act(async () => {
+        cancelar.click();
+      });
+
+      expect(cerrarSesion).toHaveBeenCalledTimes(1);
+      expect(navegarALogin).toHaveBeenCalledTimes(1);
+      expect(navegarSegunSesion).not.toHaveBeenCalled();
+    } finally {
+      act(() => rendered.root.unmount());
+      rendered.container.remove();
+    }
+  });
+
+  it("returns to the role home without logging out when cancelling a voluntary password change", async () => {
+    vi.mocked(obtenerSesion).mockReturnValue({
+      token: "jwt",
+      rol: "ADMIN",
+      debeCambiarPassword: false,
+    });
+    vi.mocked(navegarSegunSesion).mockResolvedValue(undefined);
+    const rendered = renderPage(<ChangePasswordPage />);
+
+    try {
+      const cancelar = [...rendered.container.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancelar",
+      )!;
+      await act(async () => {
+        cancelar.click();
+      });
+
+      expect(cerrarSesion).not.toHaveBeenCalled();
+      expect(navegarSegunSesion).toHaveBeenCalledTimes(1);
+      expect(navegarALogin).not.toHaveBeenCalled();
     } finally {
       act(() => rendered.root.unmount());
       rendered.container.remove();

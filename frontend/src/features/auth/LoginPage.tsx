@@ -94,7 +94,7 @@ export function LoginPage() {
 	const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault();
 
-		const nextErrors = validateLogin(email.trim(), password.trim());
+		const nextErrors = validateLogin(email.trim(), password);
 		setErrors(nextErrors);
 
 		if (Object.keys(nextErrors).length > 0) {
@@ -108,7 +108,7 @@ export function LoginPage() {
 		setErrorDeSesion(null);
 		setEnviando(true);
 		try {
-			await iniciarSesion({ email: email.trim(), password: password.trim() });
+			await iniciarSesion({ email: email.trim(), password });
 			await navegarSegunSesion();
 		} catch (error) {
 			setErrorDeSesion(extraerMensaje(error, "No se pudo iniciar sesión."));
@@ -154,6 +154,7 @@ export function LoginPage() {
 					    the design's shape and drops the role. */}
 					<Field id="login-email" label="Email" {...errorFeedback(errors.email)}>
 						<input
+							autoComplete="email"
 							className={loginFieldClasses}
 							name="email"
 							onChange={updateField("email", setEmail)}
@@ -168,6 +169,7 @@ export function LoginPage() {
 					<div className="mt-[14px]">
 						<Field id="login-password" label="Contraseña" {...errorFeedback(errors.password)}>
 							<input
+								autoComplete="current-password"
 								className={loginFieldClasses}
 								name="password"
 								onChange={updateField("password", setPassword)}

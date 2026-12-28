@@ -4,6 +4,7 @@
 // que la UI los muestre con extraerMensaje.
 
 import { apiClient } from "./http";
+import { queryClient } from "./queryClient";
 import { crearSesion, guardarSesion, limpiarSesion, type Sesion } from "./session";
 
 export type Credenciales = {
@@ -43,6 +44,7 @@ export async function cerrarSesion(): Promise<void> {
     // El cierre local de sesión no depende de la respuesta del backend.
   } finally {
     limpiarSesion();
+    queryClient.clear();
   }
 }
 
@@ -55,4 +57,5 @@ export async function cambiarPassword(credenciales: CredencialesCambio): Promise
     newPassword2: credenciales.newPassword2,
   });
   limpiarSesion();
+  queryClient.clear();
 }
