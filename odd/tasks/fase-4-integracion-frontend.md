@@ -1,0 +1,161 @@
+# Feature: Fase 4 — Integración frontend ↔ backend (RF-13, RF-14, RF-15, RF-17, RF-18)
+
+**Status:** F4-1 cerrado — 389 tests frontend verdes; siguiente F4-2.
+**Branch:** `feat/fase-4-integracion-frontend` (desde `main` `88a4499`; issue #139).
+**Fuentes:** `MVP.md` (Fase 4, M4.1..M4.7 y "Listo cuando") · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-13..RF-18, RNF-01/02/04) · frontend actual (fixtures + boundary) · backend F3 en `main`.
+
+## Specs
+
+### S1 — M4.1: Frontera HTTP/WS
+
+> Ajustar la frontera: `frontend/src/boundary.test.ts` prohíbe `fetch`/`axios`/`WebSocket`; habilitar una capa `api/` + WS y conservar las restricciones que sigan aplicando.
+
+### S2 — M4.2: Capa de datos
+
+> Capa de datos: cliente HTTP (axios o fetch) + react-query; `VITE_API_URL`; proxy de Vite `/api` y `/ws` para desarrollo.
+
+### S3 — M4.3: Auth real
+
+> Auth: `LoginPage` real, guardas de rutas admin/scoring, `ChangePasswordPage` real, logout y manejo de 401.
+
+### S4 — M4.4: Admin
+
+> Admin: equipos, jugadores, plantel y partidos (crear/editar/baja).
+
+### S5 — M4.5: Scoring
+
+> Scoring: selección de partido, preparación (alineación, saque inicial), anotación de puntos y sustituciones.
+
+### S6 — M4.6: Público
+
+> Público: listado de partidos, dashboard, pizarra en vivo por WebSocket (reconexión + fallback a `GET /api/partidos/{id}/pizarra`) y estadísticas en vivo.
+
+### S7 — M4.7: Torneos fuera del MVP
+
+> Torneos: ocultar rutas y navegación del MVP (las páginas quedan como exploración post-MVP).
+
+### S8 — Definición de terminado F4
+
+> Listo cuando: el golden path completo se puede hacer desde el navegador contra el backend real, con `pnpm test`, lint y build en verde.
+
+## Estado de partida (worktree `main` `88a4499`, 2026-12-28)
+
+- **Frontend:** React 19 + Vite 8 + TanStack Router; `@tanstack/react-query` y `axios` ya están en `package.json` pero sin uso; `pnpm@12.6.0`; scripts `dev`, `build` (`tsc -b && vite build`), `lint`, `test` (`vitest run`). Sin `QueryClientProvider`, sin `VITE_*`, sin proxy Vite, sin `server.proxy`.
+- **Boundary (`frontend/src/boundary.ts` + `boundary.test.ts`):** prohíbe en todo `.ts/.tsx` no-test: transporte (`fetch|axios|WebSocket|EventSource`), imports con `api|http|axios`, persistencia browser (`localStorage/sessionStorage/indexedDB/cookieStore/cookies/cookieJar/document.cookie/setCookie/getCookie`), nombres de auth guard (`AuthGuard|ProtectedRoute|RequireAuth|requireAuth|authGuard|isAuthenticated|useAuth|withAuth|guardedRoute`), abstracciones de persistencia (`(create|use|get|set)?(Persistence|Persisted|Repository|Storage|Cache)(Adapter|Service)?`). Los comentarios no se ignoran.
+- **Router/pages:** `src/router.tsx` tiene shells público/admin, `/login`, `/change-password`, `/matches/$id/live`, admin (`/admin/...`), scoring (`/planillero`, `/matches/setup`, `/scoring`, `/point-entry`, `/summary`), torneos públicos/admin; sin guards ni auth context. Páginas consumen fixtures directo (`fixtures/types.ts`, `public.ts`, `admin.ts`, `scoring.ts`).
+- **Tests frontend:** 50 archivos de test; la mayoría renderizan páginas/componentes con fixtures directos (`renderToStaticMarkup`/`createRoot`+`act`); `router.test.tsx` fija 48 rutas y textos de fixtures; `boundary.test.ts` exige 0 violaciones; sin Testing Library/MSW.
+- **Backend:** F3 mergeada (`main` `88a4499`): 401 tests verdes. Endpoints REST/WS completos para auth (login/logout/password/planilleros), catálogo (equipos/jugadores/plantel), partidos/sets/alineación/saque/inicio/sustituciones, pizarra/estadísticas; `GET /api/**` y `/ws/partidos/*` públicos; mutaciones protegidas por rol; WS `/ws/partidos/{partidoId}` emite JSON `CambioPizarraDTO{tipo,evento,pizarra}` (`ESTADO_INICIAL`/`PUNTO_REGISTRADO`), sin mensajes entrantes; `GET /api/partidos/{id}/pizarra` fallback. Sin CORS (Vite proxy resuelve dev). Sin `PUT/DELETE /api/partidos/{id}`; alta de planillero `POST /api/usuarios/planilleros` (ADMIN) devuelve `passwordTemporal`.
+- **Gaps backend relevantes:** `GET /api/jugadores` no incluye equipo/dorsal/posición (se obtiene por `GET /api/equipos/{id}/jugadores`); `CrearEquipoDTO` exige jugadores con `fechaNacimiento` y `posicion`; alta de jugador en equipo requiere `POST /api/jugadores` + `POST /api/equipos/{id}/jugadores`; no hay listado de staff/planilleros ni update/delete de partidos; solo `confirmarPunto` dispara broadcast WS (inicio/sustitución no notifican todavía, issue #122).
+
+## Decisiones confirmadas (2026-12-28)
+
+1. **Autoría:** el agente implementa producción, tests y documentación de Fase 4 (autorización explícita del usuario: «avanzamos con la fase 4 que eso si lo haces vos»). Un commit por tarea F4-X en `feat/fase-4-integracion-frontend`; PR al cierre.
+2. **Stack de datos:** axios + `@tanstack/react-query` (ya declarados), cliente en `frontend/src/api/`; `QueryClientProvider` en `main.tsx`.
+3. **Entorno/URLs:** `VITE_API_URL` (default `/api`); `VITE_WS_URL` o derivación de `location` para WS (default `/ws`); Vite proxy de desarrollo `/api` → `http://localhost:8080` y `/ws` → `ws://localhost:8080` con `ws: true`.
+4. **Token:** JWT Bearer guardado en `sessionStorage` **solo** a través del módulo de auth/sesión de `src/api/` (se habilita la excepción acotada en boundary; `localStorage`, cookies e IndexedDB siguen prohibidos). Se limpia en logout/401. Rol y `debeCambiarPassword`: rol se obtiene del claim `rol` del JWT (payload base64, sin verificación criptográfica en cliente; el backend autoriza); flag viene de `SesionIniciadaDTO.debeCambiarPassword`. No hay `/me`.
+5. **Fixtures fuera del camino principal:** las páginas de la app usan hooks/API reales; los fixtures pueden quedar solo como datos de exploración/tests históricos y no deben ser importados por componentes/páginas de producción. Tests existentes se adaptan a mocks de API/query o a props; no se reintroducen fixtures en runtime.
+6. **Boundary:** se permite transporte HTTP/WS, imports de `src/api/**`, nombres de sesión/guard y persistencia de token únicamente a través de `src/api/**` (o módulo explícitamente exceptuado); el resto de las reglas (sin `localStorage`, sin cookies, sin persistencia genérica, imports de datos permitidos) se mantiene. Los tests de boundary verifican tanto la capa permitida como las prohibiciones vigentes.
+7. **Torneos (M4.7):** se quitan de la navegación y se desvinculan/redirigen sus rutas del MVP; páginas/componentes de torneos quedan como exploración post-MVP (no se borran fixtures/artboards).
+8. **Alcance backend:** no se agregan endpoints nuevos salvo necesidad imprescindible del golden path; se consumen los existentes. Si una página admin no tiene soporte backend (staff list, editar/borrar partido), se limita a lo soportado (alta de planillero / crear-listar partidos) sin exponer controles falsos.
+9. **Torneos/issues:** issues #118–#122 remain open backend follow-ups; #5 y #11 (frontend viejas) se revisan/anotan al cierre; #139 trackea F4.
+
+## Contrato frontend ↔ backend
+
+### Base HTTP y auth
+
+- Base axios `import.meta.env.VITE_API_URL ?? "/api"`; cada request agrega `Authorization: Bearer <jwt>` si hay sesión; interceptor 401 limpia sesión y redirige a `/login` (salvo en `/login`).
+- `POST /api/usuarios/login` body `{email, password}` → `SesionIniciadaDTO {jwt, debeCambiarPassword}`; 401 `ApiError.mensaje` "Credenciales incorrectas".
+- `POST /api/usuarios/logout` → 204; `PUT /api/usuarios/password` body `{oldPassword, newPassword, newPassword2}` → 204 (409 mensajes de negocio; 400 validación; 401).
+- `POST /api/usuarios/planilleros` (ADMIN) body `{nombre, apellido, dni, telefono, email}` → 201 `PlanilleroCreadoDTO {id, nombre, apellido, dni, telefono, email, passwordTemporal}`.
+- Guards de ruta: sin sesión → `/login`; `debeCambiarPassword` → `/change-password` hasta cambiarla; rol ADMIN → shell/admin; PLANILLERO → scoring; rutas públicas (`/`, `/matches`, `/live`, `/matches/$id/live`, equipos/jugadores) accesibles a invitados. Logout limpia sesión y vuelve a `/login`.
+- 401 global limpia sesión y redirige a `/login`; 403 por must-change redirige a `/change-password`; 403 de rol muestra error (no rompe la sesión).
+
+### Lecturas públicas (M4.6/M4.4)
+
+- `GET /api/partidos?estado=&fecha=` → `PartidoDTO[]` (`id, equipoLocalId, equipoLocalNombre, equipoVisitanteId, equipoVisitanteNombre, fechaHora, estado`); `GET /api/partidos/{id}` → `PartidoDTO`; `GET /api/partidos/{id}/pizarra` → `PizarraEnVivoDTO`; `GET /api/partidos/{id}/estadisticas` → `EstadisticasPartidoDTO`; `GET /api/partidos/{id}/equipos` → `EquiposDTO`; `GET /api/partidos/{id}/inicio` → `DatosInicioPartidoDTO`.
+- `GET /api/equipos` → `EquipoDTO[]`; `GET /api/equipos/{id}` → `EquipoDTO`; `GET /api/equipos/{id}/jugadores` → `MiembroPlantelDTO[]` (`id` jugador, nombre, apellido, fechaNacimiento, posicion, dorsal, activo); `GET /api/jugadores` → `JugadorDTO[]`; `GET /api/jugadores/{id}` → `JugadorDTO`.
+- `GET /api/sets/{setId}/equipos/{equipoId}/opciones-punto` → `OpcionesPuntoDTO {equipoId, equipoNombre, jugadores:[{id,nombre,apellido,dorsal,enCancha}], Fundamentos:[enum names]}`.
+- WS `/ws/partidos/{partidoId}`: frames JSON `CambioPizarraDTO {tipo:"ESTADO_INICIAL"|"PUNTO_REGISTRADO", evento, pizarra:PizarraEnVivoDTO}`; reconectar con backoff y fallback `GET /api/partidos/{id}/pizarra` si falla; renderizar pizarra/estadísticas del snapshot.
+
+### Escrituras (M4.4/M4.5)
+
+- Equipos: `POST /api/equipos` `CrearEquipoDTO {nombreClub, entrenador, jugadores:[{nombre,apellido,fechaNacimiento,posicion,dorsal}]}`; `PUT /api/equipos/{id}` `EditarEquipoDTO`; `DELETE /api/equipos/{id}`; `POST /api/equipos/{id}/jugadores` `AsignarJugadorDTO {jugadorId,dorsal,posicion}`; `PUT /api/equipos/{id}/jugadores/{jugadorId}` `EditarMiembroDTO {dorsal,posicion}`; `DELETE ...`; posiciones `ARMADOR|PUNTA_RECEPTOR|OPUESTO|CENTRAL|LIBERO`.
+- Jugadores: `POST /api/jugadores` `CrearJugadorDTO {nombre,apellido,fechaNacimiento}`; `PUT /api/jugadores/{id}` `EditarJugadorDTO`; `DELETE /api/jugadores/{id}`.
+- Partidos: `POST /api/partidos` `CrearPartidoDTO {equipoLocalId,equipoVisitanteId,fechaHora,cantSets?}`; preparación `POST /api/partidos/{id}/sets` → `InicioSetDTO {setId,numeroSet,esTieBreak,limitePuntos}`; `PUT /api/partidos/{id}/sets/{setId}/alineacion?equipoId=` body `[{jugadorId,posicionEnCancha}]` → `AlineacionPreviewDTO`; `POST /api/partidos/{id}/sets/{setId}/saque-inicial` body `{equipoId}` → 204; `POST /api/partidos/{id}/inicio` body `{setId}` → `ConfirmacionDTO`; `POST /api/partidos/{id}/confirmar-punto` body `{equipoId,jugadorId,fundamento}` → `ConfirmacionDTO`; `POST /api/partidos/{id}/sets/{setId}/sustituciones` body `{equipoId,jugadorSaleId,jugadorEntraId}` → `SustitucionRegistradaDTO {id,equipoId,jugadorSaleId,jugadorEntraId,tipo,cambiosRestantes}`.
+
+## Tasks
+
+| ID | Tarea | Specs | Commit sugerido |
+|----|-------|-------|-----------------|
+| F4-1 | Frontera boundary + cliente axios/react-query + Vite proxy + `src/api` base | S1, S2 | `feat(frontend): habilitar capa api y proxy de desarrollo` — **hecho** |
+| F4-2 | Auth real: sesión JWT, login/logout/cambio, guards admin/scoring, 401, must-change | S3 | `feat(frontend): integrar autenticacion real` — pendiente |
+| F4-3 | Público: dashboard, partidos, equipos/jugadores, pizarra WS + fallback + estadísticas | S6 | `feat(frontend): consumir api publica y pizarra en vivo` — pendiente |
+| F4-4 | Admin: equipos, jugadores, plantel, partidos y alta de planillero contra API | S4 | `feat(frontend): integrar administracion con la api` — pendiente |
+| F4-5 | Scoring: selección partido, preparación (set/alineación/saque/inicio), puntos y sustituciones | S5 | `feat(frontend): integrar scoring con la api` — pendiente |
+| F4-6 | Ocultar torneos del MVP: navegación/rutas + tests | S7 | `feat(frontend): ocultar torneos fuera del mvp` — pendiente |
+| F4-7 | Cierre: tests/lint/build, golden path, docs y PR | S8 | `docs(fase-4): cerrar integracion frontend` — pendiente |
+
+Regla general: un commit por tarea, tests junto con el código, `cd frontend && pnpm test && pnpm lint && pnpm build` (y backend `./gradlew cleanTest test` si se toca) en verde antes de cada commit. El agente implementa producción/tests/docs; commits registrados en esta tabla.
+
+### F4-1 — Frontera, capa API/query y proxy
+
+- [x] Actualizar `frontend/src/boundary.ts` + `boundary.test.ts` con excepciones acotadas para `src/api/**` (transporte, sesión/token, auth) manteniendo prohibiciones de `localStorage`/cookies/persistencia genérica/imports no permitidos; tests de violaciones siguen fallando para código fuera de la capa.
+- [x] Crear `frontend/src/api/` (cliente axios con base URL `VITE_API_URL`, interceptor de auth/401, queryClient, módulos tipados por dominio) y `QueryClientProvider` en `main.tsx`.
+- [x] Configurar `vite.config.ts` proxy `/api` y `/ws` (`ws:true`) y documentar `VITE_API_URL`/`VITE_WS_URL` en `.env.example`/docs si aplica.
+- [x] `pnpm test`, `pnpm lint`, `pnpm build` verdes.
+
+**Listo cuando:** la capa api/WS existe, boundary la permite sin romper restricciones y el frontend compila/testea con QueryClientProvider.
+
+### F4-2 — Auth real y guards
+
+- [ ] Sesión/servicio de auth (`login/logout/changePassword`, token `sessionStorage` solo en `src/api`, rol desde JWT, `debeCambiarPassword`), hooks react-query/mutaciones, manejo global de 401/403.
+- [ ] `LoginPage` real contra `POST /api/usuarios/login` (errores 401/400, redirect por rol/flag), `ChangePasswordPage` real contra `PUT /api/usuarios/password` (old/new/newPassword2, errores 400/409/401), logout desde shell, guards de rutas `/admin/**` y scoring, must-change redirect.
+- [ ] Tests de auth/guards/401/logout/cambio y actualización de `auth.test.tsx`/`router.test.tsx`/`shells.test.tsx` afectados.
+
+**Listo cuando:** admin/planillero/invitado navegan según sesión real; login/logout/cambio/401/must-change funcionan contra API mockeada/real.
+
+### F4-3 — Público y pizarra en vivo
+
+- [ ] `DashboardPage`, `MatchesPage`, `LiveNowPage`, `LiveMatchPage`, equipos/jugadores públicos contra API (`GET /api/partidos`, `/api/equipos`, `/api/equipos/{id}/jugadores`, `/api/jugadores`); estados loading/error/empty y sin fixtures en runtime.
+- [ ] `LiveMatchPage`/`LiveMatchPresentation`: WS `CambioPizarraDTO` con reconexión (backoff) + fallback `GET /api/partidos/{id}/pizarra`; estadísticas en vivo desde `PizarraEnVivoDTO.estadisticas`/`GET /estadisticas`; tests de WS/fallback/reconexión y actualización de tests de páginas afectadas.
+
+**Listo cuando:** invitado ve dashboard/listado/equipos/jugadores y pizarra+estadísticas actualizándose en vivo por WS con fallback.
+
+### F4-4 — Admin contra API
+
+- [ ] `AdminTeamsPage`/`CreateTeamPage`/`AdminTeamDetailPage`/`AdminTeamRosterPage`/`AdminTeamMatchesPage`/`AdminTeamStatsPage` con equipos y plantel (adaptar formularios a `CrearEquipoDTO`/`EditarEquipoDTO`/`AsignarJugadorDTO`, fechas/posiciones backend).
+- [ ] `AdminPlayersPage`/`CreatePlayerPage` con jugadores (alta/edición/baja y asignación a equipo en dos pasos API).
+- [ ] `AdminMatchesPage`/`CreateMatchPage`/`AdminPage` con partidos (listar/crear; sin controles falsos de edición/borrado si no hay endpoint).
+- [ ] `AdminStaffPage`: alta real de planillero (`POST /api/usuarios/planilleros`) mostrando `passwordTemporal` una vez y datos persistidos; no exponer fixtures como datos reales.
+- [ ] Tests de admin y actualización de suites afectadas.
+
+**Listo cuando:** admin gestiona equipos, jugadores, plantel, partidos y crea planillero contra API real.
+
+### F4-5 — Scoring contra API
+
+- [ ] `PlanilleroPage` selección de partido real (`GET /api/partidos`); `MatchSetupPage` con crear set, alineaciones de ambos equipos (desde plantel API), saque inicial e inicio; `ScoringConsolePage`/`PointEntryPage` con `GET /api/partidos/{id}/equipos`, `GET /api/sets/{id}/equipos/{equipoId}/opciones-punto`, `POST /confirmar-punto`; `PostMatchSummaryPage` con pizarra/estadísticas reales; sustituciones `POST .../sustituciones`.
+- [ ] Mapear enums/labels `TipoFundamento` (`SAQUE|ATAQUE|BLOQUEO|DEFENSA|RECEPCION|ERROR_NO_FORZADO|ERROR_SAQUE`) y posiciones; manejo 409/403/401 y refresco por WS/refetch.
+- [ ] Tests de scoring/preparación/puntos/sustituciones y actualización de suites afectadas.
+
+**Listo cuando:** planillero logueado completa preparación, inicio, puntos y sustituciones contra API; pizarra/estadísticas reflejan los cambios.
+
+### F4-6 — Torneos fuera del MVP
+
+- [ ] Quitar Torneos de `publicNavigation`/`adminNavigation` y desvincular/redirigir rutas de torneos (públicas y admin) manteniendo archivos como exploración post-MVP.
+- [ ] Actualizar `router.test.tsx`, `shells.test.tsx` y tests de navegación/artboardManifest afectados; ningún enlace/enrutado MVP apunta a torneos.
+
+**Listo cuando:** la navegación y rutas del MVP no exponen torneos y la suite queda verde.
+
+### F4-7 — Cierre de fase
+
+- [ ] `cd frontend && pnpm test && pnpm lint && pnpm build` verdes; `cd backend && ./gradlew cleanTest test` verde (401).
+- [ ] Verificar golden path real (backend + frontend dev): bootstrap admin/login → alta/gestionar catálogo/partido → preparación/inicio/punto/sustitución → pizarra/estadísticas públicas; documentar evidencia.
+- [ ] Actualizar `MVP.md` (Fase 4 tildada + commits), `odd/tasks/fase-4-integracion-frontend.md` (checks + Log), `AGENTS.md`/`README.md`/`frontend/DESIGN.md`/docs afectadas, issue #139 y PR `feat/fase-4-integracion-frontend → main`.
+- [ ] Revisar/triage de issues #5, #11 y #118–#122 al cierre.
+
+**Listo cuando:** Fase 4 cerrada, suites/lint/build verdes, docs y PR/issue ordenados.
+
+## Log
+
+- L1 — 2026-12-28 — «Fijatea ahora ya esta el ssh-agent, mergea y avanzamos con la fase 4 que eso si lo haces vos». PR #138 (Fase 3) mergeado en `main` (`88a4499`, issue #137 cerrada). Inicio Fase 4: rama `feat/fase-4-integracion-frontend`, issue #139, feature doc y plan F4-1..F4-7; el agente implementa producción/tests/docs.
+- L2 — 2026-12-28 — F4-1 cerrado: boundary con excepción acotada para `src/api/**` (transporte/imports api/auth names) y `sessionStorage` sólo en `api/session.ts`; creados `api/http.ts` (axios, Bearer, 401 handler), `api/session.ts` (JWT rol decode/session), `api/queryClient.ts`, `api/types.ts`; `QueryClientProvider` en `main.tsx`; proxy Vite `/api`→8080 y `/ws`→8080; tests boundary/api nuevos. `pnpm test` 54 files/389 tests, `pnpm lint` y `pnpm build` verdes. `.env.example` bloqueado por policy de seguridad de archivos `.env*`: se documenta en F4-7/README y los defaults `/api`/`/ws` ya están en código.
