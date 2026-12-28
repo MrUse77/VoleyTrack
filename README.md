@@ -11,8 +11,9 @@ VoleyTrack es un sistema  de seguimiento de partidos, torneos y estadísticas de
 
 ## Estado actual (2026-12-28)
 
-- Backend: Fase 0 cerrada (RF-1..RF-5): CRUD de equipos/jugadores/plantel con dorsal y posición por equipo (`miembro_plantel`); Fase 1 cerrada (RF-6, RF-7, RF-11): crear/listar/ver partidos, iniciar, anotar y registrar sustituciones por set con RN-05/RN-06; Fase 2 cerrada (RF-14): estadísticas en vivo por API (`GET /api/partidos/{id}/estadisticas`) y dentro del snapshot de pizarra WS (totales por equipo/jugador, desglose por set, eficacia de ataque; defensas diferidas #16 y `puntosJugados` en 0); Fase 3 cerrada (RF-15, RF-17, RF-18; RNF-03/RNF-04): Spring Security con JWT HS256 Bearer y contraseñas BCrypt, login/logout/cambio de contraseña (`/api/usuarios/*`), alta de planillero con clave temporal y cambio obligatorio, rutas de escritura protegidas por roles (GETs y WS `/ws/partidos/*` públicos) y bootstrap del primer admin por entorno; 401 tests verdes. Migraciones Flyway `V1`..`V6` (`V6__reconciliar_plantel.sql` reconcilia el drift de `V3` contra PostgreSQL real). RF-16/RF-19 (mails) fuera del MVP.
+- Backend: Fase 0 cerrada (RF-1..RF-5): CRUD de equipos/jugadores/plantel con dorsal y posición por equipo (`miembro_plantel`); Fase 1 cerrada (RF-6, RF-7, RF-11): crear/listar/ver partidos, iniciar, anotar y registrar sustituciones por set con RN-05/RN-06; Fase 2 cerrada (RF-14): estadísticas en vivo por API (`GET /api/partidos/{id}/estadisticas`) y dentro del snapshot de pizarra WS (totales por equipo/jugador, desglose por set, eficacia de ataque; defensas diferidas #16 y `puntosJugados` en 0); Fase 3 cerrada (RF-15, RF-17, RF-18; RNF-03/RNF-04): Spring Security con JWT HS256 Bearer y contraseñas BCrypt, login/logout/cambio de contraseña (`/api/usuarios/*`), alta de planillero con clave temporal y cambio obligatorio, rutas de escritura protegidas por roles (GETs y WS `/ws/partidos/*` públicos) y bootstrap del primer admin por entorno; **422 tests verdes** (incluye tests de fidelidad con PostgreSQL real vía Testcontainers: Flyway `V1`..`V6` + invariantes de esquema). Migraciones Flyway `V1`..`V6` (`V6__reconciliar_plantel.sql` reconcilia el drift de `V3` contra PostgreSQL real). RF-16/RF-19 (mails) fuera del MVP.
 - Frontend: Fase 4 cerrada — UI integrada con la API real, sin fixtures de runtime: capa `src/api` (axios + react-query), auth JWT en `sessionStorage`, guards admin/scoring, páginas públicas/admin/scoring contra la API y pizarra en vivo por WebSocket con reconexión y fallback REST; torneos ocultos del MVP (páginas post-MVP). Diseño canónico en `frontend/design/`.
+- Operación: Fase 5 cerrada — `Dockerfile` multi-stage + `docker-compose.yml` (app + PostgreSQL, healthcheck a `/actuator/health`), perfiles `dev` (default) / `prod` con secretos por entorno, CORS configurable y CI en GitHub Actions (backend Gradle + frontend pnpm test/lint/build). Health: `GET http://localhost:8080/actuator/health`.
 - Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`.
 - **Torneos: fuera del MVP** (ocultos de navegación y rutas; las páginas de torneos del frontend son post-MVP).
 
@@ -24,10 +25,18 @@ cd backend && make run          # API y WS en http://localhost:8080
 
 # Frontend
 cd frontend && pnpm dev         # Vite en http://localhost:5173, proxy /api y /ws → localhost:8080
+
+# Backend + PostgreSQL con Docker (perfil prod, secretos por env con defaults locales)
+cd backend && docker compose up --build   # health: http://localhost:8080/actuator/health
+
+docker compose ps               # estado de app + postgres
+docker compose logs -f app      # logs de la app
 ```
 
 - El primer admin se aprovisiona al arrancar con `APP_ADMIN_EMAIL`/`APP_ADMIN_PASSWORD` (ver `backend/ENVIRONMENT.md`).
+- Variables de entorno: perfiles `dev` (default, con defaults locales) y `prod` (exige `SPRING_DATASOURCE_URL/USERNAME/PASSWORD` y `APP_JWT_SECRET`; `APP_JWT_EXPIRATION_MINUTES`, `APP_ADMIN_EMAIL/PASSWORD` y `APP_CORS_ALLOWED_ORIGINS` opcionales) — tabla completa en `backend/ENVIRONMENT.md`. En prod el arranque falla rápido si falta la DB o el secret del JWT.
 - El frontend usa por defecto `VITE_API_URL ?? "/api"` y `VITE_WS_URL ?? "/ws"`, que el proxy de Vite redirige al backend; para apuntar a otro origen, definí `VITE_API_URL` y `VITE_WS_URL` en un `.env` opcional (no hay `.env.example`: no se crean archivos `.env*` por policy).
+- CI: `.github/workflows/ci.yml` corre en push a `main` y en PRs — backend (`./gradlew clean test`, con Docker del runner para Testcontainers) y frontend (`pnpm test`, `pnpm lint`, `pnpm build`).
 
 ## Limite
 
@@ -286,7 +295,7 @@ Se saltea con `git commit --no-verify` cuando hace falta.
 ### Tests
 
 ```bash
-cd backend && ./gradlew clean test   # JUnit 5 + AssertJ + Mockito sobre H2 — 401 tests
+cd backend && ./gradlew clean test   # JUnit 5 + AssertJ + Mockito — 422 tests (H2 rápido + Testcontainers PostgreSQL real, requiere Docker)
 cd frontend && pnpm test             # Vitest — 65 archivos / 501 tests
 cd frontend && pnpm lint && pnpm build
 ```

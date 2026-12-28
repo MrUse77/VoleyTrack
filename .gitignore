@@ -16,3 +16,6 @@ DocsAnalisis
 
 # Node modules at repo root
 node_modules/
+
+# Gradle cache at repo root
+.gradle/

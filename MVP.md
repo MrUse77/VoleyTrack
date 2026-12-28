@@ -1,6 +1,6 @@
 # Plan MVP — VoleyTrack
 
-> Guía de trabajo hacia el MVP. Estado de partida verificado al 2026-12-26; **Fase 4 cerrada (integración frontend, 2026-12-28)**. Siguiente: Fase 5.
+> Guía de trabajo hacia el MVP. Estado de partida verificado al 2026-12-26; **Fase 4 cerrada (integración frontend, 2026-12-28)** y **Fase 5 cerrada (operación mínima, 2026-12-28)**. **MVP completo: backend + frontend + operación**; PR de Fase 5 por abrir (`feat/fase-5-operacion`, issue #144).
 > Requisitos canónicos: `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF, RNF, RN + estado por RF).
 > Arquitectura: `backend/ARCHITECTURE.md` · Deuda: `backend/TECHNICAL_DEBT.md` · Stack/estado: `AGENTS.md`.
 
@@ -19,6 +19,8 @@
 5. La app corre con `docker compose up` contra PostgreSQL real con Flyway y responde `/actuator/health`.
 6. Golden path verificado en el frontend real (sin fixtures) y suites de test en verde.
 
+> **Estado al cierre de Fase 5 (2026-12-28):** las 6 definiciones están cumplidas — (1)-(4) en Fases 0-4, (5) verificado con compose real (`cd backend && docker compose up --build`: app + PostgreSQL, Flyway V1..V6, `/actuator/health` UP, login admin 200) y (6) suites verdes (422 backend / 501 frontend) con golden path API/WS vía proxy de Vite. Limitación honesta heredada de F4: sin verificación visual en navegador gráfico (no hay Chromium/Playwright en el entorno); el golden path quedó verificado por HTTP/WS.
+
 ## Estado de partida
 
 - **Backend:** dominio (27 clases con `Password`/`PasswordHasher`), persistencia (Flyway `V1`..`V5`), API REST de plantel, encuentro, partido en curso y estadísticas, WebSocket `/ws/partidos/*` (pizarra + estadísticas en el snapshot) y autenticación de usuarios (JWT/BCrypt con endpoints de login/logout/cambio/alta y rutas protegidas).
@@ -27,9 +29,9 @@
 - **Fase 1 cerrada (backend):** F1-1..F1-7 commiteados (`15dbe26`, `9828d19`, `216fd3f`, `38adb8d`, `bc759fc`, `ca52797`, `46abf43`); golden path HTTP cubierto por `PartidoFlujoHttpIntegrationTest`; 322 tests verdes.
 - **Fase 2 cerrada (backend):** F2-1..F2-4 commiteados (`09c07a0`, `8292d7c`, `9c5e9a8`, `65bd5f3`): proyección de estadísticas derivada de eventos (`Estadistica` + `GestorPizarra`), endpoint `GET /api/partidos/{id}/estadisticas`, estadísticas dentro de `PizarraEnVivoDTO`/WS y rollback RNF-02; 338 tests verdes. Deuda #16 (defensas) y `puntosJugados` futuro documentados.
 - **Fase 3 cerrada (backend):** F3-1..F3-4 commiteados (`26798c5`, `c8a8661`, `81a4c31`, `8ef8da6`) y F3-5 documentado: JWT HS256 Bearer con revocación por `token_version` (`V5__auth_usuarios.sql`), contraseñas BCrypt (value object `Password` + `PasswordHasher` + adaptador), login/logout/cambio de contraseña y alta de planillero con clave temporal y cambio obligatorio (`UsuarioController`, `GestorUsuarios`, `GestorPlanillero`), rutas protegidas por roles con Spring Security (GETs y WS públicos), bootstrap del primer admin por entorno; 401 tests verdes.
-- **Fase 4 cerrada (integración frontend):** F4-1..F4-7 commiteados en `feat/fase-4-integracion-frontend` (`859bc84`, `1a58695`, `275cb45`, `00c9d2c`, `0b22da6`, `08999a5`, docs de cierre) + fix backend `38de351` (migración `V6__reconciliar_plantel.sql`): capa `src/api` (axios + react-query) con auth JWT en `sessionStorage`, guards admin/scoring, páginas públicas/admin/scoring contra la API real, pizarra WS con reconexión y fallback REST, torneos ocultos del MVP; golden path real verificado contra PostgreSQL (backend 8080 + Vite 5173 con proxy). 501 tests frontend + 401 backend verdes. Detalle: `odd/tasks/fase-4-integracion-frontend.md`.
+- **Fase 4 cerrada (integración frontend):** F4-1..F4-7 commiteados en `feat/fase-4-integracion-frontend` (`859bc84`, `1a58695`, `275cb45`, `00c9d2c`, `0b22da6`, `08999a5`, docs de cierre) + fix backend `38de351` (migración `V6__reconciliar_plantel.sql`): capa `src/api` (axios + react-query) con auth JWT en `sessionStorage`, guards admin/scoring, páginas públicas/admin/scoring contra la API real, pizarra WS con reconexión y fallback REST, torneos ocultos del MVP; golden path real verificado contra PostgreSQL (backend 8080 + Vite 5173 con proxy). Detalle: `odd/tasks/fase-4-integracion-frontend.md`.
+- **Fase 5 cerrada (operación mínima):** F5-1..F5-4 commiteados en `feat/fase-5-operacion` (`187c4a4` feat(ops) Actuator/perfiles/CORS, `a9014a0` test(db) Testcontainers PostgreSQL/Flyway, `1ca6170` chore(ops) Dockerfile+compose, `45b011e` chore(ops) CI GitHub Actions) + docs de cierre (F5-5): `Dockerfile` multi-stage + `docker-compose.yml` app+postgres verificados reales (imagen 251MB, Flyway V1..V6, health UP, login admin 200), `/actuator/health` público (show-details never), perfiles `dev`/`prod` con secretos por entorno, CORS configurable, Testcontainers con PostgreSQL real (deuda #5) y workflow CI backend+frontend (deuda #6; run remoto pendiente de push). 422 tests backend + 501 frontend verdes. Detalle: `odd/tasks/fase-5-operacion.md`.
 - **Frontend:** UI real sin fixtures de runtime; `paginasSinFixtures.test.ts` escanea las páginas de producción. Torneos: páginas post-MVP sin backend, fuera de nav/rutas del MVP.
-- **Operación:** sin `Dockerfile` de la app, CI, Actuator, CORS ni perfiles.
 
 ## Fases
 
@@ -103,15 +105,18 @@ Objetivo: la UI real consume la API y el WebSocket; los fixtures salen del camin
 
 **Listo cuando:** el golden path completo se puede hacer desde el navegador contra el backend real, con `pnpm test`, lint y build en verde. **Verificado:** golden path completo contra backend real vía proxy de Vite (limitación honesta: verificación HTTP/WS sin navegador visual, no hay Chromium/Playwright en el entorno).
 
-### Fase 5 — Operación mínima
+### Fase 5 — Operación mínima (cerrada 2026-12-28)
 
-- [ ] **M5.1** `Dockerfile` multi-stage del backend + `docker-compose.yml` con app y PostgreSQL.
-- [ ] **M5.2** Actuator + `/actuator/health` (deuda #4).
-- [ ] **M5.3** CORS para el frontend y perfiles `dev`/`prod` (`application-*.yml`), secretos por entorno.
-- [ ] **M5.4** CI en GitHub Actions: `./gradlew test` + `pnpm test`, lint y build (deuda #6).
-- [ ] **M5.5** Fidelidad de tests: Flyway habilitado en tests o Testcontainers con PostgreSQL real (deuda #5).
+> Plan detallado: [`odd/tasks/fase-5-operacion.md`](odd/tasks/fase-5-operacion.md).
 
-**Listo cuando:** `docker compose up` levanta app + base, `/actuator/health` da `UP` y el CI queda verde.
+- [x] **M5.1** `Dockerfile` multi-stage del backend + `docker-compose.yml` con app y PostgreSQL. (Commit `1ca6170`; verificación real con stack temporal: imagen 251MB, Flyway V1..V6, health UP, login admin 200.)
+- [x] **M5.2** Actuator + `/actuator/health` (deuda #4 resuelta: sólo health expuesto, público, show-details never; otros actuator 401). (Commit `187c4a4`.)
+- [x] **M5.3** CORS para el frontend y perfiles `dev`/`prod` (`application-*.yml`), secretos por entorno. (Commit `187c4a4`.)
+- [x] **M5.4** CI en GitHub Actions: `./gradlew test` + `pnpm test`, lint y build (deuda #6 resuelta: workflow `.github/workflows/ci.yml` con Docker del runner para Testcontainers; validado localmente, run remoto pendiente de push). (Commit `45b011e`.)
+- [x] **M5.5** Fidelidad de tests: Testcontainers con PostgreSQL real (deuda #5 resuelta: `PostgresFlywayIntegrationTest` verifica Flyway V1..V6 + invariantes V3/V5/V6 + roundtrips; H2 sigue para suite rápida). (Commit `a9014a0`.)
+- [x] **Cierre (F5-5):** suites finales verdes (422 backend / 501 frontend), docs actualizadas (`MVP.md`, `AGENTS.md`, `README.md`, `backend/ARCHITECTURE.md`, `backend/ENVIRONMENT.md`, `backend/TECHNICAL_DEBT.md`, vault) y PR lista para abrir; CI remoto a verificar tras el push.
+
+**Listo cuando:** `docker compose up` levanta app + base, `/actuator/health` da `UP` y el CI queda verde. **Verificado:** compose real con app+postgres (health UP 200, Flyway V1..V6), `/actuator/health` UP y CI validado localmente — run remoto de Actions pendiente de verificación tras el push de la rama.
 
 ## Orden recomendado de arranque
 
@@ -120,7 +125,8 @@ Objetivo: la UI real consume la API y el WebSocket; los fixtures salen del camin
 3. Fase 2 — estadísticas.
 4. Fase 3 — auth.
 5. ~~Fase 4 — integración frontend~~ (cerrada; el golden path mínimo se hizo contra la Fase 4 completa).
-6. Fase 5 — operación (siguiente paso).
+6. ~~Fase 5 — operación~~ (cerrada; PR `feat/fase-5-operacion` por mergear).
+7. Follow-ups abiertos: issues #118–#122, #140–#142 y #5/#11 (detalle en `AGENTS.md`); deuda restante #16 en `backend/TECHNICAL_DEBT.md`; post-MVP opcional (torneos, RF-16/RF-19).
 
 ## Preguntas pendientes
 
