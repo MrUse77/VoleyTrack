@@ -16,6 +16,8 @@ public class UsuarioEntity {
     private String dni;
     private RolUsuario rol;
     private String telefono;
+    private int tokenVersion = 0;
+    private boolean debeCambiarPassword = false;
 
     public UsuarioEntity() {}
 
@@ -42,4 +44,20 @@ public class UsuarioEntity {
 
     public String getTelefono() { return telefono; }
     public void setTelefono(String telefono) { this.telefono = telefono; }
+
+    public int getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public boolean isDebeCambiarPassword() {
+        return debeCambiarPassword;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = tokenVersion;
+    }
+
+    public void setDebeCambiarPassword(boolean debeCambiarPassword) {
+        this.debeCambiarPassword = debeCambiarPassword;
+    }
 }

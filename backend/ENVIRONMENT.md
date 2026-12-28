@@ -19,7 +19,23 @@ POSTGRES_PASSWORD=voleytrack
 SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/voleytrack?stringtype=unspecified
 SPRING_DATASOURCE_USERNAME=voleytrack
 SPRING_DATASOURCE_PASSWORD=voleytrack
+
+APP_JWT_SECRET=change-me-at-least-32-bytes
+APP_JWT_EXPIRATION_MINUTES=480
+APP_ADMIN_EMAIL=admin@voleytrack.local
+APP_ADMIN_PASSWORD=admin1234
 ```
+
+## Authentication variables (Fase 3)
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `APP_JWT_SECRET` | Secret for the HS256 signing key of the session JWTs (`app.jwt.secret`). | Development-only secret in `application.properties`; must be at least 32 bytes. Override in production. |
+| `APP_JWT_EXPIRATION_MINUTES` | JWT time-to-live in minutes (`app.jwt.expiration-minutes`). | `480` (8 h). |
+| `APP_ADMIN_EMAIL` | Email for the first ADMIN seeded at startup by `AdminBootstrap` (`app.admin.email`). | Development default `admin@voleytrack.local`; bootstrap is a no-op when the value is blank. Override in production. |
+| `APP_ADMIN_PASSWORD` | Password for the first ADMIN; stored only as a BCrypt hash (`app.admin.password`). | Development default `admin1234`; never written to the logs. Override in production. |
+
+The test profile leaves `app.admin.email`/`app.admin.password` blank on purpose, so test contexts do not bootstrap an admin unless a test configures them explicitly.
 
 The `stringtype=unspecified` parameter in the JDBC URL is required so PostgreSQL accepts enum columns written through JDBC (see `TECHNICAL_DEBT.md` #5).
 
@@ -38,4 +54,4 @@ The `stringtype=unspecified` parameter in the JDBC URL is required so PostgreSQL
 
 Tests use an in-memory H2 database through the `test` profile, so `make test` does not require Docker or PostgreSQL.
 
-Flyway is disabled in the test profile: `src/test/resources/application-test.properties` runs H2 with a hand-maintained `schema.sql` as the schema source (`spring.sql.init.mode=always`). The production migrations live in `src/main/resources/db/migration/` (`V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`); the default profile keeps `spring.flyway.enabled=true`. Because the H2 test schema can drift from the migrations, see `TECHNICAL_DEBT.md` #5.
+Flyway is disabled in the test profile: `src/test/resources/application-test.properties` runs H2 with a hand-maintained `schema.sql` as the schema source (`spring.sql.init.mode=always`). The production migrations live in `src/main/resources/db/migration/` (`V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`, `V4__evento_equipo.sql`, `V5__auth_usuarios.sql`); the default profile keeps `spring.flyway.enabled=true`. Because the H2 test schema can drift from the migrations, see `TECHNICAL_DEBT.md` #5.

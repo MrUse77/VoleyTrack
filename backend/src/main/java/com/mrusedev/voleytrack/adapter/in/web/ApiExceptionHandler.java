@@ -1,5 +1,6 @@
 package com.mrusedev.voleytrack.adapter.in.web;
 
+import com.mrusedev.voleytrack.application.exception.CredencialesInvalidasException;
 import com.mrusedev.voleytrack.application.exception.RecursoNoEncontradoException;
 import com.mrusedev.voleytrack.application.exception.ReglaDeNegocioException;
 import org.springframework.http.HttpStatus;
@@ -33,5 +34,10 @@ public class ApiExceptionHandler {
   public ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException ex) {
     return ResponseEntity.status(HttpStatus.BAD_REQUEST)
         .body(new ApiError(400, "Bad Request", ex.getMessage()));
+  }
+  @ExceptionHandler(CredencialesInvalidasException.class)
+  public ResponseEntity<ApiError> handleCredencialesInvalidas(CredencialesInvalidasException ex) {
+    return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+      .body(new ApiError(401, "Unauthorized", ex.getMessage()));
   }
 }

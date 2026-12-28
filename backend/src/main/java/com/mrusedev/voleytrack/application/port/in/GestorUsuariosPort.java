@@ -4,9 +4,10 @@ import com.mrusedev.voleytrack.application.dto.in.*;
 import com.mrusedev.voleytrack.application.dto.out.*;
 
 public interface GestorUsuariosPort {
-  SesionIniciadaDTO IniciarSesion(IniciarSesionDTO user);
+  SesionIniciadaDTO iniciarSesion(IniciarSesionDTO user);
 
-  void CambiarContraseña(CambiarContraseñaDTO user);
+  void cambiarContraseña(Long usuarioId,CambiarContraseñaDTO user);
 
-  void CerrarSesion();
+
+  void cerrarSesion(Long usuarioId);
 }

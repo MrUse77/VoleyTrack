@@ -21,11 +21,12 @@
 
 ## Estado de partida
 
-- **Backend:** dominio (25 clases), persistencia (Flyway `V1`/`V2`/`V3`/`V4`), API REST de plantel, encuentro, partido en curso y estadísticas, y WebSocket `/ws/partidos/*` (pizarra + estadísticas en el snapshot). Sin auth; sin endpoints de usuarios.
+- **Backend:** dominio (27 clases con `Password`/`PasswordHasher`), persistencia (Flyway `V1`..`V5`), API REST de plantel, encuentro, partido en curso y estadísticas, WebSocket `/ws/partidos/*` (pizarra + estadísticas en el snapshot) y autenticación de usuarios (JWT/BCrypt con endpoints de login/logout/cambio/alta y rutas protegidas).
 - **Modelo de plantel (2026-12-21):** el dorsal y la posición pertenecen a la membresía jugador↔equipo (`miembro_plantel.dorsal` y `miembro_plantel.posicion`), no a `jugadores`; un jugador puede tener dorsal y posición distintos en equipos distintos. `MiembroPlantel(jugador, dorsal, posicion)` es el record de dominio y `MiembroPlantelDTO` la vista por equipo.
 - **Fase 0 cerrada (backend):** F0-1..F0-6 commiteados (`580e992`, `89b7700`, `46570ff`, `e74ea25`, `c5b62c6`, `3ba61e0`) y F0-7 documentado (deuda #2/#12); 275 tests verdes.
 - **Fase 1 cerrada (backend):** F1-1..F1-7 commiteados (`15dbe26`, `9828d19`, `216fd3f`, `38adb8d`, `bc759fc`, `ca52797`, `46abf43`); golden path HTTP cubierto por `PartidoFlujoHttpIntegrationTest`; 322 tests verdes.
-- **Fase 2 cerrada (backend):** F2-1..F2-4 commiteados (`09c07a0`, `8292d7c`, `9c5e9a8`, `65bd5f3`): proyección de estadísticas derivada de eventos (`Estadistica` + `GestorPizarra`), endpoint `GET /api/partidos/{id}/estadisticas`, estadísticas dentro de `PizarraEnVivoDTO`/WS y rollback RNF-02; 338 tests verdes. Deuda #16 (defensas) y `puntosJugados` futuro documentados. Siguiente: Fase 3.
+- **Fase 2 cerrada (backend):** F2-1..F2-4 commiteados (`09c07a0`, `8292d7c`, `9c5e9a8`, `65bd5f3`): proyección de estadísticas derivada de eventos (`Estadistica` + `GestorPizarra`), endpoint `GET /api/partidos/{id}/estadisticas`, estadísticas dentro de `PizarraEnVivoDTO`/WS y rollback RNF-02; 338 tests verdes. Deuda #16 (defensas) y `puntosJugados` futuro documentados.
+- **Fase 3 cerrada (backend):** F3-1..F3-4 commiteados (`26798c5`, `c8a8661`, `81a4c31`, `8ef8da6`) y F3-5 documentado: JWT HS256 Bearer con revocación por `token_version` (`V5__auth_usuarios.sql`), contraseñas BCrypt (value object `Password` + `PasswordHasher` + adaptador), login/logout/cambio de contraseña y alta de planillero con clave temporal y cambio obligatorio (`UsuarioController`, `GestorUsuarios`, `GestorPlanillero`), rutas protegidas por roles con Spring Security (GETs y WS públicos), bootstrap del primer admin por entorno; 401 tests verdes. Siguiente: Fase 4.
 - **Frontend:** UI completa sobre `frontend/src/fixtures/`; `boundary.test.ts` prohíbe transporte de red. Torneos: páginas post-MVP sin backend.
 - **Operación:** sin `Dockerfile` de la app, CI, Actuator, CORS ni perfiles.
 
@@ -76,12 +77,12 @@ Objetivo: estadísticas en vivo por categoría y por jugador derivadas de los ev
 
 Objetivo: login real, contraseñas hasheadas y rutas de escritura protegidas. **Sin mails.**
 
-- [ ] **M3.1** Definir mecanismo de sesión/token (RNF-04 habla de tokens; `IniciarSesionDTO`/`SesionIniciadaDTO` ya existen) y roles admin/planillero/invitado.
-- [ ] **M3.2** Agregar `spring-boot-starter-security`: hash de contraseñas (BCrypt), protección de endpoints de escritura y del WS `/ws/partidos/*` (decidir si la pizarra sigue siendo pública para invitados).
-- [ ] **M3.3** Implementar `GestorUsuariosImpl` (login, logout, cambio de contraseña) y `GestorPlanillero` (alta: nombre, apellido, DNI, teléfono, email) sobre `UsuarioRepositoryPort`.
-- [ ] **M3.4** `UsuarioController`: login, logout, cambio de contraseña y alta de planillero (solo admin).
-- [ ] **M3.5** Aprovisionar el primer admin (seed en migración o propiedad de arranque). Documentar.
-- [ ] **M3.6** Tests: login ok/credenciales inválidas, cambio de contraseña, escritura sin token → 401/403, contraseña nunca en claro ni en respuestas.
+- [x] **M3.1** Definir mecanismo de sesión/token y roles admin/planillero/invitado: JWT HS256 Bearer con claim `ver` contra `usuarios.token_version` (`V5__auth_usuarios.sql`); logout/cambio incrementan la versión e invalidan tokens previos. (`26798c5`, `c8a8661`.)
+- [x] **M3.2** `spring-boot-starter-security`: hash de contraseñas (BCrypt vía dominio `Password`/`PasswordHasher`), protección de escrituras por rol y `debeCambiarPassword`; pizarra/WS y GETs quedan públicos para el invitado. (`c8a8661`.)
+- [x] **M3.3** `GestorUsuarios` (login, logout, cambio de contraseña) y `GestorPlanillero` (alta con DNI, teléfono, email y clave temporal) sobre `UsuarioRepositoryPort`. (`c8a8661`, `81a4c31`.)
+- [x] **M3.4** `UsuarioController`: `POST /api/usuarios/login`, `POST /api/usuarios/logout`, `PUT /api/usuarios/password` y `POST /api/usuarios/planilleros` (solo admin; 201 con `passwordTemporal` de una sola vez). (`c8a8661`, `81a4c31`.)
+- [x] **M3.5** Primer admin por bootstrap (`AdminBootstrap` + `APP_ADMIN_EMAIL`/`APP_ADMIN_PASSWORD`, idempotente). Documentado en `backend/ENVIRONMENT.md`. (`8ef8da6`.)
+- [x] **M3.6** Tests: login ok/inválidas, cambio de contraseña, escritura sin token → 401/403, clave nunca en claro ni en respuestas (36 auth + 6 planillero + 5 bootstrap); suite completa 401 tests verdes. (`c8a8661`, `81a4c31`, `8ef8da6`.)
 
 **Fuera de alcance:** RF-16 y RF-19 (mails); `GestorEmail` sigue vacío.
 **Listo cuando:** un planillero logueado anota; un anónimo no puede escribir pero sí ver pizarra y estadísticas.
@@ -121,6 +122,8 @@ Objetivo: la UI real consume la API y el WebSocket; los fixtures salen del camin
 
 ## Preguntas pendientes
 
-- Detalle exacto de métricas de RF-14 (categorías y eficacias que exige la UI).
-- ¿Pizarra y estadísticas públicas para invitados sin login? (RF-13/RF-14 dicen que el invitado las ve; falta decidir si el WS queda abierto).
-- ¿Cómo se aprovisiona el primer admin?
+Al cierre de Fase 3 no quedan preguntas abiertas; para referencia, las anteriores quedaron resueltas así:
+
+- Detalle exacto de métricas de RF-14: resuelto en Fase 2 (decisiones en `odd/tasks/fase-2-estadisticas.md`; defensas diferidas como deuda #16).
+- ¿Pizarra y estadísticas públicas para invitados sin login? Sí: `GET /api/**` y el WS `/ws/partidos/*` quedan públicos; sólo las escrituras requieren token.
+- ¿Cómo se aprovisiona el primer admin? Bootstrap al arrancar con `APP_ADMIN_EMAIL`/`APP_ADMIN_PASSWORD` (idempotente; defaults de desarrollo documentados en `backend/ENVIRONMENT.md`).
