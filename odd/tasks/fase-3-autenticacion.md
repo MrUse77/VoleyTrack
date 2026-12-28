@@ -1,6 +1,6 @@
 # Feature: Fase 3 — Autenticación y usuarios (RF-15, RF-17, RF-18)
 
-**Status:** F3-4 cerrado — 401 tests verdes; siguiente F3-5.
+**Status:** Fase 3 cerrada — 401 tests verdes; PR lista para abrir.
 **Branch:** `feat/fase-3-autenticacion` (desde `main` `d9f865f`; issue #137).
 **Fuentes:** `MVP.md` (Fase 3, M3.1..M3.6) · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-15..RF-18, RNF-03/RNF-04, CU-01..CU-04) · `backend/src` (esqueleto de usuarios/auth) · `backend/TECHNICAL_DEBT.md` (#5 H2) · `frontend/src/features/auth/`.
 
@@ -124,8 +124,8 @@
 | F3-1 | Dominio/persistencia de versión de token, cambio obligatorio y `V5` | S4, S6 | `feat(usuarios): versionar sesiones y cambio obligatorio de contraseña` — **hecho en `26798c5`** |
 | F3-2 | Seguridad JWT/BCrypt, login/logout/cambio, protección de rutas y errores 401/403 | S2–S5 | `feat(seguridad): autenticar con JWT y proteger escrituras` — **hecho en c8a8661** |
 | F3-3 | Alta de planillero con clave temporal, cambio obligatorio y flujo de roles | S1, S4, S6 | `feat(usuarios): crear planillero con clave temporal` — **hecho en 81a4c31** |
-| F3-4 | Bootstrap del primer admin por propiedades + tests de arranque | S4, S5 | `feat(usuarios): aprovisionar admin inicial` — **hecho** |
-| F3-5 | Cierre: suite verde, docs RF/RNF/MVP/ARCHITECTURE/ENVIRONMENT, issue/PR | — | `docs(fase-3): cerrar autenticacion y usuarios` — pendiente |
+| F3-4 | Bootstrap del primer admin por propiedades + tests de arranque | S4, S5 | `feat(usuarios): aprovisionar admin inicial` — **hecho en `8ef8da6`** |
+| F3-5 | Cierre: suite verde, docs RF/RNF/MVP/ARCHITECTURE/ENVIRONMENT, issue/PR | — | `docs(fase-3): cerrar autenticacion y usuarios` — **hecho** |
 
 Regla general: un commit por tarea, tests junto con el código, `cd backend && ./gradlew cleanTest test` en verde antes de cada commit. El agente escribe tests RED y docs; el usuario implementa producción. Los commits se registran en esta tabla.
 
@@ -199,10 +199,10 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 
 ### F3-5 — Cierre de fase
 
-- [ ] `cd backend && ./gradlew cleanTest test` completo en verde; `git status` sin archivos ajenos (`.openidea/` ignorado).
-- [ ] Commits por tarea con hashes registrados en la tabla de Tasks y cierre F3-5.
-- [ ] Actualizar `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-15/17/18 Implementado backend; RNF-03/04 cubiertos; preservar formato), `MVP.md` (Fase 3 tildada con commits), `odd/tasks/fase-3-autenticacion.md` (checks + Log), `backend/TECHNICAL_DEBT.md` (nota H2/usuarios; deuda de mails fuera de MVP), `AGENTS.md`/`README.md`/`backend/ARCHITECTURE.md`/`backend/ENVIRONMENT.md` (JWT, env admin, endpoints/estado).
-- [ ] Preparar/mergear la cadena de PR de Fase 3 con issue #137 y verificar el golden path autenticado (admin bootstrap/login → alta planillero/cambio obligatorio → crear partido → anotar → estadísticas/pizarra públicas).
+- [x] `cd backend && ./gradlew cleanTest test` completo en verde: **401 tests** (354 base + 36 auth + 6 planillero + 5 bootstrap), 0 fallos/errores; `git status` sin archivos ajenos (`.openidea/` ignorado).
+- [x] Commits por tarea con hashes registrados en la tabla de Tasks y cierre F3-5: `26798c5` (F3-1), `c8a8661` (F3-2), `81a4c31` (F3-3), `8ef8da6` (F3-4) + commit de docs de F3-5.
+- [x] Actualizar `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-15/17/18 Implementado backend; RF-16/19 fuera del MVP; RNF-03/04 cubiertos; preservar formato), `MVP.md` (Fase 3 tildada con commits), `odd/tasks/fase-3-autenticacion.md` (checks + Log L17), `backend/TECHNICAL_DEBT.md` (nota H2/usuarios; mails fuera de MVP), `AGENTS.md`/`README.md`/`backend/ARCHITECTURE.md`/`backend/ENVIRONMENT.md` (JWT, env admin, endpoints/estado).
+- [x] Preparar la cadena de PR de Fase 3 con issue #137: PR `feat/fase-3-autenticacion` → `main` listo para abrir tras el commit de docs (squash de la fase apilada, como F0–F2). Golden path autenticado cubierto por tests: bootstrap de admin + login (`AdminBootstrapIntegrationTest`), alta de planillero con cambio obligatorio hasta operar partidos (`PlanilleroAltaIntegrationTest`), pizarra/estadísticas y GETs públicos sin token (`AutenticacionSeguridadIntegrationTest`).
 
 **Listo cuando:** Fase 3 cerrada, suite verde, docs al día y PR/issue ordenados.
 
@@ -224,3 +224,4 @@ Regla general: un commit por tarea, tests junto con el código, `cd backend && .
 - L14 — 2026-12-27 — F3-3 commiteado como `81a4c31` (`feat(usuarios): crear planillero con clave temporal`). Límite de corte acumulado de la fase: la rama suma 3 commits (`26798c5`, `c8a8661`, `81a4c31`), 2186 líneas cambiadas por el autor desde `origin/main`, supera el corte de ~400 y mantiene la forma de entrega de PRs apilados por fase como F0–F2. Suite en ese punto: **396 tests verdes**.
 - L15 — 2026-12-27 — F3-4 tests RED escritos (sólo test): `AdminBootstrapTest` (4 casos JUnit puro con fakes de repo/hasher: crea admin con hash/defaults/id null, no duplica ni modifica si ya hay ADMIN, no-op sin excepción con email/password null/blank/`"   "`, idempotente dos veces) y `AdminBootstrapIntegrationTest` (contexto con `app.admin.*` configuradas: admin creado con hash BCrypt + login 200 + segunda ejecución no duplica + `CapturedOutput` sin la clave); `application-test.properties` pasa `app.admin.email`/`app.admin.password` a blanco para no romper los demás contextos (antes `example@example.com`/`1234`, clave <8 que rompería `Password.crear`). Comando `cd backend && ./gradlew compileTestJava --console=plain`: **BUILD FAILED — 7 errores de compilación esperados** — `AdminBootstrap` está vacío: 4× `constructor AdminBootstrap in class AdminBootstrap cannot be applied to given types; required: no arguments` (`AdminBootstrapTest.java:41/70/97/112`) y 3× `cannot find symbol: method inicializar()` (`AdminBootstrapTest.java:115/119`, `AdminBootstrapIntegrationTest.java:87`). Pendiente producción F3-4: `AdminBootstrap` `@Component`/`ApplicationRunner` con constructor `(UsuarioRepositoryPort, PasswordHasher, @Value email, @Value password)` y `inicializar()` según contrato, y defaults `app.admin.*` en `application.properties`.
 - L16 — 2026-12-27 — F3-4 cerrado: `AdminBootstrap` implementado como `@Component`/`ApplicationRunner` con constructor `(UsuarioRepositoryPort, PasswordHasher, app.admin.email, app.admin.password)` y `inicializar()` idempotente (no-op si faltan props o ya existe ADMIN; crea `Admin("Admin","VoleyTrack", email, Password.crear(password, hasher), null)` con hash BCrypt e id null para bigserial; sin loguear la clave); defaults `app.admin.email/password` en `application.properties` y blanks en `application-test.properties`. Tests `AdminBootstrapTest` (4) + `AdminBootstrapIntegrationTest` (1) verdes; suite completa **401 tests verdes** (0 fallos/errores).
+- L17 — 2026-12-27 — F3-5/Fase 3 cerrada: docs sincronizadas (`VoleyTrack.md` RF-15/17/18 Implementado backend y RF-16/19 fuera del MVP con RNF-03/04 cubiertos, `MVP.md` Fase 3 M3.1..M3.6 tildada y preguntas pendientes resueltas, `AGENTS.md`/`README.md`/`ARCHITECTURE.md`/`ENVIRONMENT.md`/`TECHNICAL_DEBT.md` con Spring Security/JWT/BCrypt, `V5` y bootstrap de admin). Suite: **401 tests verdes** (354 base + 36 auth + 6 planillero + 5 bootstrap). Commits de la fase: `26798c5` (F3-1), `c8a8661` (F3-2), `81a4c31` (F3-3), `8ef8da6` (F3-4) + commit de cierre de docs. Corte acumulado: 4 commits / 2508 líneas cambiadas por el autor desde `origin/main`, supera el corte de ~400 y mantiene la forma de entrega de PRs apilados por fase como F0–F2; PR `feat/fase-3-autenticacion` → `main` listo para abrir con issue #137. Los issues #118–#122 quedan abiertos como follow-ups fuera de F3.

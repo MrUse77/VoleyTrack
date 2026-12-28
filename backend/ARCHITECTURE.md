@@ -7,31 +7,38 @@ The VoleyTrack backend follows a hexagonal architecture with a unified domain mo
 1. Domain classes go in `domain/`. All entities, value objects, and enums share the same package — no bounded-context separation.
 2. Use cases (gestores) go in `application/gestor/`, implementing ports from `application/port/in/`.
 3. Repository interfaces go in `application/port/out/`, implementations in `adapter/out/persistence/`.
-4. REST controllers go in `adapter/in/web/`.
+4. REST controllers go in `adapter/in/web/`; security filters and config go in `adapter/in/security/`.
+5. JWT issuance/validation (`TokenServicePort`) and password hashing (`PasswordHasher`) are ports implemented by adapters in `adapter/out/security/` (BCrypt + Auth0 java-jwt).
 
 ## Package structure
 
 ```
 com.mrusedev.voleytrack/
-├── domain/                         ← 25 classes: entities, value objects, enums
+├── domain/                         ← 27 classes: entities, value objects, enums (incl. Password, PasswordHasher)
 ├── application/
 │   ├── port/
 │   │   ├── in/                     ← use case interfaces
-│   │   └── out/                    ← repository interfaces
+│   │   └── out/                    ← repository interfaces + TokenServicePort
 │   ├── dto/
 │   │   ├── in/                     ← request DTOs
 │   │   └── out/                    ← response DTOs
-│   ├── exception/                  ← RecursoNoEncontradoException, ReglaDeNegocioException
+│   ├── exception/                  ← RecursoNoEncontradoException, ReglaDeNegocioException,
+│   │                                 CredencialesInvalidasException
 │   └── gestor/                     ← use case implementations (GestorPartidoImpl, GestorPizarra,
 │                                     GestorEquipo, GestorJugador, GestorUsuarios,
 │                                     GestorPlanillero, GestorEmail)
 ├── adapter/
 │   ├── in/
-│   │   ├── web/                    ← REST controllers (Equipo, Jugador, Partido, PreparacionPartido, Set) + ApiExceptionHandler
+│   │   ├── web/                    ← REST controllers (Equipo, Jugador, Partido, PreparacionPartido,
+│   │   │                             Set, Usuario) + ApiExceptionHandler
+│   │   ├── security/               ← SecurityConfig, JwtAuthenticationFilter, ApiAuthenticationEntryPoint,
+│   │   │                             ApiAccessDeniedHandler
+│   │   ├── bootstrap/              ← AdminBootstrap (ApplicationRunner: seeds the first ADMIN from app.admin.*)
 │   │   └── websocket/              ← WebSocket endpoint (/ws/partidos/*) + connection lifecycle
 │   ├── websocket/                  ← channel infrastructure shared by both sides: session registry, JSON contract, welcome frame
 │   └── out/
 │       ├── persistence/            ← JDBC repositories, Spring Data adapters
+│       ├── security/               ← BCryptPasswordHasher (PasswordHasher), JwtTokenService (TokenServicePort)
 │       └── websocket/              ← live board push: `NotificadorPizarraPort` implementation
 └── VoleytrackApplication.java
 ```
@@ -44,7 +51,9 @@ com.mrusedev.voleytrack/
 | Hexagonal layers only | `domain/`, `application/`, and `adapter/` are the three top-level packages. |
 | Domain classes share one package | All 25 entities, value objects, and enums live in `domain/` with zero cross-package imports. |
 | Ports define contracts | `application/port/in/` for use cases, `application/port/out/` for infrastructure dependencies. |
-| Adapters implement ports | `adapter/in/web/` exposes REST, `adapter/out/persistence/` talks to the database. |
+| Adapters implement ports | `adapter/in/web/` exposes REST, `adapter/out/persistence/` talks to the database, `adapter/out/security/` implements the auth ports (`BCryptPasswordHasher` for domain `PasswordHasher`, `JwtTokenService` for `application/port/out/TokenServicePort`). |
+| Auth is a filter concern | `JwtAuthenticationFilter` (`adapter/in/security/`) validates the `Authorization: Bearer <jwt>` token (HS256, claim `ver` vs `usuarios.token_version`) and the must-change-password restriction; 401/403 use the same `ApiError` JSON shape via `ApiAuthenticationEntryPoint`/`ApiAccessDeniedHandler`. |
+| The domain owns password hashing as a contract | `Password` is an immutable value object wrapping the hash (`crear`/`desdeHash`/`verificar`, `toString()` masks as `Password(***)`); the pure interface `PasswordHasher` lives in `domain/` and Spring Security's BCrypt stays in `adapter/out/security/`. |
 | Shared channel infrastructure lives in `adapter/websocket/` | The session registry, the wire JSON and the welcome frame are used by the entry point and the publisher alike, and they are not port implementations. Keeping them in a neutral sibling package stops `adapter/in` from importing `adapter/out` (and the reverse); both sides depend downwards instead. Never put framework types such as `WebSocketSession` in `application/port/in`. |
 | Projections are coined by an expert object | `GestorPizarra` is the Information Expert for the live-board projection (RF-13/RF-14): it builds `PizarraEnVivoDTO` and never sends or persists it. |
 | Push side effects run after commit | `NotificadorPizarraPortImpl` registers a `TransactionSynchronization` and publishes on `afterCommit`: a rolled-back point is never broadcast. |
@@ -60,11 +69,23 @@ adapter/in/web → application/port/in → application/gestor → domain
                                    application/port/out → adapter/out/persistence
 
 application/gestor → application/port/out (NotificadorPizarraPort) → adapter/out/websocket → adapter/in/websocket sessions
+
+adapter/in/security (JwtAuthenticationFilter) → domain PasswordHasher + application/port/out (TokenServicePort)
+                                                → adapter/out/security (BCrypt, JWT HS256)
+adapter/in/bootstrap (AdminBootstrap) → UsuarioRepositoryPort + PasswordHasher
 ```
 
 **Snapshot invariant:** every WebSocket frame carries the full `PizarraEnVivoDTO`, never a delta. A client's board is a snapshot that converges to the database state, so lost frames, reconnects, and restarts heal on the next snapshot or `GET /partidos/{id}/pizarra` — no event replay or compensation messages.
 
-## Domain model (25 classes)
+## Authentication & users (Fase 3)
+
+- **Tokens:** JWT HS256 (`Authorization: Bearer <jwt>`, default 8 h via `app.jwt.*`); logout and password change bump `usuarios.token_version` (`V5__auth_usuarios.sql`), so the claim `ver` invalidates every previously issued token for that user.
+- **Roles:** `SecurityConfig` keeps every `GET /api/**` and the WS `/ws/partidos/*` public for the guest; team/player catalog writes are ADMIN-only, match/set/point writes and password change are ADMIN or PLANILLERO, and `POST /api/usuarios/planilleros` is ADMIN-only. A user with `debeCambiarPassword=true` may only use `PUT /api/usuarios/password` and `POST /api/usuarios/logout`.
+- **Passwords:** stored only as BCrypt hashes; the domain value object `Password` owns creation/verification through the pure `PasswordHasher` interface — no framework types leak into `domain/`.
+- **Bootstrap:** `AdminBootstrap` (`adapter/in/bootstrap/`) runs at startup and seeds the first ADMIN from `app.admin.email`/`app.admin.password` (env `APP_ADMIN_EMAIL`/`APP_ADMIN_PASSWORD`) when none exists; idempotent, never logs the password.
+- **Mails out of MVP:** `GestorEmail` stays an empty no-op (RF-16/RF-19); the temporary planillero password is returned once in the 201 of the alta instead of being emailed.
+
+## Domain model (27 classes)
 
 | Category | Classes |
 |----------|---------|
@@ -72,7 +93,7 @@ application/gestor → application/port/out (NotificadorPizarraPort) → adapter
 | Match | `Partido`, `SetPartido`, `Marcador`, `Cambios`, `CantSets`, `Lado` |
 | Team | `Equipo`, `Jugador`, `MiembroPlantel`, `Alineacion`, `AlineacionJugador`, `ResultadoAsignacion` |
 | Events | `Evento`, `Sustitucion` |
-| Identity | `Usuario`, `Admin`, `Planillero` |
+| Identity | `Usuario`, `Admin`, `Planillero`, `Password`, `PasswordHasher` |
 | Projection | `Estadistica` |
 
 `MiembroPlantel` (`record MiembroPlantel(Jugador jugador, int dorsal, Posicion posicion)`) is the roster membership: dorsal and posición belong to the membership, not to `Jugador`, so a player can have a different number and role in each team. `Equipo` owns `List<MiembroPlantel>`.
@@ -86,7 +107,7 @@ Error handling is split across layers on purpose:
 | Layer | Declares | Examples |
 |---|---|---|
 | `domain/` | **No exception types of its own.** Uses JDK exceptions: `IllegalStateException` for state invariants, `IllegalArgumentException` for invalid input or identity mismatches | `Partido.iniciarSet()`, `Alineacion.agregarJugador()`, `CantSets` |
-| `application/exception/` | The taxonomy the use cases speak | `RecursoNoEncontradoException` (missing resource), `ReglaDeNegocioException` (business rule violated) |
+| `application/exception/` | The taxonomy the use cases speak | `RecursoNoEncontradoException` (missing resource), `ReglaDeNegocioException` (business rule violated), `CredencialesInvalidasException` (bad login credentials → 401) |
 | `adapter/in/web/` | The HTTP translation, in one place: `ApiExceptionHandler` | `RecursoNoEncontradoException` → 404, `ReglaDeNegocioException` → 409, `IllegalArgumentException` → 400 |
 
 Rules:
