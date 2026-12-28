@@ -3,47 +3,21 @@ import {
 	createRoute,
 	createRootRoute,
 	createRouter,
+	lazyRouteComponent,
+	notFound,
 	redirect,
 	useLocation,
 } from "@tanstack/react-router";
 import { AdminShell, isScorerPath } from "./layouts/AdminShell";
 import { PublicShell } from "./layouts/PublicShell";
 import { obtenerSesion, type Sesion } from "./api/session";
+import { registrarNavegador } from "./api/navegacion";
 import type { SidebarNavigationGroup } from "./components/navigation/Sidebar";
-import { LoginPage as AuthLoginPage } from "./features/auth/LoginPage";
-import { ChangePasswordPage } from "./features/auth/ChangePasswordPage";
-import { DashboardPage as PublicDashboardPage } from "./features/public/DashboardPage";
-import { MatchesPage } from "./features/public/MatchesPage";
-import { TeamsPage } from "./features/public/TeamsPage";
-import { TeamDetailPage } from "./features/public/TeamDetailPage";
-import { TeamRosterPage } from "./features/public/TeamRosterPage";
-import { TeamMatchesPage } from "./features/public/TeamMatchesPage";
-import { TeamStatsPage } from "./features/public/TeamStatsPage";
-import { LiveMatchPage } from "./features/public/LiveMatchPage";
-import { LiveNowPage } from "./features/public/LiveNowPage";
-import { PlayersPage } from "./features/public/PlayersPage";
-import { PlayerDetailPage } from "./features/public/PlayerDetailPage";
-import { AdminPage } from "./pages/AdminPage";
-import { PlanilleroPage } from "./pages/PlanilleroPage";
-import { MatchSetupPage } from "./features/scoring/MatchSetupPage";
-import { ScoringConsolePage } from "./features/scoring/ScoringConsolePage";
-import { PointEntryPage } from "./features/scoring/PointEntryPage";
-import { PostMatchSummaryPage } from "./features/scoring/PostMatchSummaryPage";
-import { AdminStaffPage } from "./features/admin/AdminStaffPage";
-import { CreatePlayerPage } from "./features/admin/CreatePlayerPage";
-import { CreateTeamPage } from "./features/admin/CreateTeamPage";
-import { CreateMatchPage } from "./features/admin/CreateMatchPage";
-import { AdminMatchesPage } from "./features/admin/AdminMatchesPage";
-import { AdminPlayersPage } from "./features/admin/AdminPlayersPage";
-import { AdminTeamsPage } from "./features/admin/AdminTeamsPage";
-import { AdminTeamDetailPage } from "./features/admin/AdminTeamDetailPage";
-import { AdminTeamRosterPage } from "./features/admin/AdminTeamRosterPage";
-import { AdminTeamMatchesPage } from "./features/admin/AdminTeamMatchesPage";
-import { AdminTeamStatsPage } from "./features/admin/AdminTeamStatsPage";
-import { UIStatesBoardPage } from "./features/admin/UIStatesBoardPage";
+import { NotFoundView, RouteErrorView } from "./components/states/RouteFallbacks";
 
 const rootRoute = createRootRoute({
 	component: () => <Outlet />,
+	errorComponent: RouteErrorView,
 });
 
 // Guardas de sesión (F4-2): sin sesión → /login; con cambio de contraseña
@@ -185,10 +159,14 @@ const adminShellRoute = createRoute({
 	component: AdminRouteShell,
 });
 
+export function exigirModoDesarrollo(esDev = import.meta.env.DEV): void {
+	if (!esDev) throw notFound();
+}
+
 const adminRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin",
-	component: AdminPage,
+	component: lazyRouteComponent(() => import("./pages/AdminPage"), "AdminPage"),
 });
 
 const planilleroRoute = createRoute({
@@ -205,14 +183,14 @@ const planilleroRoute = createRoute({
 	// the design only reaches the setup view from a list entry and has no not-found state to model.
 	validateSearch: (search: Record<string, unknown>) =>
 		typeof search.partido === "string" && search.partido !== "" ? { partido: search.partido } : {},
-	component: PlanilleroPage,
+	component: lazyRouteComponent(() => import("./pages/PlanilleroPage"), "PlanilleroPage"),
 });
 
 const loginRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/login",
 	beforeLoad: () => redirigirSegunSesion(),
-	component: AuthLoginPage,
+	component: lazyRouteComponent(() => import("./features/auth/LoginPage"), "LoginPage"),
 });
 
 const changePasswordRoute = createRoute({
@@ -221,56 +199,56 @@ const changePasswordRoute = createRoute({
 	beforeLoad: () => {
 		exigirSesionParaCambio();
 	},
-	component: ChangePasswordPage,
+	component: lazyRouteComponent(() => import("./features/auth/ChangePasswordPage"), "ChangePasswordPage"),
 });
 
 const playersRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/players",
-	component: PlayersPage,
+	component: lazyRouteComponent(() => import("./features/public/PlayersPage"), "PlayersPage"),
 });
 const teamsRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/teams",
-	component: TeamsPage,
+	component: lazyRouteComponent(() => import("./features/public/TeamsPage"), "TeamsPage"),
 });
 
 const publicDashboardRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/",
-	component: PublicDashboardPage,
+	component: lazyRouteComponent(() => import("./features/public/DashboardPage"), "DashboardPage"),
 });
 // M4.7 (F4-6): las rutas de torneos (públicas y admin) quedaron fuera del
 // árbol del MVP; las pantallas siguen en el repo como exploración post-MVP.
 const matchesRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/matches",
-	component: MatchesPage,
+	component: lazyRouteComponent(() => import("./features/public/MatchesPage"), "MatchesPage"),
 });
 const teamDetailRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/teams/$id",
-	component: TeamDetailPage,
+	component: lazyRouteComponent(() => import("./features/public/TeamDetailPage"), "TeamDetailPage"),
 });
 const teamRosterRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/teams/$id/roster",
-	component: TeamRosterPage,
+	component: lazyRouteComponent(() => import("./features/public/TeamRosterPage"), "TeamRosterPage"),
 });
 const teamMatchesRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/teams/$id/matches",
-	component: TeamMatchesPage,
+	component: lazyRouteComponent(() => import("./features/public/TeamMatchesPage"), "TeamMatchesPage"),
 });
 const teamStatsRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/teams/$id/stats",
-	component: TeamStatsPage,
+	component: lazyRouteComponent(() => import("./features/public/TeamStatsPage"), "TeamStatsPage"),
 });
 const liveMatchRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/matches/$id/live",
-	component: LiveMatchPage,
+	component: lazyRouteComponent(() => import("./features/public/LiveMatchPage"), "LiveMatchPage"),
 });
 // The nav's `En vivo` destination: the same live presentation, inside the public shell, for
 // the match that is live right now. See `LiveNowPage` for why the nav does not point at
@@ -278,36 +256,36 @@ const liveMatchRoute = createRoute({
 const liveRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/live",
-	component: LiveNowPage,
+	component: lazyRouteComponent(() => import("./features/public/LiveNowPage"), "LiveNowPage"),
 });
 const playerDetailRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/players/$id",
-	component: PlayerDetailPage,
+	component: lazyRouteComponent(() => import("./features/public/PlayerDetailPage"), "PlayerDetailPage"),
 });
 
 const adminMatchSetupRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/matches/setup",
 	validateSearch: (search: Record<string, unknown>) => search,
-	component: MatchSetupPage,
+	component: lazyRouteComponent(() => import("./features/scoring/MatchSetupPage"), "MatchSetupPage"),
 });
 const adminScoringRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/matches/$id/scoring",
 	validateSearch: (search: Record<string, unknown>) => search,
-	component: ScoringConsolePage,
+	component: lazyRouteComponent(() => import("./features/scoring/ScoringConsolePage"), "ScoringConsolePage"),
 });
 const adminPointEntryRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/matches/$id/point-entry",
 	validateSearch: (search: Record<string, unknown>) => search,
-	component: PointEntryPage,
+	component: lazyRouteComponent(() => import("./features/scoring/PointEntryPage"), "PointEntryPage"),
 });
 const adminSummaryRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/matches/$id/summary",
-	component: PostMatchSummaryPage,
+	component: lazyRouteComponent(() => import("./features/scoring/PostMatchSummaryPage"), "PostMatchSummaryPage"),
 });
 const adminStaffRegisterRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
@@ -322,17 +300,20 @@ const adminStaffRegisterRoute = createRoute({
 		if (search.nuevo === true || search.nuevo === "1") return { nuevo: true };
 		return {};
 	},
-	component: AdminStaffPage,
+	component: lazyRouteComponent(() => import("./features/admin/AdminStaffPage"), "AdminStaffPage"),
 });
 const adminUiStatesRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/ui-states",
-	component: UIStatesBoardPage,
+	beforeLoad: () => exigirModoDesarrollo(),
+	component: import.meta.env.DEV
+		? lazyRouteComponent(() => import("./features/admin/UIStatesBoardPage"), "UIStatesBoardPage")
+		: NotFoundView,
 });
 const adminPlayerCreateRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/players/create",
-	component: CreatePlayerPage,
+	component: lazyRouteComponent(() => import("./features/admin/CreatePlayerPage"), "CreatePlayerPage"),
 });
 const adminTeamCreateRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
@@ -342,7 +323,7 @@ const adminTeamCreateRoute = createRoute({
 	// roster on an unsaved form, so there is no record id to put in the URL and the route
 	// declares no search contract. The app-only `?modal=assign-player` value left with the
 	// assign-free-player dialog, which the design has no counterpart for.
-	component: CreateTeamPage,
+	component: lazyRouteComponent(() => import("./features/admin/CreateTeamPage"), "CreateTeamPage"),
 });
 // The admin team detail, as a sibling under the resource — the same shape the public
 // team detail uses (`/teams/$id`) and the design's own tab set
@@ -354,42 +335,42 @@ const adminTeamCreateRoute = createRoute({
 const adminTeamDetailRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/teams/$id",
-	component: AdminTeamDetailPage,
+	component: lazyRouteComponent(() => import("./features/admin/AdminTeamDetailPage"), "AdminTeamDetailPage"),
 });
 const adminTeamRosterRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/teams/$id/roster",
-	component: AdminTeamRosterPage,
+	component: lazyRouteComponent(() => import("./features/admin/AdminTeamRosterPage"), "AdminTeamRosterPage"),
 });
 const adminTeamMatchesRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/teams/$id/matches",
-	component: AdminTeamMatchesPage,
+	component: lazyRouteComponent(() => import("./features/admin/AdminTeamMatchesPage"), "AdminTeamMatchesPage"),
 });
 const adminTeamStatsRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/teams/$id/stats",
-	component: AdminTeamStatsPage,
+	component: lazyRouteComponent(() => import("./features/admin/AdminTeamStatsPage"), "AdminTeamStatsPage"),
 });
 const adminMatchCreateRoute = createRoute({
   getParentRoute: () => adminShellRoute,
   path: "/admin/matches/create",
-  component: CreateMatchPage,
+  component: lazyRouteComponent(() => import("./features/admin/CreateMatchPage"), "CreateMatchPage"),
 });
 const adminMatchesRoute = createRoute({
   getParentRoute: () => adminShellRoute,
   path: "/admin/matches",
-  component: AdminMatchesPage,
+  component: lazyRouteComponent(() => import("./features/admin/AdminMatchesPage"), "AdminMatchesPage"),
 });
 const adminTeamsRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/teams",
-	component: AdminTeamsPage,
+	component: lazyRouteComponent(() => import("./features/admin/AdminTeamsPage"), "AdminTeamsPage"),
 });
 const adminPlayersRoute = createRoute({
   getParentRoute: () => adminShellRoute,
   path: "/admin/players",
-  component: AdminPlayersPage,
+  component: lazyRouteComponent(() => import("./features/admin/AdminPlayersPage"), "AdminPlayersPage"),
 });
 
 export const routeTree = rootRoute.addChildren([
@@ -430,7 +411,19 @@ export const routeTree = rootRoute.addChildren([
 	]),
 ]);
 
-export const router = createRouter({ routeTree });
+export function crearRouter() {
+	return createRouter({
+		routeTree,
+		defaultNotFoundComponent: NotFoundView,
+		defaultErrorComponent: RouteErrorView,
+	});
+}
+
+export const router = crearRouter();
+
+registrarNavegador(async (destino) => {
+	await router.navigate({ to: destino });
+});
 
 declare module "@tanstack/react-router" {
 	interface Register {

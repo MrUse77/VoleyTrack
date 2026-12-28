@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
+import "../router";
 import { navegarACambioPassword, navegarALogin, navegarSegunSesion } from "./navegacion";
 import { crearSesion, guardarSesion, limpiarSesion } from "./session";
 

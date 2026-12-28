@@ -2,36 +2,11 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { RouterProvider, createRouter } from "@tanstack/react-router";
+import { RouterProvider, isNotFound } from "@tanstack/react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ARTBOARD_MANIFEST } from "./artboardManifest";
-import { LiveMatchPage } from "./features/public/LiveMatchPage";
-import { LiveNowPage } from "./features/public/LiveNowPage";
-import { MatchSetupPage } from "./features/scoring/MatchSetupPage";
-import { ScoringConsolePage } from "./features/scoring/ScoringConsolePage";
-import { PointEntryPage } from "./features/scoring/PointEntryPage";
-import { PostMatchSummaryPage } from "./features/scoring/PostMatchSummaryPage";
-import { AdminStaffPage } from "./features/admin/AdminStaffPage";
-import { CreatePlayerPage } from "./features/admin/CreatePlayerPage";
-import { CreateTeamPage } from "./features/admin/CreateTeamPage";
-import { CreateMatchPage } from "./features/admin/CreateMatchPage";
-import { AdminMatchesPage } from "./features/admin/AdminMatchesPage";
-import { AdminPlayersPage } from "./features/admin/AdminPlayersPage";
-import { AdminTeamsPage } from "./features/admin/AdminTeamsPage";
-import { AdminTeamDetailPage } from "./features/admin/AdminTeamDetailPage";
-import { AdminTeamRosterPage } from "./features/admin/AdminTeamRosterPage";
-import { AdminTeamMatchesPage } from "./features/admin/AdminTeamMatchesPage";
-import { AdminTeamStatsPage } from "./features/admin/AdminTeamStatsPage";
-import { UIStatesBoardPage } from "./features/admin/UIStatesBoardPage";
-import { PlanilleroPage } from "./pages/PlanilleroPage";
 import { ADMIN, PUBLIC_DASHBOARD, PUBLIC_MATCHES, PUBLIC_PLAYERS, PUBLIC_TEAMS } from "./fixtures";
-import { PlayerDetailPage } from "./features/public/PlayerDetailPage";
-import { PlayersPage } from "./features/public/PlayersPage";
-import { TeamMatchesPage } from "./features/public/TeamMatchesPage";
-import { TeamRosterPage } from "./features/public/TeamRosterPage";
-import { TeamStatsPage } from "./features/public/TeamStatsPage";
-import { TeamsPage } from "./features/public/TeamsPage";
-import { routeTree } from "./router";
+import { crearRouter, exigirModoDesarrollo } from "./router";
 import { crearSesion, guardarSesion, limpiarSesion } from "./api/session";
 
 // F4-3: las pantallas públicas consumen la capa de datos. En esta suite la
@@ -155,7 +130,13 @@ function sembrarSesion(rol: "ADMIN" | "PLANILLERO", debeCambiarPassword = false)
 // restores it on unmount, so a shared module-level singleton is poisoned for
 // every test that runs after the first mount.
 function createTestRouter() {
-  return createRouter({ routeTree });
+  return crearRouter();
+}
+
+function expectLazyRouteComponent(route: { options?: { component?: unknown } } | undefined) {
+  expect(typeof (route?.options?.component as { preload?: unknown } | undefined)?.preload).toBe(
+    "function",
+  );
 }
 
 type RouteTreeLike = { fullPath?: string; children?: readonly unknown[] };
@@ -439,8 +420,8 @@ describe("router", () => {
     const playersRoute = publicChildren?.find(
       (route) => route.fullPath === "/players",
     );
-    expect(teamsRoute?.options?.component).toBe(TeamsPage);
-    expect(playersRoute?.options?.component).toBe(PlayersPage);
+    expectLazyRouteComponent(teamsRoute);
+    expectLazyRouteComponent(playersRoute);
     const rosterRoute = publicChildren?.find(
       (route) => route.fullPath === "/teams/$id/roster",
     );
@@ -453,18 +434,18 @@ describe("router", () => {
     // The nav's `En vivo` destination is a separate route inside this public shell, pinned
     // here next to the standalone `/matches/$id/live` so the two cannot collapse into one.
     const liveRoute = publicChildren?.find((route) => route.fullPath === "/live");
-    expect(liveRoute?.options?.component).toBe(LiveNowPage);
+    expectLazyRouteComponent(liveRoute);
     const statsRoute = publicChildren?.find(
       (route) => route.fullPath === "/teams/$id/stats",
     );
-    expect(liveMatchRoute?.options?.component).toBe(LiveMatchPage);
-    expect(rosterRoute?.options?.component).toBe(TeamRosterPage);
-    expect(matchesRoute?.options?.component).toBe(TeamMatchesPage);
-    expect(statsRoute?.options?.component).toBe(TeamStatsPage);
+    expectLazyRouteComponent(liveMatchRoute);
+    expectLazyRouteComponent(rosterRoute);
+    expectLazyRouteComponent(matchesRoute);
+    expectLazyRouteComponent(statsRoute);
     const playerDetailRoute = publicChildren?.find(
       (route) => route.fullPath === "/players/$id",
     );
-    expect(playerDetailRoute?.options?.component).toBe(PlayerDetailPage);
+    expectLazyRouteComponent(playerDetailRoute);
     expect(publicPaths).not.toContain("dashboard");
     expect(allPaths).not.toContain("/dashboard");
   });
@@ -548,7 +529,7 @@ describe("router", () => {
     const planilleroRoute = adminChildren?.find(
       (route) => route.fullPath === "/planillero",
     );
-    expect(planilleroRoute?.options?.component).toBe(PlanilleroPage);
+    expectLazyRouteComponent(planilleroRoute);
     expect(planilleroRoute?.options?.validateSearch?.({ partido: ADMIN.matches[1].id })).toEqual({
       partido: ADMIN.matches[1].id,
     });
@@ -557,7 +538,7 @@ describe("router", () => {
     expect(planilleroRoute?.options?.validateSearch?.({ partido: "" })).toEqual({});
     expect(planilleroRoute?.options?.validateSearch?.({ partido: 7 })).toEqual({});
 
-    expect(matchSetupRoute?.options?.component).toBe(MatchSetupPage);
+    expectLazyRouteComponent(matchSetupRoute);
     expect(matchSetupRoute?.options?.validateSearch?.({ modal: "player-selection" })).toEqual({
       modal: "player-selection",
     });
@@ -566,7 +547,7 @@ describe("router", () => {
       (route) => route.fullPath === "/admin/matches/$id/scoring",
     );
     expect(routePaths(router.routeTree)).toContain("/admin/matches/$id/scoring");
-    expect(scoringRoute?.options?.component).toBe(ScoringConsolePage);
+    expectLazyRouteComponent(scoringRoute);
     expect(scoringRoute?.options?.validateSearch?.({ modal: "substitution", view: "scoreboard" })).toEqual({
       modal: "substitution",
       view: "scoreboard",
@@ -575,7 +556,7 @@ describe("router", () => {
     const pointEntryRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/matches/$id/point-entry",
     );
-    expect(pointEntryRoute?.options?.component).toBe(PointEntryPage);
+    expectLazyRouteComponent(pointEntryRoute);
     expect(pointEntryRoute?.options?.validateSearch?.({ step: "point-step-action" })).toEqual({
       step: "point-step-action",
     });
@@ -583,12 +564,12 @@ describe("router", () => {
     const summaryRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/matches/$id/summary",
     );
-    expect(summaryRoute?.options?.component).toBe(PostMatchSummaryPage);
+    expectLazyRouteComponent(summaryRoute);
 
     const staffRegisterRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/staff/register",
     );
-    expect(staffRegisterRoute?.options?.component).toBe(AdminStaffPage);
+    expectLazyRouteComponent(staffRegisterRoute);
     // The design's staff screen hosts its create/edit dialog in the same page
     // (frontend/design/html/voleytrack-admin-gestion.html), so the open dialog is part of the
     // route's search contract rather than unreachable component state.
@@ -606,12 +587,12 @@ describe("router", () => {
     const createPlayerRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/players/create",
     );
-    expect(createPlayerRoute?.options?.component).toBe(CreatePlayerPage);
+    expectLazyRouteComponent(createPlayerRoute);
 
     const createTeamRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/teams/create",
     );
-    expect(createTeamRoute?.options?.component).toBe(CreateTeamPage);
+    expectLazyRouteComponent(createTeamRoute);
     // The design's create screen opens its player dialog with plain component state
     // (`openPlayerModal()`, frontend/design/html/voleytrack-admin-crear-equipo.html) and the
     // app-only assign-free-player dialog is gone, so the route declares no search contract.
@@ -623,22 +604,22 @@ describe("router", () => {
     const teamDetailRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/teams/$id",
     );
-    expect(teamDetailRoute?.options?.component).toBe(AdminTeamDetailPage);
+    expectLazyRouteComponent(teamDetailRoute);
 
     const teamRosterRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/teams/$id/roster",
     );
-    expect(teamRosterRoute?.options?.component).toBe(AdminTeamRosterPage);
+    expectLazyRouteComponent(teamRosterRoute);
 
     const teamMatchesRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/teams/$id/matches",
     );
-    expect(teamMatchesRoute?.options?.component).toBe(AdminTeamMatchesPage);
+    expectLazyRouteComponent(teamMatchesRoute);
 
     const teamStatsRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/teams/$id/stats",
     );
-    expect(teamStatsRoute?.options?.component).toBe(AdminTeamStatsPage);
+    expectLazyRouteComponent(teamStatsRoute);
 
     // M4.7 (F4-6): el clúster de torneos quedó fuera del MVP. El subárbol
     // admin no lo expone: ni listado, ni alta, ni detalle con sus tabs.
@@ -660,27 +641,38 @@ describe("router", () => {
     const createMatchRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/matches/create",
     );
-    expect(createMatchRoute?.options?.component).toBe(CreateMatchPage);
+    expectLazyRouteComponent(createMatchRoute);
 
     const uiStatesRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/ui-states",
     );
-    expect(uiStatesRoute?.options?.component).toBe(UIStatesBoardPage);
+    expectLazyRouteComponent(uiStatesRoute);
 
     const matchesRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/matches",
     );
-    expect(matchesRoute?.options?.component).toBe(AdminMatchesPage);
+    expectLazyRouteComponent(matchesRoute);
 
     const teamsRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/teams",
     );
-    expect(teamsRoute?.options?.component).toBe(AdminTeamsPage);
+    expectLazyRouteComponent(teamsRoute);
 
     const playersRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/players",
     );
-    expect(playersRoute?.options?.component).toBe(AdminPlayersPage);
+    expectLazyRouteComponent(playersRoute);
+  });
+
+  it("restringe /admin/ui-states al modo desarrollo", () => {
+    expect(() => exigirModoDesarrollo(true)).not.toThrow();
+
+    try {
+      exigirModoDesarrollo(false);
+      expect.unreachable("Debía lanzar notFound fuera de desarrollo");
+    } catch (error) {
+      expect(isNotFound(error)).toBe(true);
+    }
   });
 
   // M4.7 (F4-6): los torneos quedaron fuera del MVP. La ruta pública ya no
@@ -700,7 +692,8 @@ describe("router", () => {
     });
 
     expect(window.location.pathname).toBe("/tournaments");
-    expect(container.textContent).toContain("Not Found");
+    expect(container.textContent).toContain("Página no encontrada");
+    expect(container.querySelector('a[href="/"]')).not.toBeNull();
     expect(container.textContent).not.toContain("Lista de torneos");
     expect(container.querySelector("aside")).toBeNull();
     expect(container.querySelector('[aria-label="Navegación Público"]')).toBeNull();
@@ -1066,7 +1059,7 @@ describe("router", () => {
     });
 
     expect(window.location.pathname).toBe("/admin/tournaments");
-    expect(container.textContent).toContain("Not Found");
+    expect(container.textContent).toContain("Página no encontrada");
     expect(container.textContent).not.toContain("Administrá y consultá los torneos registrados.");
     // El shell admin sí matchea (layout pathless bajo /admin) y su guarda de
     // sesión sigue protegiendo la URL: el not-found del router se renderiza
@@ -1525,7 +1518,7 @@ describe("router", () => {
       to: string,
       opciones?: { params?: Record<string, string>; search?: Record<string, unknown> },
     ) {
-      const routerLocal = createRouter({ routeTree });
+      const routerLocal = crearRouter();
       const container = document.createElement("div");
       document.body.append(container);
       const root = createRoot(container);

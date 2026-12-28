@@ -1,16 +1,24 @@
 // Puente de navegación para los flujos de sesión: destino tras el login,
-// logout, 401 global y 403 de cambio obligatorio. La importación del router es
-// dinámica a propósito: el módulo del router importa las pantallas de auth, y
-// una importación estática cerraría el ciclo evaluando la pantalla antes de
-// que esté inicializada.
+// logout, 401 global y 403 de cambio obligatorio. El router registra su
+// callback al inicializarse para evitar el ciclo estático/dinámico entre
+// src/api/navegacion.ts y src/router.tsx.
 
 import { obtenerSesion } from "./session";
 
-type DestinoSesion = "/login" | "/change-password" | "/admin" | "/planillero";
+export type DestinoSesion = "/login" | "/change-password" | "/admin" | "/planillero";
+type NavegadorSesion = (destino: DestinoSesion) => Promise<void>;
+
+let navegador: NavegadorSesion | null = null;
+
+export function registrarNavegador(fn: NavegadorSesion): void {
+  navegador = fn;
+}
 
 async function irA(destino: DestinoSesion): Promise<void> {
-  const { router } = await import("../router");
-  await router.navigate({ to: destino });
+  if (!navegador) {
+    throw new Error("El navegador de sesión no está registrado");
+  }
+  await navegador(destino);
 }
 
 export function navegarALogin(): Promise<void> {
