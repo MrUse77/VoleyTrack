@@ -4,46 +4,129 @@ import { createRoot } from "react-dom/client";
 import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { SCORING } from "../../fixtures";
-import { MatchSetupPage } from "./MatchSetupPage";
-import { PointEntryPage } from "./PointEntryPage";
-import { PostMatchSummaryPage } from "./PostMatchSummaryPage";
-import { ScoringConsolePage } from "./ScoringConsolePage";
 
 /**
- * The four scoring screens were the only remaining consumers of the legacy `SectionShell`
- * header, which has now been migrated onto the shared `PageHeader` primitive. This file
- * records what the four headers look like after the migration, as a measurement rather than
+ * The four scoring screens share the migrated `PageHeader` treatment. This file
+ * records what the four headers look like, as a measurement rather than
  * an assumption: the wrapper element and its classes, the header row, the eyebrow's text and
  * treatment, the heading's element, level and typography classes, the description's measure,
  * and the actions container.
  *
- * The rendered pixel values (font-size, letter-spacing, font-family) are Tailwind's, so a
- * static-markup test can only pin the class contract that produces them. The resolved
- * computed values are measured end-to-end by `tools/screenshot.mjs`'s additive
- * `scoringHeader` probe, which is what makes the class contract falsifiable at the pixel
- * level. Nothing here is asserted vacuously: every string below is the exact `className`
- * the screen renders today, and a single character of drift fails the test.
+ * The screens now consume the capa de datos, so this suite detains it with
+ * proyecciones de prueba (the same shapes the per-screen suites use).
  */
+
+const datos = vi.hoisted(() => ({
+  partido: {
+    id: "p1",
+    equipoLocalId: "e1",
+    equipoLocalNombre: "Rosario Central Vóley",
+    equipoVisitanteId: "e2",
+    equipoVisitanteNombre: "Club Atlético San Jorge",
+    estado: "PROGRAMADO",
+  },
+  inicio: { cantSets: 5, setsParaGanar: 3, estado: "PROGRAMADO" },
+  pizarraSnapshot: {
+    equipoLocal: { id: "e1", nombre: "Rosario Central Vóley" },
+    equipoVisitante: { id: "e2", nombre: "Club Atlético San Jorge" },
+    setsLocal: 2,
+    setsVisitante: 1,
+    estadoPartido: "FINALIZADO",
+    estadisticas: null,
+  },
+  enVivo: {
+    pizarra: {
+      equipoLocal: { id: "e1", nombre: "Rosario Central Vóley" },
+      equipoVisitante: { id: "e2", nombre: "Club Atlético San Jorge" },
+      setsLocal: 1,
+      setsVisitante: 1,
+      setActual: { numeroSet: 3, esTieBreak: false, limitePuntos: 25, puntosLocal: 21, puntosVisitante: 18 },
+      equipoSaqueId: "e1",
+      estadoPartido: "EN_CURSO",
+      estadoSet: "EN_CURSO",
+      ultimosEventos: [],
+      estadisticas: null,
+    },
+    estadoConexion: "en_vivo",
+    ultimoEvento: null,
+  },
+  equiposPartido: {
+    local: { id: "e1", nombre: "Rosario Central Vóley" },
+    visitante: { id: "e2", nombre: "Club Atlético San Jorge" },
+  },
+  opciones: {
+    equipoId: "e1",
+    equipoNombre: "Rosario Central Vóley",
+    jugadores: [],
+    Fundamentos: [],
+  },
+}));
+
+vi.mock("../../api/partidos", () => ({
+  usePartido: () => ({ data: datos.partido, isPending: false, error: null }),
+  useInicioPartido: () => ({ data: datos.inicio, isPending: false, error: null }),
+  usePizarra: () => ({ data: datos.pizarraSnapshot, isPending: false, error: null }),
+  useEquiposPartido: () => ({ data: datos.equiposPartido, isPending: false, error: null }),
+}));
+
+vi.mock("../../api/pizarra", () => ({
+  usePizarraEnVivo: () => datos.enVivo,
+}));
+
+vi.mock("../../api/scoring", () => ({
+  esFundamentoValido: (valor: string) =>
+    ["SAQUE", "ATAQUE", "BLOQUEO", "DEFENSA", "RECEPCION", "ERROR_NO_FORZADO", "ERROR_SAQUE"].includes(valor),
+  etiquetaFundamento: (valor: string) => valor,
+  POSICIONES_CANCHA: [4, 3, 2, 5, 6, 1].map((valor) => ({
+    value: valor,
+    label: `Posición ${valor}`,
+    descripcion: "",
+  })),
+  etiquetaPosicionCancha: (posicion: number) => `Posición ${posicion}`,
+  useOpcionesPunto: () => ({ data: datos.opciones, isPending: false, error: null }),
+  useConfirmarPunto: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useCrearSet: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useGuardarAlineacion: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useSeleccionarSaqueInicial: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useIniciarPartido: () => ({ mutateAsync: vi.fn(), isPending: false }),
+  useRegistrarSustitucion: () => ({ mutateAsync: vi.fn(), isPending: false }),
+}));
+
+vi.mock("../../api/equipos", () => ({
+  usePlanteles: (equipoIds: string[]) =>
+    equipoIds.map(() => ({ data: [], isPending: false, error: null })),
+  usePlantel: () => ({ data: [], isPending: false, error: null }),
+  etiquetaPosicion: (posicion: string) => posicion,
+}));
+
+const enrutado = vi.hoisted(() => ({
+  search: { set: "s3", partido: "p1" } as Record<string, unknown>,
+  params: { id: "p1" } as Record<string, unknown>,
+}));
+
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
-    activeOptions: _activeOptions,
+    activeOptions: _exacta,
     children,
     to,
     ...props
   }: { activeOptions?: unknown; children?: ReactNode; to: string } & ComponentPropsWithoutRef<"a">) => {
-    void _activeOptions;
-
+    void _exacta;
     return (
       <a href={to} {...props}>
         {children}
       </a>
     );
   },
-  useLocation: () => ({ search: {} }),
+  useLocation: () => ({ search: enrutado.search }),
   useNavigate: () => () => undefined,
-  useParams: () => ({ id: SCORING.summary.matchId }),
+  useParams: () => enrutado.params,
 }));
+
+import { MatchSetupPage } from "./MatchSetupPage";
+import { PointEntryPage } from "./PointEntryPage";
+import { PostMatchSummaryPage } from "./PostMatchSummaryPage";
+import { ScoringConsolePage } from "./ScoringConsolePage";
 
 /** The exact treatment `PageHeader` renders for all four screens after the migration. */
 const ALIGNED_HEADER = {
@@ -76,33 +159,32 @@ const screens: ScreenPin[] = [
     name: "ScoringConsolePage",
     element: <ScoringConsolePage />,
     eyebrow: "Planillero",
-    heading: SCORING.console.title,
-    description:
-      "Registrá los puntos del partido desde la planilla local. Los cambios se mantienen solo en esta consola.",
+    heading: "Planilla en vivo",
+    description: "Marcador y eventos en vivo desde la pizarra. Los registros se confirman contra el servicio.",
     hasActions: true,
   },
   {
     name: "PointEntryPage",
     element: <PointEntryPage />,
     eyebrow: "Planillero",
-    heading: SCORING.pointEntry.title,
-    description: SCORING.pointEntry.steps[0].description,
+    heading: "Anotar punto",
+    description: "Elegí el equipo que ganó este punto.",
     hasActions: false,
   },
   {
     name: "PostMatchSummaryPage",
     element: <PostMatchSummaryPage />,
     eyebrow: "Planillero",
-    heading: SCORING.summary.title,
-    description: "Resultado final, sets completados y resumen local del partido.",
+    heading: "Resumen · Rosario Central Vóley vs Club Atlético San Jorge",
+    description: "Resultado final, sets completados y estadísticas del partido.",
     hasActions: false,
   },
   {
     name: "MatchSetupPage",
     element: <MatchSetupPage />,
     eyebrow: "Planillero",
-    heading: SCORING.matchSetup.title,
-    description: SCORING.matchSetup.steps[0].description,
+    heading: "Preparación del partido",
+    description: "Rosario Central Vóley contra Club Atlético San Jorge · al mejor de 5 sets",
     hasActions: false,
   },
 ];
@@ -163,7 +245,7 @@ describe("scoring screen headers", () => {
         const actions = elementAt(header, 1);
         expect(actions.tagName).toBe(ALIGNED_HEADER.actionsTag);
         expect(actions.className).toBe(ALIGNED_HEADER.actionsClass);
-        expect(actions.textContent).toBe(SCORING.console.statusLabel);
+        expect(actions.textContent).toBe("En vivo · set En curso");
       } else {
         // No actions slot is rendered at all, which is itself the pinned shape.
         expect(header.children).toHaveLength(1);

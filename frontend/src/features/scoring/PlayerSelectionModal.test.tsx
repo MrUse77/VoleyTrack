@@ -2,51 +2,111 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { PUBLIC_PLAYERS, PUBLIC_TEAMS } from "../../fixtures";
+import { describe, expect, it, vi } from "vitest";
+import type { MiembroPlantelDTO } from "../../api/equipos";
 import { PlayerSelectionModal } from "./PlayerSelectionModal";
 
-describe("PlayerSelectionModal", () => {
-  it("renders both team rosters and the selection actions", () => {
-    const html = renderToStaticMarkup(
-      <PlayerSelectionModal isOpen onClose={() => undefined} />,
-    );
+const plantel: MiembroPlantelDTO[] = [
+  { id: "j1", nombre: "Camila", apellido: "Sosa", fechaNacimiento: "1999-01-01", posicion: "ARMADOR", dorsal: 4, activo: true },
+  { id: "j2", nombre: "Lucía", apellido: "Álvarez", fechaNacimiento: "2000-01-01", posicion: "CENTRAL", dorsal: 7, activo: true },
+  { id: "j3", nombre: "Rocío", apellido: "Márquez", fechaNacimiento: "2001-01-01", posicion: "LIBERO", dorsal: 9, activo: true },
+];
 
-    expect(html).toContain("Seleccionar jugadores");
-    expect(html).toContain(PUBLIC_TEAMS[0].name);
-    expect(html).toContain(PUBLIC_TEAMS[1].name);
-    expect(html).toContain(PUBLIC_PLAYERS[0].fullName);
-    expect(html).toContain(PUBLIC_PLAYERS[1].fullName);
-    expect(html).toContain("Confirmar selección");
+const propsBase = () => ({
+  isOpen: true,
+  onClose: () => undefined,
+  equipoNombre: "Rosario Central Vóley",
+  posicion: 4,
+  jugadores: plantel,
+  asignados: { 3: "j2" } as Record<number, string>,
+  onSeleccionar: vi.fn(),
+  onQuitar: vi.fn(),
+});
+
+describe("PlayerSelectionModal", () => {
+  it("presenta el equipo, la posición y el plantel real con dorsal y rol", () => {
+    const html = renderToStaticMarkup(<PlayerSelectionModal {...propsBase()} />);
+
+    expect(html).toContain("Seleccionar jugador · Rosario Central Vóley · Posición 4");
+    expect(html).toContain("Camila Sosa");
+    expect(html).toContain("Lucía Álvarez");
+    expect(html).toContain("#4");
+    // El rol del plantel aparece en la etiqueta del miembro.
+    expect(html).toContain("Armador");
   });
 
-  it("does not render when closed", () => {
-    const html = renderToStaticMarkup(
-      <PlayerSelectionModal isOpen={false} onClose={() => undefined} />,
-    );
+  it("no renderiza nada cuando está cerrado", () => {
+    const props = propsBase();
+    const html = renderToStaticMarkup(<PlayerSelectionModal {...props} isOpen={false} />);
 
     expect(html).toBe("");
   });
 
-  it("tracks selected players and updates the selection count", () => {
+  it("deshabilita a los ya asignados en otra posición y marca al asignado actual", () => {
+    const { container, root } = renderModal();
+
+    const ocupado = container.querySelector<HTMLButtonElement>('button[data-player-id="j2"]');
+    expect(ocupado?.disabled).toBe(true);
+    expect(ocupado?.textContent).toContain("Ya asignada a posición 3");
+
+    const libre = container.querySelector<HTMLButtonElement>('button[data-player-id="j1"]');
+    expect(libre?.disabled).toBe(false);
+    expect(libre?.getAttribute("aria-pressed")).toBe("false");
+
+    act(() => libre?.click());
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it("confirma la elección con el jugador elegido y permite quitar la asignación actual", () => {
+    const { container, root, props } = renderModal();
+
+    const libre = container.querySelector<HTMLButtonElement>('button[data-player-id="j1"]');
+    act(() => libre?.click());
+    expect(props.onSeleccionar).toHaveBeenCalledWith("j1");
+
+    // Sin asignación actual en la posición objetivo, quitar está deshabilitado.
+    const quitar = container.querySelector<HTMLButtonElement>("button")!;
+    const botonQuitar = [...container.querySelectorAll("button")].find(
+      (boton) => boton.textContent === "Quitar asignación",
+    );
+    expect(botonQuitar?.disabled).toBe(true);
+
+    act(() => root.unmount());
+    container.remove();
+    void quitar;
+  });
+
+  it("habilita quitar la asignación cuando la posición ya tiene jugador", () => {
+    const props = propsBase();
+    props.asignados = { 4: "j1" };
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
 
-    act(() => root.render(<PlayerSelectionModal isOpen onClose={() => undefined} />));
-    const checkbox = container.querySelector<HTMLInputElement>(
-      `input[aria-label="Seleccionar ${PUBLIC_PLAYERS[0].fullName}"]`,
+    act(() => root.render(<PlayerSelectionModal {...props} />));
+
+    const asignado = container.querySelector<HTMLButtonElement>('button[data-player-id="j1"]');
+    expect(asignado?.getAttribute("aria-pressed")).toBe("true");
+
+    const botonQuitar = [...container.querySelectorAll("button")].find(
+      (boton) => boton.textContent === "Quitar asignación",
     );
-    expect(checkbox).not.toBeNull();
-    expect(checkbox?.checked).toBe(false);
-    expect(container.textContent).toContain("0 seleccionados");
+    expect(botonQuitar?.disabled).toBe(false);
 
-    act(() => checkbox?.click());
-
-    expect(checkbox?.checked).toBe(true);
-    expect(container.textContent).toContain("1 seleccionados");
+    act(() => botonQuitar?.click());
+    expect(props.onQuitar).toHaveBeenCalledTimes(1);
 
     act(() => root.unmount());
     container.remove();
   });
 });
+
+function renderModal() {
+  const props = propsBase();
+  const container = document.createElement("div");
+  document.body.append(container);
+  const root = createRoot(container);
+  act(() => root.render(<PlayerSelectionModal {...props} />));
+  return { container, root, props };
+}

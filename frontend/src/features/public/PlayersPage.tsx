@@ -1,4 +1,8 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
+import { useEquipos, usePlanteles } from "../../api/equipos";
+import { useJugadores } from "../../api/jugadores";
+import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
 import type { DataTableColumn } from "../../components/primitives/DataTable";
 import { DataTable } from "../../components/primitives/DataTable";
@@ -6,28 +10,9 @@ import { Card } from "../../components/primitives/Card";
 import { EmptyState } from "../../components/primitives/EmptyState";
 import { Filter, FilterGroup } from "../../components/primitives/FilterGroup";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { StateBoundary } from "../../components/states/StateBoundary";
-import {
-  PUBLIC_PLAYER_DETAILS,
-  PUBLIC_PLAYERS,
-  PUBLIC_TEAMS,
-  type PlayerDetailFixture,
-} from "../../fixtures";
+import { ErrorState, LoadingState, StateBoundary } from "../../components/states/StateBoundary";
+import { filasJugadores } from "./datosPublicos";
 
-/**
- * Design: frontend/design/html/voleytrack-jugadores.html — the `players` view is a
- * `.page-head` ("Jugadores") over a `.table-wrap` whose columns are
- * `Jugador | Equipo | Posición | Altura | Pts` plus a trailing "Ver ficha →" action
- * (`Pts` is marked `.num`), and a `.player-empty` status block for an empty result.
- *
- * The design's filter is the collapsible `players-filter-panel` of four `<select>`s
- * (Equipo, Posición, Altura mínima, Puntos mínimos) whose options are a men's-league roster
- * ("Punta / Central / Opuesto"). This app's two public players are women's-league fixtures,
- * so the enumerable dimensions — Equipo and Posición — are the design's `.filter` pills
- * inside labelled groups (the shared treatment at voleytrack.css:88-89), their options are
- * derived from the fixtures instead of copied, and the two height/points thresholds are
- * recorded as unbuilt rather than rendered as dead selects.
- */
 type PlayerListRow = Readonly<{
   id: string;
   fullName: string;
@@ -35,52 +20,54 @@ type PlayerListRow = Readonly<{
   teamId: string;
   teamName: string;
   position: string;
-  heightLabel: string | null;
-  points: string | null;
+  membresias: readonly { equipoId: string; equipoNombre: string; posicion: string; dorsal: number; activo: boolean }[];
+  heightLabel: null;
+  points: null;
 }>;
 
 /**
- * The design's rows carry prototype men's-league data. This derives the same columns from
- * the app's two public player fixtures: `Altura` from the player's detail projection and
- * `Pts` from that projection's "Puntos" KPI, both em-dashed when a player has no public
- * detail rather than filled with an invented value. Only players with a public profile are
- * listed — the same set `TeamRosterPage` links — so every row's "Ver ficha →" resolves.
+ * Design: frontend/design/html/voleytrack-jugadores.html — the `players` view
+ * is a `.page-head` ("Jugadores") over a `.table-wrap` whose columns are
+ * `Jugador | Equipo | Posición | Altura | Pts` plus the "Ver ficha →" action.
+ *
+ * El backend publica la identidad del jugador y su membresía (dorsal y
+ * posición dentro del plantel de cada equipo). Los jugadores sin membresía
+ * activa no se listan — la misma regla que ya tenía la pantalla para fichas
+ * sin origen — y las dos columnas sin fuente (Altura y Pts) muestran la raya.
  */
-function playerListRows(): readonly PlayerListRow[] {
-  return PUBLIC_PLAYERS.flatMap((player) => {
-    const team = PUBLIC_TEAMS.find((item) => item.id === player.teamId);
-    if (!team) return [];
-
-    const detail: PlayerDetailFixture | undefined = PUBLIC_PLAYER_DETAILS.find(
-      (item) => item.playerId === player.id,
-    );
-
-    return [{
-      id: player.id,
-      fullName: player.fullName,
-      number: player.number,
-      teamId: team.id,
-      teamName: team.name,
-      position: player.position,
-      heightLabel: detail?.heightLabel ?? null,
-      points: detail?.kpis.find((kpi) => kpi.label === "Puntos")?.value ?? null,
-    } satisfies PlayerListRow];
-  });
-}
-
-function searchValue(value: unknown, fallback: string): string {
-  return typeof value === "string" && value !== "" ? value : fallback;
-}
-
 export function PlayersPage() {
   const location = useLocation() as { search: Record<string, unknown> };
   const navigate = useNavigate();
   const equipo = searchValue(location.search.equipo, "todos");
   const posicion = searchValue(location.search.posicion, "todas");
-  const allRows = playerListRows();
+
+  const jugadoresConsulta = useJugadores();
+  const equiposConsulta = useEquipos();
+  const equipos = useMemo(() => equiposConsulta.data ?? [], [equiposConsulta.data]);
+  const ids = useMemo(() => equipos.map((equipo) => equipo.id), [equipos]);
+  const planteles = usePlanteles(ids);
+
+  const cargando = jugadoresConsulta.isPending || equiposConsulta.isPending
+    || planteles.some((resultado) => resultado.isPending);
+  const error = jugadoresConsulta.error ?? equiposConsulta.error ?? planteles.find((r) => r.error)?.error;
+
+  const plantelesInfo = useMemo(
+    () =>
+      equipos.map((equipo, indice) => ({
+        equipoId: equipo.id,
+        equipoNombre: equipo.nombreClub,
+        plantel: planteles[indice]?.data ?? [],
+      })),
+    [equipos, planteles],
+  );
+  const allRows = useMemo(
+    () => filasJugadores(jugadoresConsulta.data ?? [], plantelesInfo),
+    [jugadoresConsulta.data, plantelesInfo],
+  );
+
   const rows = allRows.filter(
     (row) =>
-      (equipo === "todos" || row.teamName === equipo) &&
+      (equipo === "todos" || row.membresias.some((membresia) => membresia.equipoNombre === equipo)) &&
       (posicion === "todas" || row.position === posicion),
   );
 
@@ -98,8 +85,6 @@ export function PlayersPage() {
       header: "Jugador",
       key: "fullName",
       render: (row) => (
-        // Design: `tbody tr[onclick]` opens the player card; an anchor carries the same
-        // destination with link semantics.
         <Link
           className="font-bold text-vt-text hover:text-vt-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
           to={`/players/${row.id}` as string}
@@ -121,8 +106,8 @@ export function PlayersPage() {
       ),
     },
     { header: "Posición", key: "position" },
-    { header: "Altura", key: "heightLabel", render: (row) => row.heightLabel ?? "—" },
-    { header: "Pts", key: "points", numeric: true, render: (row) => row.points ?? "—" },
+    { header: "Altura", key: "heightLabel", render: () => "—" },
+    { header: "Pts", key: "points", numeric: true, render: () => "—" },
     {
       header: "Ficha",
       key: "id",
@@ -138,13 +123,44 @@ export function PlayersPage() {
     },
   ];
 
+  if (error) {
+    return (
+      <StateBoundary>
+        <div className="mx-auto w-full max-w-[1104px]" data-testid="players-page-content">
+          <PageHeader
+            className="mb-[22px]"
+            description="Jugadores con su equipo y su posición en cancha."
+            title="Jugadores"
+          />
+          <ErrorState />
+          <p className="mt-3 text-center text-[13px] text-vt-danger">{extraerMensaje(error)}</p>
+        </div>
+      </StateBoundary>
+    );
+  }
+
+  if (cargando) {
+    return (
+      <StateBoundary>
+        <div className="mx-auto w-full max-w-[1104px]" data-testid="players-page-content">
+          <PageHeader
+            className="mb-[22px]"
+            description="Jugadores con su equipo y su posición en cancha."
+            title="Jugadores"
+          />
+          <LoadingState />
+        </div>
+      </StateBoundary>
+    );
+  }
+
   return (
     <StateBoundary>
       <div className="mx-auto w-full max-w-[1104px]" data-testid="players-page-content">
         {/* Design: voleytrack-jugadores.html:44 — `.page-head` h1 "Jugadores" and its line. */}
         <PageHeader
           className="mb-[22px]"
-          description="Jugadores con perfil público, su equipo y su posición en cancha."
+          description="Jugadores con su equipo y su posición en cancha."
           title="Jugadores"
         />
 
@@ -176,7 +192,6 @@ export function PlayersPage() {
           ))}
         </FilterGroup>
 
-        {/* Design: voleytrack-jugadores.css:12-14 (.player-results-count). */}
         <p
           aria-live="polite"
           className="mb-4 font-mono text-[11px] font-bold text-vt-muted"
@@ -187,8 +202,6 @@ export function PlayersPage() {
         </p>
 
         {rows.length === 0 ? (
-          /* Design: voleytrack-jugadores.css:15-19 (.player-empty) and its copy at
-             voleytrack-jugadores.html:60. */
           <Card padded={false}>
             <EmptyState
               description="Prueba a reducir los filtros o límpialos para ver todos los jugadores."
@@ -208,4 +221,8 @@ export function PlayersPage() {
       </div>
     </StateBoundary>
   );
+}
+
+function searchValue(value: unknown, fallback: string): string {
+  return typeof value === "string" && value !== "" ? value : fallback;
 }

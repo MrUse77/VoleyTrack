@@ -1,23 +1,24 @@
 import { useParams } from "@tanstack/react-router";
 import { Badge, type BadgeVariant } from "../../components/primitives/Badge";
 import { Card, CardBody } from "../../components/primitives/Card";
-import { TournamentPanelHeader } from "../public/TournamentDetailShell";
-import { teamMatchRows } from "../public/TeamJourney";
+import { LoadingState } from "../../components/states/StateBoundary";
+import { filasPartidosEquipo } from "../public/datosPublicos";
+import { useVistaEquipo } from "../public/vistaEquipo";
 import { AdminTeamNotFound } from "./AdminTeamNotFound";
 import { AdminTeamShell } from "./AdminTeamShell";
-import { findAdminTeam } from "./adminTeamLookup";
 
 /**
  * The admin team detail's `Partidos` tab.
  *
  * Design: frontend/design/html/voleytrack-admin-ver-equipo.html — a card headed
- * `Partidos <small>PRÓXIMOS · LIGA A1</small>` whose rows are `.mini-match`: a `.mm-result`
- * box (the score, or `VS` for a scheduled match), the two team names, the date and a state
- * badge. The state is carried by the result box's text and by the badge's word, never by
- * colour alone.
+ * `Partidos` whose rows are `.mini-match`: a `.mm-result` box (the score, or `VS` for a
+ * scheduled match), the two team names, the date and a state badge. The state is carried by
+ * the result box's text and by the badge's word, never by colour alone.
  *
- * The rows are the shared `teamMatchRows`, so the admin list and the public list agree on the
- * same team's fixtures and on each result label.
+ * Los datos reales (M4.4): los partidos del equipo se filtran del listado real en el
+ * cliente (la proyección no filtra por equipo) y el resultado llega de la pizarra de los
+ * finalizados, igual que en la pantalla pública del mismo equipo. El eyebrow del diseño
+ * llevaba el torneo, fuera del MVP, así que queda en el rótulo de estado del listado.
  */
 function resultBoxClasses(label: string): string {
   if (label === "VICTORIA") return "border-vt-success/30 bg-vt-success/10 text-vt-success";
@@ -35,19 +36,24 @@ function resultBadgeVariant(label: string): BadgeVariant {
 
 export function AdminTeamMatchesPage() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const context = findAdminTeam(id);
+  const vista = useVistaEquipo(id);
 
-  if (!context) return <AdminTeamNotFound />;
+  if (vista.equipo.error) return <AdminTeamNotFound mensaje={vista.equipo.error} />;
+  if (vista.cargando || !vista.equipo.data) return <LoadingState />;
 
-  const { team, detail } = context;
-  const matches = teamMatchRows(context);
+  const equipo = vista.equipo.data;
+  const plantel = vista.plantel.data ?? [];
+  const matches = filasPartidosEquipo(vista.partidosDelEquipo, equipo.id, vista.pizarrasPorPartido);
 
   return (
-    <AdminTeamShell activeTab="matches" context={context}>
+    <AdminTeamShell activeTab="matches" context={{ equipo, rosterCount: plantel.length }}>
       <Card padded={false}>
-        <TournamentPanelHeader eyebrow={`PRÓXIMOS · ${detail?.tournamentName ?? team.category}`}>
-          Partidos
-        </TournamentPanelHeader>
+        <div className="border-b border-vt-border-2 px-[18px] py-[14px]">
+          <p className="m-0 font-mono text-[9px] font-extrabold uppercase tracking-[0.08em] text-vt-muted">
+            {matches.length} {matches.length === 1 ? "PARTIDO" : "PARTIDOS"}
+          </p>
+          <h2 className="m-0 text-[16px] font-black text-vt-text">Partidos</h2>
+        </div>
         <CardBody data-testid="admin-team-matches-card-body">
           {matches.length > 0 ? (
             <ul className="m-0 list-none p-0">

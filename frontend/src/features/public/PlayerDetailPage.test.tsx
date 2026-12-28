@@ -1,194 +1,120 @@
-import type { ReactNode } from "react";
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-	PUBLIC_LIVE_MATCH_DETAILS,
-	PUBLIC_PLAYER_DETAILS,
-	PUBLIC_PLAYERS,
-	PUBLIC_TEAMS,
-} from "../../fixtures";
+  equiposPrueba,
+  jugadoresPrueba,
+  LUCIA,
+  MARTINA,
+  plantelBoca,
+  plantelRiver,
+  RIVER,
+} from "./datosPrueba";
 import { PlayerDetailPage } from "./PlayerDetailPage";
 
-let playerId = PUBLIC_PLAYERS[0].id;
+let playerId = LUCIA;
 
 vi.mock("@tanstack/react-router", () => ({
-	Link: ({ children, to }: { children: ReactNode; to: string }) => (
-		<a href={to}>{children}</a>
-	),
-	useLocation: () => ({ search: {} }),
-	useParams: () => ({ id: playerId }),
+  Link: ({ activeOptions: _exactMarking, children, to, ...props }: { activeOptions?: unknown; children: ReactNode; to: string }) => {
+    void _exactMarking;
+
+    return <a href={to} {...props}>{children}</a>;
+  },
+  useLocation: () => ({ search: {} }),
+  useParams: () => ({ id: playerId }),
 }));
 
-function renderPlayerDetail(id = PUBLIC_PLAYERS[0].id) {
-	playerId = id;
-	return renderToStaticMarkup(<PlayerDetailPage />);
+import type { ReactNode } from "react";
+
+// Datos reales: ficha del jugador y sus membresías reales por equipo.
+const apiJugadores = vi.hoisted(() => ({
+  useJugador: vi.fn<(...args: any[]) => any>(),
+}));
+const apiEquipos = vi.hoisted(() => ({
+  useEquipos: vi.fn<(...args: any[]) => any>(),
+  usePlanteles: vi.fn<(...args: any[]) => any>(),
+}));
+
+vi.mock("../../api/jugadores", () => apiJugadores);
+vi.mock("../../api/equipos", () => apiEquipos);
+
+const ok = <T,>(data: T) => ({ data, isPending: false, error: null });
+
+function preparar({ jugadorError = null as unknown, jugador = jugadoresPrueba[0] } = {}) {
+  apiJugadores.useJugador.mockReturnValue(
+    jugadorError ? { data: undefined, isPending: false, error: jugadorError } : ok(jugador),
+  );
+  apiEquipos.useEquipos.mockReturnValue(ok(equiposPrueba));
+  apiEquipos.usePlanteles.mockImplementation((ids: string[]) =>
+    ids.map((id) => ok(id === RIVER ? plantelRiver : id === equiposPrueba[1].id ? plantelBoca : [])),
+  );
 }
 
+beforeEach(() => {
+  playerId = LUCIA;
+  preparar();
+});
+
 describe("public player detail", () => {
-	beforeEach(() => {
-		playerId = PUBLIC_PLAYERS[0].id;
-	});
+  it("renders the canonical hero with the real identity, dorsal and memberships", () => {
+    const html = renderToStaticMarkup(<PlayerDetailPage />);
 
-	it("renders the canonical hero with public identity and navigation context", () => {
-		const player = PUBLIC_PLAYERS[0];
-		const team = PUBLIC_TEAMS.find((item) => item.id === player.teamId)!;
-		const detail = PUBLIC_PLAYER_DETAILS.find(
-			(item) => item.playerId === player.id,
-		)!;
-		const html = renderPlayerDetail(player.id);
+    expect(html).toContain('data-testid="player-hero"');
+    expect(html).toContain('id="player-name"');
+    expect(html).toContain("Lucía Álvarez");
+    expect(html).toContain("ARMADOR");
+    expect(html).toContain(`href="/teams/${RIVER}"`);
+    expect(html).toContain("River Plate");
+    // Edad derivada de la fecha de nacimiento real (1999 → mayor de edad).
+    expect(html).toContain("años");
+    // El dorsal del héroe y la marca de agua vienen de la membresía real.
+    expect(html).toContain(">7</");
+  });
 
-		expect(html).toContain('data-testid="player-hero"');
-		expect(html).toContain('aria-label="Navegación del jugador"');
-		expect(html).toContain(player.fullName);
-		expect(html).toContain(`>${player.number}<`);
-		expect(html).toContain(player.position);
-		expect(html).toContain(team.name);
-		expect(html).toContain(`href="/teams/${team.id}"`);
-		expect(html).toContain(detail.heightLabel);
-		expect(html).toContain(detail.weightLabel);
-		expect(html).toContain(detail.ageLabel);
-	});
+  it("lists every real membership with its own dorsal and position", () => {
+    // Martina juega en River y en Boca: la ficha lista las dos membresías.
+    playerId = MARTINA;
+    preparar({ jugador: jugadoresPrueba[1] });
+    const html = renderToStaticMarkup(<PlayerDetailPage />);
 
-	it("renders the four design KPI tiles through the aligned KpiGrid/Kpi primitives", () => {
-		const html = renderPlayerDetail();
+    expect(html.match(/data-testid="player-membership"/g)).toHaveLength(2);
+    expect(html).toContain("#10</span>");
+    expect(html).toContain("#3</span>");
+    expect(html).toContain("CENTRAL");
+    expect(html).toContain("bg-vt-success");
+  });
 
-		expect(html.match(/data-testid="player-kpi"/g)).toHaveLength(4);
-		expect(html).toContain('aria-label="Indicadores principales del jugador"');
-		expect(html).toContain('role="list"');
-		for (const [label, value, sub] of [
-			["Puntos", "142", "3.8 / set · 1º del torneo"],
-			["Ataque", "49%", "Efectividad"],
-			["Bloqueo", "18", "0.5 / set"],
-			["Saque ace", "11", "Top 3 liga"],
-		] as const) {
-			expect(html).toContain(label);
-			expect(html).toContain(`>${value}<`);
-			expect(html).toContain(sub);
-		}
-		// Design: voleytrack-jugadores.css:3-10 (.kpi-grid, 4 columns, 2 below 1200px) and the
-		// .kpi-value typography (32px/900, line-height 1).
-		expect(html).toContain("min-[600px]:grid-cols-2");
-		expect(html).toContain("min-[1200px]:grid-cols-4");
-		expect(html).toContain("text-[32px]");
-		expect(html).toContain("font-black");
-	});
+  it("declares the aggregated statistics as not published instead of inventing them", () => {
+    const html = renderToStaticMarkup(<PlayerDetailPage />);
 
-	it("renders the canonical statistical hierarchy and visual emphasis", () => {
-		const html = renderPlayerDetail();
+    expect(html).toContain('data-testid="player-stats-unavailable"');
+    expect(html).toContain("Sin estadísticas por ahora");
+    expect(html).not.toContain('data-testid="player-kpi"');
+    expect(html).not.toContain('data-testid="player-stat-breakdown-card-body"');
+  });
 
-		expect(html).toContain("Desglose por Fundamento");
-		for (const [label, value, width] of [
-			["Ataque", "140 pts", "100"],
-			["Bloqueo", "42 pts", "32"],
-			["Saque", "18 pts", "16"],
-			["Defensa (Digs)", "85", "60"],
-			["Recepción Perf.", "60%", "80"],
-		] as const) {
-			expect(html).toContain(label);
-			expect(html).toContain(value);
-			expect(html).toContain(`aria-valuenow="${width}"`);
-		}
-	});
+  it("handles an unknown player with the data layer's message", () => {
+    preparar({ jugadorError: new Error("No se encontró el jugador solicitado") });
+    const html = renderToStaticMarkup(<PlayerDetailPage />);
 
-	it("renders recent performance context and links only live detail fixtures", () => {
-		const detail = PUBLIC_PLAYER_DETAILS[0];
-		const liveMatch = detail.recentMatches.find(({ match }) => match.status === "live")!.match;
-		const finishedMatch = detail.recentMatches.find(({ match }) => match.status === "finished")!.match;
-		const liveDetail = PUBLIC_LIVE_MATCH_DETAILS.find(({ match }) => match === liveMatch);
-		const player = PUBLIC_PLAYERS.find(({ id }) => id === detail.playerId)!;
-		const expectedScore = liveMatch.homeTeamId === player.teamId
-			? `${liveMatch.score!.home} - ${liveMatch.score!.away}`
-			: `${liveMatch.score!.away} - ${liveMatch.score!.home}`;
-		const html = renderPlayerDetail(detail.playerId);
+    expect(html).toContain('data-testid="player-not-found"');
+    expect(html).toContain("No se encontró el jugador solicitado");
+    expect(html).toContain('href="/players"');
+  });
 
-		expect(html).toContain("Últimos Partidos");
-		expect(html).toContain(liveMatch.badgeLabel);
-		expect(html).toContain(liveMatch.venue);
-		expect(html).toContain(detail.tournamentName);
-		expect(html).toContain(expectedScore);
-		expect(liveDetail).toBeDefined();
-		expect(html).toContain(`href="/matches/${liveMatch.id}/live"`);
-		expect(html).not.toContain(`href="/matches/${finishedMatch.id}/live"`);
-		expect(html).toContain("22 Pts");
-		expect(html).toContain("18 Pts");
-		expect(html).toContain("15 Pts");
-		expect(html).toContain("25 Pts");
-	});
+  it("handles a player without memberships as an identity-only profile", () => {
+    apiEquipos.usePlanteles.mockImplementation((ids: string[]) => ids.map(() => ok([])));
+    const html = renderToStaticMarkup(<PlayerDetailPage />);
 
-	it("uses the measured desktop content and lower-column geometry with safe stacking", () => {
-		const html = renderPlayerDetail();
+    expect(html).toContain("Lucía Álvarez");
+    expect(html).toContain('data-testid="player-stats-unavailable"');
+    expect(html).not.toContain('data-testid="player-membership"');
+  });
 
-		expect(html).toContain('data-testid="player-detail-content"');
-		expect(html).toContain("max-w-[1104px]");
-		expect(html).toContain("min-[1428px]:ml-3");
-		expect(html).not.toContain("min-[1416px]:ml-3");
-		expect(html).toContain("min-[1416px]:grid-cols-[repeat(2,540px)]");
-		expect(html).toContain("min-[1416px]:h-[400px]");
+  it("renders the loading state while the data layer resolves", () => {
+    apiJugadores.useJugador.mockReturnValue({ data: undefined, isPending: true, error: null });
+    apiEquipos.useEquipos.mockReturnValue({ data: undefined, isPending: true, error: null });
 
-		for (const titleId of [
-			"player-stat-breakdown-title",
-			"player-recent-matches-title",
-		]) {
-			const card = html.match(
-				new RegExp(`<div[^>]*aria-labelledby="${titleId}"[^>]*>`),
-			)?.[0] ?? "";
-			expect(card).not.toBe("");
-			expect(card).toContain("min-w-0");
-		}
-	});
-
-	it("paints all five stat bars with the design accent on both the fill and the value ink", () => {
-		const detail = PUBLIC_PLAYER_DETAILS.find(
-			(item) => item.playerId === PUBLIC_PLAYERS[0].id,
-		)!;
-		const html = renderPlayerDetail();
-
-		// The design's `.stat-bar i` (the fill) and `.stat-bar-val` (the value ink) are both
-		// `var(--accent)` (frontend/design/html/voleytrack-admin.css:300-305), and the owner
-		// decided every row uses it. All five rows therefore carry the same tone, deliberately:
-		// the rows are told apart by their label, not by their colour. The row contract is pinned
-		// too, so a later edit cannot quietly drop a row while the counts still match.
-		expect(html.match(/role="progressbar"/g) ?? []).toHaveLength(detail.statBreakdown.length);
-		expect(
-			html.match(/class="block h-full rounded-full bg-vt-accent"/g) ?? [],
-		).toHaveLength(detail.statBreakdown.length);
-		expect(
-			html.match(/class="ml-auto w-\[60px\] text-right text-vt-accent min-\[1416px\]:ml-1\.5"/g) ?? [],
-		).toHaveLength(detail.statBreakdown.length);
-
-		for (const stat of detail.statBreakdown) {
-			expect(html).toContain(`aria-label="${stat.label}: ${stat.value}"`);
-		}
-
-		// No per-stat tone survives, in any form the design does not own.
-		expect(html).not.toContain("bg-vt-blue");
-		expect(html).not.toContain("text-vt-pink");
-	});
-
-	it("renders every existing standalone public player coherently", () => {
-		const player = PUBLIC_PLAYERS[1];
-		const detail = PUBLIC_PLAYER_DETAILS.find((item) => item.playerId === player.id);
-		const html = renderPlayerDetail(player.id);
-
-		expect(detail).toBeDefined();
-		expect(html).toContain(player.fullName);
-		expect(html).toContain(detail!.heightLabel);
-		expect(html).not.toContain(PUBLIC_PLAYERS[0].fullName);
-	});
-
-	it("keeps team-local players without standalone fixtures unlinked and honest", () => {
-		const html = renderPlayerDetail("mateo-silva");
-
-		expect(PUBLIC_PLAYERS.some(({ id }) => id === "mateo-silva")).toBe(false);
-		expect(PUBLIC_PLAYER_DETAILS.some(({ playerId: id }) => id === "mateo-silva")).toBe(false);
-		expect(html).toContain("Jugador no encontrado");
-		expect(html).toContain('href="/players"');
-	});
-
-	it("handles an unknown player", () => {
-		const html = renderPlayerDetail("unknown-player");
-
-		expect(html).toContain("Jugador no encontrado");
-		expect(html).toContain('href="/players"');
-	});
+    expect(renderToStaticMarkup(<PlayerDetailPage />)).toContain("Cargando contenido");
+  });
 });

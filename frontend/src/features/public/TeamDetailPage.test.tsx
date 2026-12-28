@@ -1,17 +1,22 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PUBLIC_TEAMS } from "../../fixtures";
+import {
+  equiposPrueba,
+  partidoEnCurso,
+  partidoFinalizado,
+  partidoProximoHoy,
+  plantelRiver,
+  pizarraFinalizado,
+  RIVER,
+} from "./datosPrueba";
 import { TeamDetailPage } from "./TeamDetailPage";
 
-const riverPlate = PUBLIC_TEAMS.find((team) => team.id === "river-plate")!;
-let teamId = riverPlate.id;
+let teamId = RIVER;
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ activeOptions: _exactMarking, children, to, ...props }: { activeOptions?: unknown; children: ReactNode; to: string; "aria-current"?: "page" }) => {
-    // `activeOptions` is the exactness option the app's own Link
-    // (components/navigation/NavigationLink) always passes; a plain anchor has no such
-    // attribute, so the option is consumed here instead of leaking into the markup.
+  Link: ({ activeOptions: _exactMarking, children, to, ...props }: { activeOptions?: unknown; children: ReactNode; to: string }) => {
     void _exactMarking;
 
     return <a href={to} {...props}>{children}</a>;
@@ -20,152 +25,108 @@ vi.mock("@tanstack/react-router", () => ({
   useParams: () => ({ id: teamId }),
 }));
 
-function renderTeamDetail(id = riverPlate.id) {
-  teamId = id;
-  return renderToStaticMarkup(<TeamDetailPage />);
+const apiEquipos = vi.hoisted(() => ({
+  useEquipo: vi.fn<(...args: any[]) => any>(),
+  usePlantel: vi.fn<(...args: any[]) => any>(),
+}));
+const apiPartidos = vi.hoisted(() => ({
+  usePartidos: vi.fn<(...args: any[]) => any>(),
+  usePizarras: vi.fn<(...args: any[]) => any>(),
+}));
+
+vi.mock("../../api/equipos", () => apiEquipos);
+vi.mock("../../api/partidos", () => apiPartidos);
+
+const ok = <T,>(data: T) => ({ data, isPending: false, error: null });
+
+const partidosDelEquipo = [partidoFinalizado, partidoProximoHoy, partidoEnCurso];
+
+function preparar({ equipoError = null as unknown, partidos = partidosDelEquipo, conPizarra = true } = {}) {
+  apiEquipos.useEquipo.mockReturnValue(
+    equipoError ? { data: undefined, isPending: false, error: equipoError } : ok(equiposPrueba[0]),
+  );
+  apiEquipos.usePlantel.mockReturnValue(ok(plantelRiver));
+  apiPartidos.usePartidos.mockReturnValue(ok(partidos));
+  apiPartidos.usePizarras.mockImplementation((ids: string[]) =>
+    ids.map((id) => (conPizarra && id === partidoFinalizado.id ? ok(pizarraFinalizado) : ok(undefined))),
+  );
 }
 
-function expectSharedTeamJourney(html: string, activeHref: string) {
-  expect(html).toContain('data-testid="team-journey-content"');
-  expect(html).toContain('data-testid="team-hero"');
-  expect(html).toContain('data-testid="team-hero-metrics"');
-  expect(html).toContain('data-testid="team-tabs"');
-  expect(html).toContain("min-[1416px]:-mt-1");
-  expect(html).toContain("min-[1416px]:h-[150px]");
-  expect(html).toContain("min-[1416px]:left-[612px]");
-  expect(html).toContain("min-[1416px]:grid-cols-[repeat(3,116px)]");
-  expect(html).toContain("min-[1416px]:gap-6");
-  expect(html).toContain("px-3 py-2");
-  expect(html).toContain("gap-3");
-  expect(html).toContain("River Plate");
-  expect(html).toContain("RP");
-  expect(html).toContain("1° PUESTO");
-  expect(html).toContain("Liga A1 Masculina · 6 partidos jugados · 16 puntos");
-  expect(html).toContain("GANADOS");
-  expect(html).toContain("16-6");
-  expect(html).toContain('aria-label="Navegación del equipo"');
-  for (const suffix of ["", "/roster", "/matches", "/stats"]) {
-    expect(html).toContain(`href="/teams/${riverPlate.id}${suffix}"`);
-  }
-  expect(html.match(/aria-current="page"/g)).toHaveLength(1);
-  expect(html).toContain(`href="${activeHref}" aria-current="page"`);
-}
+beforeEach(() => {
+  teamId = RIVER;
+  preparar();
+});
 
 describe("public team detail", () => {
-  beforeEach(() => {
-    teamId = riverPlate.id;
-  });
+  it("renders the canonical shared identity, overview tab, and safe desktop geometry", () => {
+    const html = renderToStaticMarkup(<TeamDetailPage />);
 
-  it("renders the canonical shared identity, summary tab, and safe desktop geometry", () => {
-    const html = renderTeamDetail();
-
-    expectSharedTeamJourney(html, `/teams/${riverPlate.id}`);
-    expect(html).toContain("max-w-[1104px]");
-    expect(html).toContain("min-[1428px]:ml-1");
-    expect(html).toContain("min-[1600px]:mx-auto");
-    expect(html).not.toContain("min-[1416px]:ml-1");
+    expect(html).toContain('data-testid="team-hero"');
+    expect(html).toContain('data-testid="team-tabs"');
+    expect(html).toContain('data-testid="team-overview-grid"');
+    expect(html).toContain("River Plate");
+    expect(html).toContain("RP");
+    expect(html).toContain("EQUIPO");
+    expect(html).toContain("Entrenador: M. Méndez");
     expect(html).toContain("min-[1416px]:grid-cols-[536px_540px]");
-    expect(html).toContain("min-[1416px]:translate-x-2");
-    expect(html).toContain("min-[1416px]:gap-7");
-    expect(html).not.toMatch(/\bxl:/);
+    expect(html).toContain(`href="/teams/${RIVER}" aria-current="page"`);
+    // Sin agregados de torneo: métricas del héroe en "—".
+    expect(html.match(/>—<\/dd>/g)).toHaveLength(3);
   });
 
-  it("restores the canonical overview hierarchy and represented values", () => {
-    const html = renderTeamDetail();
+  it("reconciles the design's four tabs", () => {
+    const html = renderToStaticMarkup(<TeamDetailPage />);
 
-    expect(html).toContain('aria-label="Estadísticas del equipo"');
-    expect(html).toContain('data-testid="team-overview-stats"');
-    expect(html).toContain("min-[1416px]:h-[246px]");
-    expect(html).toContain("min-[1416px]:grid-cols-[232px_232px]");
-    expect(html).toContain("min-[1416px]:gap-x-7");
-    expect(html).toContain("min-[1416px]:gap-y-5");
-    expect(html).not.toContain("Ver desglose");
-    expect(html).toContain("PUNTOS A FAVOR");
-    expect(html).toContain("482");
-    expect(html).toContain("PUNTOS EN CONTRA");
-    expect(html).toContain("421");
-    expect(html).toContain("ATAQUES PUNTO");
-    expect(html).toContain("248");
-    expect(html).toContain("BLOQUEOS PUNTO");
-    expect(html).toContain("62");
-
-    expect(html).toContain('aria-label="Vista previa del plantel"');
-    expect(html).toContain('data-testid="team-overview-roster"');
-        const rosterCard = html.match(/<div[^>]*data-testid="team-overview-roster"[^>]*>/)?.[0] ?? "";
-        expect(rosterCard).not.toBe("");
-        expect(rosterCard).toContain("min-w-0");
-        expect(html).toContain("overflow-x-auto");
-        expect(html).toContain("min-w-[492px]");
-    expect(html).toContain("min-[1416px]:h-[512px]");
-    expect(html).toContain('data-testid="team-overview-roster-columns"');
-    for (const width of ["w-[270px]", "w-[60px]", "w-[42px]"]) expect(html).toContain(width);
-    expect(html).toContain("Plantel y Estadísticas");
-    expect(html).not.toContain("Plantel completo");
-    expect(html).toContain("Mateo Silva");
-    expect(html).toContain('data-player-id="mateo-silva"');
-    expect(html).not.toContain('href="/players/mateo-silva"');
-    expect(html).toContain("128");
-    expect(html).toContain("76");
-    expect(html).toContain("18");
-    expect(html).toContain("16");
-
-    expect(html).toContain('aria-label="Últimos partidos"');
-    expect(html).toContain('data-testid="team-overview-recent-matches"');
-    expect(html).toContain("min-[1416px]:h-[242px]");
-    expect(html).not.toContain("Ver todos");
-    expect((html.match(/data-testid="team-overview-roster-row"/g) ?? [])).toHaveLength(5);
-    expect(html).toContain("River Plate vs Boca Juniors");
-    expect(html).toContain("21 - 18");
-    expect(html).toContain("River Plate vs Ciudad Voley");
-    expect(html).toContain("3 - 1");
-    expect(html).toContain('href="/matches/match-liga-a1-river-boca/live"');
+    for (const label of ["Detalle", "Plantel (2)", "Partidos", "Estadísticas"]) {
+      expect(html).toContain(label);
+    }
   });
 
-  it("reconciles the design's four tabs and adds the Rendimiento Últimos 5 treatment", () => {
-    const html = renderTeamDetail();
+  it("renders the Rendimiento Últimos 5 treatment with the real results", () => {
+    const html = renderToStaticMarkup(<TeamDetailPage />);
 
-    // Design: frontend/design/html/voleytrack-equipos.html, the team-detail tab row is
-    // `Detalle · Plantel (14) · Partidos · Estadísticas`. The first tab was renamed from the
-    // app's "Resumen" and the Plantel tab now carries the roster size the design prints.
-    expect(html).toContain(">Detalle</a>");
-    expect(html).toContain(">Plantel (5)</a>");
-    expect(html).toContain(">Partidos</a>");
-    expect(html).toContain(">Estadísticas</a>");
-    expect(html).not.toContain(">Resumen</a>");
-
-    // Design: the `.card-h` "Rendimiento <small>ÚLTIMOS 5</small>" card. Each badge carries
-    // its outcome as text before its colour, so the strip never depends on colour alone.
     expect(html).toContain('data-testid="team-overview-performance"');
     expect(html).toContain("Rendimiento");
     expect(html).toContain("ÚLTIMOS 5");
-    expect(html).toContain('aria-label="Últimos resultados"');
-    for (const badge of ["EN VIVO 21-18", "V 3-1", "D 2-3", "PRÓXIMO"]) {
-      expect(html).toContain(badge);
-    }
-    // Real per-match averages derived from the team's own summary stats (482/6, 421/6, 248/6).
-    expect(html).toContain("Puntos a favor / partido");
-    expect(html).toContain("80.3");
-    expect(html).toContain("Puntos en contra / partido");
-    expect(html).toContain("70.2");
-    expect(html).toContain("Ataques punto / partido");
-    expect(html).toContain("41.3");
+    // Resultado real de la pizarra del finalizado + estados de los demás.
+    expect(html).toContain("V 3-1");
+    expect(html).toContain("PRÓXIMO");
+    expect(html).toContain("EN VIVO");
+    expect(html).not.toContain("/ partido");
   });
 
-  it("keeps an honest overview when a known team has no canonical stats projection", () => {
-    const team = PUBLIC_TEAMS.find((item) => item.id === "boca-juniors")!;
-    const html = renderTeamDetail(team.id);
+  it("keeps an honest overview: stats block without data, roster and recent matches real", () => {
+    const html = renderToStaticMarkup(<TeamDetailPage />);
 
-    expect(html).toContain(team.name);
     expect(html).toContain("Estadísticas no disponibles para este equipo.");
-    expect(html).toContain("No hay jugadores registrados para este equipo.");
-    expect(html).toContain("Boca Juniors vs Monteros");
-    expect(html).not.toContain("Mateo Silva");
+    expect(html).toContain("Estadísticas del equipo");
+    expect(html).toContain('data-testid="team-overview-recent-matches"');
+    expect(html).toContain("Últimos partidos");
+    // Últimos partidos reales, con enlace vivo solo para el partido en curso.
+    expect(html).toContain("River Plate vs Ciudad Voley");
+    expect(html).toContain("River Plate vs Boca Juniors");
+    expect(html).toContain(`href="/matches/${partidoEnCurso.id}/live"`);
+    expect(html).toContain(">3 - 1<");
+
+    expect(html).toContain('data-testid="team-overview-roster"');
+    expect(html).toContain("Plantel y Estadísticas");
+    expect(html).toContain("Lucía Álvarez");
+    expect(html).toContain("Martina Fernández");
   });
 
-  it("renders the stable unknown-team route fallback", () => {
-    const html = renderTeamDetail("missing-team");
+  it("renders the unknown-team fallback with the data layer's message", () => {
+    preparar({ equipoError: new Error("No se encontró el equipo solicitado") });
+    const html = renderToStaticMarkup(<TeamDetailPage />);
+
     expect(html).toContain('data-testid="team-not-found"');
-    expect(html).toContain("Equipo no encontrado");
-    expect(html).toContain('href="/teams"');
+    expect(html).toContain("No se encontró el equipo solicitado");
+  });
+
+  it("renders the loading state while the data layer resolves", () => {
+    apiEquipos.useEquipo.mockReturnValue({ data: undefined, isPending: true, error: null });
+    apiEquipos.usePlantel.mockReturnValue({ data: undefined, isPending: true, error: null });
+    apiPartidos.usePartidos.mockReturnValue({ data: undefined, isPending: true, error: null });
+
+    expect(renderToStaticMarkup(<TeamDetailPage />)).toContain("Cargando contenido");
   });
 });

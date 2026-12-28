@@ -3,15 +3,15 @@ import { NavigationLink as Link } from "../../components/navigation/NavigationLi
 import { Badge } from "../../components/primitives/Badge";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { teamTabs, type TeamJourneyContext, type TeamRouteTab } from "../public/TeamJourney";
+import type { EquipoDTO } from "../../api/equipos";
+import { teamTabs, type TeamRouteTab } from "../public/TeamJourney";
 
 /**
  * The admin team detail's frame: the design's page head over its `.detail-tabs` strip.
  *
  * Design: frontend/design/html/voleytrack-admin-ver-equipo.html — `.page-head` with a 42px
- * square identity tile, the team name and a `badge ok` tournament pill, plus the `Volver` /
- * `Editar equipo` actions; then `.detail-tabs` (Detalle · Plantel (n) · Partidos ·
- * Estadísticas) and the active panel.
+ * square identity tile, the team name and a `badge ok` pill, plus the `Volver` action; then
+ * `.detail-tabs` (Detalle · Plantel (n) · Partidos · Estadísticas) and the active panel.
  *
  * The tab *set* is the shared `teamTabs`, so the admin and public team details cannot drift on
  * a label or a suffix. The strip's treatment is not shared: the admin design's `.detail-tab`
@@ -19,21 +19,25 @@ import { teamTabs, type TeamJourneyContext, type TeamRouteTab } from "../public/
  * bordered `--surface-2` bar with a trailing note, so each side paints its own design over the
  * one shared list.
  *
- * The `Editar equipo` action points at the create screen, which is the design's own href
- * (`voleytrack-admin-crear-equipo.html`); the app has no separate team edit screen, and the
- * design's link is prototype shorthand for it.
+ * Los datos reales (M4.4): el contexto es el equipo del backend y la cantidad de integrantes
+ * de su plantel. La píldora del diseño llevaba el torneo, que está fuera del MVP, así que
+ * muestra el estado del equipo (Activo/Inactivo). Las acciones del encabezado (`Editar
+ * equipo` en el prototipo) las aporta la pantalla que lo monta: la de detalle pasa sus
+ * propias acciones de edición y baja, que es donde el registro ya existe.
  */
 export function AdminTeamShell({
   activeTab,
   children,
   context,
+  headerActions,
 }: {
   activeTab: TeamRouteTab;
   children: ReactNode;
-  context: TeamJourneyContext;
+  context: { equipo: EquipoDTO; rosterCount: number };
+  /** Acciones del encabezado además de `Volver`. */
+  headerActions?: ReactNode;
 }) {
-  const { team, detail } = context;
-  const rosterCount = detail ? detail.rosterStats.length : team.rosterPlayerIds.length;
+  const { equipo, rosterCount } = context;
 
   return (
     <div className="mx-auto w-full max-w-[1104px]" data-testid="admin-team-detail-content">
@@ -47,9 +51,7 @@ export function AdminTeamShell({
               </svg>
               Volver
             </Link>
-            <Link className={buttonClasses("primary")} to={"/admin/teams/create" as string}>
-              Editar equipo
-            </Link>
+            {headerActions ?? null}
           </>
         }
         className="mb-[22px]"
@@ -62,10 +64,10 @@ export function AdminTeamShell({
               aria-hidden="true"
               className="grid size-[42px] shrink-0 place-items-center rounded-[12px] bg-vt-blue text-[18px] font-black text-vt-background"
             >
-              {team.name.slice(0, 1).toUpperCase()}
+              {equipo.nombreClub.slice(0, 1).toUpperCase()}
             </span>
-            {team.name}
-            <Badge variant="ok">{detail?.tournamentName ?? team.category}</Badge>
+            {equipo.nombreClub}
+            <Badge variant={equipo.activo ? "ok" : "default"}>{equipo.activo ? "Activo" : "Inactivo"}</Badge>
           </span>
         }
       />
@@ -74,7 +76,7 @@ export function AdminTeamShell({
           panels are toggled in place. Here each tab is a real route, so the strip is a labelled
           navigation whose current entry is marked with `aria-current="page"`. */}
       <nav
-        aria-label={`Contenido de ${team.name}`}
+        aria-label={`Contenido de ${equipo.nombreClub}`}
         className="mb-4 flex flex-wrap gap-2"
         data-testid="admin-team-tabs"
       >
@@ -90,7 +92,7 @@ export function AdminTeamShell({
                   : "border-vt-border bg-vt-surface text-vt-muted hover:border-vt-border-hover hover:text-vt-text"
               }`}
               key={tab.id}
-              to={`/admin/teams/${team.id}${tab.suffix}` as string}
+              to={`/admin/teams/${equipo.id}${tab.suffix}` as string}
             >
               {tab.label}
             </Link>

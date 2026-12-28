@@ -1,6 +1,11 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const navegar = vi.fn();
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({
@@ -22,19 +27,29 @@ vi.mock("@tanstack/react-router", () => ({
     );
   },
   Outlet: () => <div data-route-content="true">Route content</div>,
+  useNavigate: () => navegar,
+}));
+
+// El logout del shell llama al servicio de auth de la capa api; el pedido real
+// se prueba en src/api, aquí se fija el contrato del botón.
+vi.mock("../api/auth", () => ({
+  cerrarSesion: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { AdminShell } from "./AdminShell";
 import * as adminShellExports from "./AdminShell";
 import { PublicShell } from "./PublicShell";
+import { cerrarSesion } from "../api/auth";
 import { Sidebar, type SidebarNavigationGroup } from "../components/navigation/Sidebar";
 
+// M4.7: los torneos quedaron fuera del MVP; la navegación real del router ya no
+// los lista, y el shell se prueba contra ese mismo vocabulario.
 const publicNavigation: SidebarNavigationGroup[] = [
   {
     items: [
       { href: "/", icon: "01", label: "Dashboard" },
       { href: "/matches", icon: "02", label: "Partidos" },
-      { href: "/tournaments", icon: "03", label: "Torneos" },
+      { href: "/teams", icon: "04", label: "Equipos" },
     ],
   },
 ];
@@ -61,6 +76,42 @@ const adminNavigation = [
 ];
 
 describe("application shells", () => {
+  beforeEach(() => {
+    navegar.mockClear();
+    vi.mocked(cerrarSesion).mockClear();
+  });
+
+  it("logs out from the admin header: clears the session and navigates to the login", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(
+        <AdminShell
+          currentPath="/admin/players"
+          navigation={adminNavigation}
+          roleLabel="ADMIN"
+        />,
+      );
+    });
+
+    const boton = [...container.querySelectorAll("button")].find(
+      (candidate) => candidate.textContent === "Cerrar sesión",
+    );
+    expect(boton).not.toBeNull();
+
+    await act(async () => {
+      boton?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    });
+
+    expect(cerrarSesion).toHaveBeenCalledTimes(1);
+    expect(navegar).toHaveBeenCalledWith({ to: "/login" });
+
+    await act(async () => root.unmount());
+    container.remove();
+  });
+
   it("renders the design-aligned public shell and accessible live controls", () => {
     const html = renderToStaticMarkup(
       <PublicShell
@@ -93,7 +144,7 @@ describe("application shells", () => {
     expect(html).not.toContain("COBERTURA");
     expect(html).not.toContain("Datos actualizados ahora");
     expect(html).toContain("01");
-    expect(html).toContain("03");
+    expect(html).toContain("04");
     expect(html).toContain('aria-current="page"');
     expect(html).toContain("Route content");
   });
@@ -189,12 +240,12 @@ describe("application shells", () => {
       />,
     );
 
-    for (const label of ["Dashboard", "Partidos", "Torneos"]) {
+    for (const label of ["Dashboard", "Partidos", "Equipos"]) {
       expect(dashboard).toContain(label);
       expect(matches).toContain(label);
     }
     expect(dashboard).toContain("01");
-    expect(matches).toContain("03");
+    expect(matches).toContain("04");
     expect(dashboard).toMatch(/aria-current="page"[^>]*href="\/"/);
     expect(matches).toMatch(/aria-current="page"[^>]*href="\/matches"/);
     // On a nested route the entry this shell highlights is the section that CONTAINS the
@@ -275,7 +326,7 @@ describe("application shells", () => {
     );
     const adminHtml = renderToStaticMarkup(
       <AdminShell
-        currentPath="/admin/tournaments"
+        currentPath="/admin/teams"
         navigation={adminNavigation}
         roleLabel="ADMIN"
       />,

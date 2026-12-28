@@ -1,4 +1,5 @@
-import { Outlet } from "@tanstack/react-router";
+import { Outlet, useNavigate } from "@tanstack/react-router";
+import { cerrarSesion } from "../api/auth";
 import { Sidebar, type SidebarNavigationGroup } from "../components/navigation/Sidebar";
 
 interface AdminShellProps {
@@ -79,13 +80,6 @@ function getAdminPageMeta(currentPath: string) {
     };
   }
 
-  if (currentPath.includes("/tournaments")) {
-    return {
-      title: "Torneos",
-      subtitle: "Gestión de competición",
-    };
-  }
-
   if (currentPath.includes("/teams")) {
     return {
       title: "Equipos",
@@ -143,7 +137,30 @@ function AdminHeader({ currentPath }: { currentPath: string }) {
       >
         Ver sitio público
       </a>
+
+      <BotonCerrarSesion />
     </header>
+  );
+}
+
+// Logout del shell admin/planillero (RF-17): el servicio hace el best-effort
+// contra el cierre de sesión del backend y limpia la sesión local siempre; el
+// destino es el login, cuya guarda ya no ve sesión.
+function BotonCerrarSesion() {
+  const navigate = useNavigate();
+
+  return (
+    <button
+      // Hover al --surface-2 de la propia capa de diseño (la misma transición que
+      // el `.nav-item` del pack), no a la capa app-only elevada.
+      className="inline-flex h-9 shrink-0 items-center justify-center rounded-[10px] border border-vt-border bg-vt-surface px-5 text-xs font-bold text-vt-text transition hover:bg-vt-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
+      onClick={() => {
+        void cerrarSesion().then(() => navigate({ to: "/login" }));
+      }}
+      type="button"
+    >
+      Cerrar sesión
+    </button>
   );
 }
 

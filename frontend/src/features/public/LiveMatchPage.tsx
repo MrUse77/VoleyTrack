@@ -1,77 +1,56 @@
 import type { ReactNode } from "react";
 import { useParams } from "@tanstack/react-router";
+import { usePartido } from "../../api/partidos";
+import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
 import { Card, CardBody, CardHeader } from "../../components/primitives/Card";
 import { StatePill, type MatchStatus as PillStatus } from "../../components/primitives/StatePill";
-import { StateBoundary } from "../../components/states/StateBoundary";
-import {
-  PUBLIC_LIVE_MATCH_DETAILS,
-  PUBLIC_MATCHES,
-  PUBLIC_TOURNAMENTS,
-  type LiveMatchDetailFixture,
-  type MatchFixture,
-  type MatchStatus,
-} from "../../fixtures";
+import { ErrorState, LoadingState, StateBoundary } from "../../components/states/StateBoundary";
+import { partidoAVista } from "./datosPublicos";
 import { LiveMatchPresentation, MatchMetadataPanel } from "./LiveMatchPresentation";
+import { EstadoEnlace } from "./EstadoEnlace";
+import { useDetalleEnVivo } from "./vistaEnVivo";
 
-const ALL_MATCHES: readonly MatchFixture[] = [
-  ...PUBLIC_MATCHES.upcoming,
-  ...PUBLIC_MATCHES.live,
-  ...PUBLIC_MATCHES.today,
-  ...PUBLIC_MATCHES.finished,
-];
-
-/**
- * The fixture's match status and the design's pill states are different vocabularies
- * (frontend/design/html/voleytrack.css:84-87 is programado / en vivo / finalizado), so the
- * fixture's confirmed-today state renders the design's "Programado" pill — the same mapping
- * the public dashboard and matches screens use.
- */
-const pillStatusByMatchStatus: Record<MatchStatus, PillStatus> = {
-  finished: "finalizado",
-  live: "envivo",
-  today: "programado",
-  upcoming: "programado",
-};
-
-function findMatch(id: string): MatchFixture | undefined {
-  return ALL_MATCHES.find((match) => match.id === id);
-}
-
-function findLiveDetail(id: string): LiveMatchDetailFixture | undefined {
-  return PUBLIC_LIVE_MATCH_DETAILS.find(({ match }) => match.id === id);
-}
-
-function tournamentNameFor(match: MatchFixture): string {
-  return (
-    PUBLIC_TOURNAMENTS.all.find(({ id }) => id === match.tournamentId)?.name ??
-    "Torneo no disponible"
-  );
-}
+const pillStatusPorEstado = {
+  EN_CURSO: "envivo",
+  FINALIZADO: "finalizado",
+  PROGRAMADO: "programado",
+} as const satisfies Record<string, PillStatus>;
 
 /**
- * The focused, standalone view of one match. It deliberately renders its own shell instead
- * of the public shell (see `router.test.tsx`, "renders the live-detail route as a
- * standalone shell without the public sidebar"): the route is reached from the matches
- * list and from the dashboard's live card, and stripping the public chrome keeps one
- * match's scoreboard, court and timeline the whole page. The public shell's `En vivo`
- * destination lives at `/live` and reuses the same presentation without losing the nav.
+ * La vista enfocada de un partido. Se renderiza con shell propio, sin el
+ * shell público (ver `router.test.tsx`): desde el listado de partidos y desde
+ * la card en vivo del dashboard. El `En vivo` del shell vive en `/live` y
+ * comparte la misma presentación.
+ *
+ * Datos: el detalle del partido viene del listado REST; la pizarra se mantiene
+ * viva con la sesión de la pizarra (cuadros del enlace de actualizaciones,
+ * reconexión con espera creciente y respaldo por consulta del snapshot).
  */
 export function LiveMatchPage() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const match = findMatch(id);
-  const detail = match ? findLiveDetail(match.id) : undefined;
+  const consulta = usePartido(id);
+  const vista = useDetalleEnVivo(id);
+
+  const partido = consulta.data;
 
   return (
-    <LiveMatchShell match={match}>
+    <LiveMatchShell match={partido}>
       <StateBoundary>
-        {!match ? (
-          <UnknownMatchState />
-        ) : detail ? (
-          <LiveMatchPresentation detail={detail} />
+        {consulta.isPending ? (
+          <LoadingState />
+        ) : consulta.error ? (
+          <UnknownMatchState mensaje={extraerMensaje(consulta.error)} />
+        ) : partido && partido.estado === "PROGRAMADO" && !vista.detalle ? (
+          <ScheduledMatchDetail partido={partido} />
+        ) : vista.detalle ? (
+          <>
+            <EstadoEnlace estado={vista.estadoConexion} />
+            <LiveMatchPresentation detail={vista.detalle} />
+          </>
         ) : (
-          <ScheduledMatchDetail match={match} />
+          <ErrorState />
         )}
       </StateBoundary>
     </LiveMatchShell>
@@ -83,10 +62,10 @@ function LiveMatchShell({
   match,
 }: {
   children: ReactNode;
-  match?: MatchFixture;
+  match?: { id: string; equipoLocalNombre: string; equipoVisitanteNombre: string; estado: "PROGRAMADO" | "EN_CURSO" | "FINALIZADO" };
 }) {
   const title = match
-    ? `${match.homeTeamName} vs ${match.awayTeamName}`
+    ? `${match.equipoLocalNombre} vs ${match.equipoVisitanteNombre}`
     : "Detalle del partido";
 
   return (
@@ -120,8 +99,8 @@ function LiveMatchShell({
             {title}
           </h1>
           {/*
-           * The header status is the design's state pill rather than this screen's own
-           * hand-rolled chip, so the state word and its treatment come from one place.
+           * La píldora del encabezado es la del diseño, con la palabra del
+           * estado real del partido; sin datos todavía muestra "Sin datos".
            */}
           <span
             className="flex min-w-0 items-center justify-center min-[1440px]:w-[204px]"
@@ -129,7 +108,7 @@ function LiveMatchShell({
           >
             <StatePill
               label={match ? undefined : "Sin datos"}
-              status={match ? pillStatusByMatchStatus[match.status] : "programado"}
+              status={match ? pillStatusPorEstado[match.estado] : "programado"}
             />
           </span>
         </div>
@@ -146,28 +125,30 @@ function LiveMatchShell({
   );
 }
 
-function UnknownMatchState() {
+function UnknownMatchState({ mensaje }: { mensaje?: string }) {
   return (
-    <Card padded={false}>
-      <CardHeader>
-        <h2 className="text-[14px] font-extrabold tracking-[-0.01em]">Partido no encontrado</h2>
-      </CardHeader>
-      <CardBody>
-        <p className="text-[13px] text-vt-muted">
-          No existe un partido público con este identificador.
-        </p>
-        <div className="mt-4">
-          <Link className={buttonClasses("surface")} to="/matches">
-            Ver todos los partidos
-          </Link>
-        </div>
-      </CardBody>
-    </Card>
+    <div>
+      <Card padded={false}>
+        <CardHeader>
+          <h2 className="text-[14px] font-extrabold tracking-[-0.01em]">Partido no encontrado</h2>
+        </CardHeader>
+        <CardBody>
+          <p className="text-[13px] text-vt-muted">
+            {mensaje ?? "No existe un partido público con este identificador."}
+          </p>
+          <div className="mt-4">
+            <Link className={buttonClasses("surface")} to="/matches">
+              Ver todos los partidos
+            </Link>
+          </div>
+        </CardBody>
+      </Card>
+    </div>
   );
 }
 
-function ScheduledMatchDetail({ match }: { match: MatchFixture }) {
-  const tournamentName = tournamentNameFor(match);
+function ScheduledMatchDetail({ partido }: { partido: NonNullable<ReturnType<typeof usePartido>["data"]> }) {
+  const match = partidoAVista(partido);
 
   return (
     <>
@@ -193,7 +174,7 @@ function ScheduledMatchDetail({ match }: { match: MatchFixture }) {
           </div>
         </CardBody>
       </Card>
-      <MatchMetadataPanel match={match} tournamentName={tournamentName} />
+      <MatchMetadataPanel match={match} tournamentName="" />
     </>
   );
 }

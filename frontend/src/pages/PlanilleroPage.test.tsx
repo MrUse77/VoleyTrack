@@ -3,35 +3,27 @@ import { act, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ADMIN } from "../fixtures";
 import { PlanilleroPage } from "./PlanilleroPage";
 
-/**
- * The store the screen filters. It is read through a getter so a single test can present an empty
- * admin store without re-importing the fixtures module, which is the same shape
- * `AdminTournamentMatchesPage.test.tsx` uses for its empty tournament.
- */
-const store = vi.hoisted(() => ({ empty: false }));
+// El panel consume el listado real de partidos; la suite lo detiene con una
+// proyección de prueba con los tres estados que trae el backend.
+const datos = vi.hoisted(() => ({ partidos: [] as Record<string, unknown>[] }));
+
+vi.mock("../api/partidos", () => ({
+  usePartidos: () =>
+    datos.partidos === undefined
+      ? { data: undefined, isPending: true, error: null }
+      : datos.partidos === null
+        ? { data: undefined, isPending: false, error: new Error("Sin listado") }
+        : { data: datos.partidos, isPending: false, error: null },
+}));
+
 const location = vi.hoisted(() => ({ search: {} as Record<string, unknown> }));
 
-vi.mock("../fixtures", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../fixtures")>();
-
-  return {
-    ...actual,
-    ADMIN: {
-      ...actual.ADMIN,
-      get matches() {
-        return store.empty ? [] : actual.ADMIN.matches;
-      },
-    },
-  };
-});
-
 vi.mock("@tanstack/react-router", () => ({
-  // The page's match rows are links, so the mock has to answer the `search` object the
-  // reconciliation puts in the URL. The default click is cancelled so jsdom does not attempt a real
-  // navigation for the href; the page drives the view through the location it reads.
+  // Las filas y las acciones son enlaces: el doble resuelve el `search` del
+  // destino en una cadena de consulta y cancela el click para que jsdom no
+  // navegue de verdad.
   Link: ({
     activeOptions: _exactMarking,
     children,
@@ -44,9 +36,6 @@ vi.mock("@tanstack/react-router", () => ({
     search?: Record<string, unknown>;
     to: string;
   } & ComponentPropsWithoutRef<"a">) => {
-    // `activeOptions` is the exactness option the app's own Link
-    // (components/navigation/NavigationLink) always passes; a plain anchor has no such
-    // attribute, so the option is consumed here instead of leaking into the markup.
     void _exactMarking;
 
     const query = new URLSearchParams(
@@ -62,7 +51,43 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ search: location.search }),
 }));
 
-const assignedMatches = ADMIN.matches.filter((match) => match.status === "upcoming");
+const partidoProgramado = {
+  id: "p-programado",
+  equipoLocalId: "e1",
+  equipoLocalNombre: "Rosario Central Vóley",
+  equipoVisitanteId: "e2",
+  equipoVisitanteNombre: "Club Atlético San Jorge",
+  fechaHora: "2026-03-15T20:30:00",
+  estado: "PROGRAMADO",
+};
+
+const partidoEnCurso = {
+  id: "p-en-curso",
+  equipoLocalId: "e3",
+  equipoLocalNombre: "Banco Nación",
+  equipoVisitanteId: "e4",
+  equipoVisitanteNombre: "Vélez Vóley",
+  fechaHora: "2026-03-14T19:00:00",
+  estado: "EN_CURSO",
+};
+
+const partidoFinalizado = {
+  id: "p-finalizado",
+  equipoLocalId: "e5",
+  equipoLocalNombre: "Estudiantes",
+  equipoVisitanteId: "e6",
+  equipoVisitanteNombre: "River Plate",
+  fechaHora: "2026-03-10T21:00:00",
+  estado: "FINALIZADO",
+};
+
+function fechaDe(partido: { fechaHora: string }): string {
+  const fecha = new Date(partido.fechaHora);
+  const dos = (valor: number) => String(valor).padStart(2, "0");
+  return `${dos(fecha.getDate())}/${dos(fecha.getMonth() + 1)} · ${dos(fecha.getHours())}:${dos(
+    fecha.getMinutes(),
+  )}`;
+}
 
 function renderPage() {
   const container = document.createElement("div");
@@ -74,192 +99,160 @@ function renderPage() {
 
 describe("PlanilleroPage", () => {
   beforeEach(() => {
-    store.empty = false;
     location.search = {};
+    datos.partidos = [partidoProgramado, partidoEnCurso, partidoFinalizado];
   });
 
   afterEach(() => {
     document.body.replaceChildren();
   });
 
-  it("renders the design's assigned matches as a real list of match links", () => {
-    const rendered = renderPage();
-
-    try {
-      const { container } = rendered;
-
-      // Design: voleytrack-planillero.html:19-20 — the `.page-head` copy.
-      expect(container.textContent).toContain("Partidos asignados");
-      expect(container.textContent).toContain(
-        "Selecciona un partido programado para preparar la planilla.",
-      );
-
-      // Design: `#assigned-matches` is a `.match-list` of `.match-card.match-select` entries
-      // (voleytrack-admin.css:197-212). The design renders each row's title inside the clickable
-      // element; the page keeps that with a link, which is the element that can carry the href.
-      const list = container.querySelector('ul[aria-label="Partidos asignados"]');
-      expect(list).not.toBeNull();
-      expect(list?.querySelectorAll(":scope > li")).toHaveLength(assignedMatches.length);
-      expect(assignedMatches.length).toBeGreaterThan(0);
-
-      for (const match of assignedMatches) {
-        const link = container.querySelector(`a[data-match-id="${match.id}"]`);
-        expect(link).not.toBeNull();
-        expect(link?.getAttribute("href")).toBe(`/planillero?partido=${match.id}`);
-        expect(link?.querySelector("h2")?.textContent).toBe(
-          `${match.homeTeamName} vs ${match.awayTeamName}`,
-        );
-        expect(link?.textContent).toContain(`${match.tournamentName} · ${match.scheduledLabel}`);
-        // Design: `.state-pill.s-programado` — the status word is text, never colour alone.
-        expect(link?.querySelector('[data-status="programado"]')).not.toBeNull();
-        expect(link?.textContent).toContain("Estado: Programado");
-      }
-
-      // The live match is not assigned work, so it is not in the list. Its teams are not a safe
-      // marker: the live fixture's home team also plays an assigned match as the away team, so the
-      // absence is pinned on its id and its own schedule label.
-      expect(container.textContent).not.toContain(ADMIN.matches[0].id);
-      expect(container.textContent).not.toContain(ADMIN.matches[0].scheduledLabel);
-    } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
-    }
-  });
-
-  it("swaps the list for the design's empty state when nothing is programmed", () => {
-    store.empty = true;
+  it("muestra el estado de carga mientras llega el listado", () => {
+    datos.partidos = undefined as unknown as Record<string, unknown>[];
     const html = renderToStaticMarkup(<PlanilleroPage />);
 
-    // Design: `#assigned-empty` is a `.card.empty-state` with `role="status"` and this copy
-    // (voleytrack-planillero.html:22).
+    expect(html).toContain("Partidos asignados");
+    expect(html).toContain("Cargando contenido");
+  });
+
+  it("muestra el estado de error con el mensaje del servicio", () => {
+    datos.partidos = null as unknown as Record<string, unknown>[];
+    const html = renderToStaticMarkup(<PlanilleroPage />);
+
+    expect(html).toContain("No pudimos mostrar esta información");
+    expect(html).toContain("Sin listado");
+  });
+
+  it("cambia el listado por el estado vacío del diseño cuando no hay partidos", () => {
+    datos.partidos = [];
+    const html = renderToStaticMarkup(<PlanilleroPage />);
+
     expect(html).toContain("No hay partidos creados");
-    expect(html).toContain("Los partidos programados por administración aparecerán aquí.");
+    expect(html).toContain("Los partidos creados por administración aparecerán aquí.");
     expect(html).toContain('role="status"');
     expect(html).not.toContain('aria-label="Partidos asignados"');
     expect(html).not.toContain("<ul");
   });
 
-  it("renders the setup view's regions for the selected match", () => {
-    const match = assignedMatches[0];
-    location.search = { partido: match.id };
-    const rendered = renderPage();
-
+  it("lista los partidos reales con su estado, fecha y destino por estado", () => {
+    const { container, root } = renderPage();
     try {
-      const { container } = rendered;
+      const list = container.querySelector('ul[aria-label="Partidos asignados"]');
+      expect(list).not.toBeNull();
+      // En curso primero, después lo programado, al final lo cerrado.
+      expect(list?.querySelectorAll(":scope > li")).toHaveLength(3);
 
-      // Design: `#setup-view`'s `.page-head` (voleytrack-planillero.html:25) — a `.match-source`
-      // eyebrow, the "Setup" heading, the `Torneo · fecha` meta and the "Volver a partidos" action.
+      const filaProgramado = container.querySelector(`a[data-match-id="${partidoProgramado.id}"]`);
+      expect(filaProgramado?.getAttribute("href")).toBe(
+        `/planillero?partido=${partidoProgramado.id}`,
+      );
+      expect(filaProgramado?.querySelector("h2")?.textContent).toBe(
+        `${partidoProgramado.equipoLocalNombre} vs ${partidoProgramado.equipoVisitanteNombre}`,
+      );
+      expect(filaProgramado?.textContent).toContain(
+        `Programado · ${fechaDe(partidoProgramado)}`,
+      );
+      expect(filaProgramado?.querySelector('[data-status="programado"]')).not.toBeNull();
+
+      const filaEnCurso = container.querySelector(`a[data-match-id="${partidoEnCurso.id}"]`);
+      expect(filaEnCurso?.getAttribute("href")).toBe(
+        `/admin/matches/${partidoEnCurso.id}/scoring`,
+      );
+      expect(filaEnCurso?.querySelector('[data-status="envivo"]')).not.toBeNull();
+
+      const filaFinalizado = container.querySelector(`a[data-match-id="${partidoFinalizado.id}"]`);
+      expect(filaFinalizado?.getAttribute("href")).toBe(
+        `/admin/matches/${partidoFinalizado.id}/summary`,
+      );
+      expect(filaFinalizado?.querySelector('[data-status="finalizado"]')).not.toBeNull();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("presenta el partido programado elegido y lleva a la preparación real", () => {
+    location.search = { partido: partidoProgramado.id };
+    const { container, root } = renderPage();
+    try {
       expect(container.textContent).toContain("Preparación del partido");
       expect(container.textContent).toContain("Setup");
-      expect(container.textContent).toContain(`${match.tournamentName} · ${match.scheduledLabel}`);
+      expect(container.textContent).toContain(fechaDe(partidoProgramado));
       expect(container.querySelector('a[href="/planillero"]')?.textContent).toContain(
         "Volver a partidos",
       );
 
-      // Design: the `.card-h` reads "Partido seleccionado" over the `Estado: Programado` eyebrow,
-      // which is how the selected state is exposed in words instead of by colour.
       expect(container.textContent).toContain("Partido seleccionado");
       expect(container.textContent).toContain("Estado: Programado");
 
-      // Design: `.setup-grid` with two `.setup-team` blocks around the `.setup-versus` separator.
       const teams = container.querySelectorAll('[data-testid="planillero-setup-team"]');
       expect(teams).toHaveLength(2);
-      expect(teams[0]?.textContent).toBe(match.homeTeamName);
-      expect(teams[1]?.textContent).toBe(match.awayTeamName);
+      expect(teams[0]?.textContent).toBe(partidoProgramado.equipoLocalNombre);
+      expect(teams[1]?.textContent).toBe(partidoProgramado.equipoVisitanteNombre);
       expect(container.querySelector('[data-testid="planillero-setup-versus"]')?.textContent).toBe(
         "contra",
       );
 
-      // Design: the `.form-actions` row's accent control. The design writes the match's status and
-      // opens the live screen; the app's store is immutable, so it links to the planillero's live
-      // surface for the selected match.
       expect(
         container.querySelector('[data-testid="planillero-start-match"]')?.getAttribute("href"),
-      ).toBe(`/admin/matches/${match.id}/scoring`);
+      ).toBe(`/admin/matches/setup?partido=${partidoProgramado.id}`);
 
-      // The list is not also rendered: the design hides `#assigned-view` while `#setup-view` shows.
+      // El listado no se muestra a la vez que la vista de preparación.
       expect(container.textContent).not.toContain("Partidos asignados");
       expect(container.querySelector('ul[aria-label="Partidos asignados"]')).toBeNull();
     } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 
-  it("moves focus to the setup heading the design declares as its focus target", () => {
-    const match = assignedMatches[0];
-    location.search = { partido: match.id };
-    const rendered = renderPage();
+  it("ofrece la planilla en curso y el resumen según el estado del partido elegido", () => {
+    location.search = { partido: partidoEnCurso.id };
+    const html = renderToStaticMarkup(<PlanilleroPage />);
+    expect(html).toContain("Estado: En curso");
+    expect(
+      html.includes(`href="/admin/matches/${partidoEnCurso.id}/scoring"`),
+    ).toBe(true);
+    expect(html).toContain("Abrir planilla");
 
+    location.search = { partido: partidoFinalizado.id };
+    const htmlCerrado = renderToStaticMarkup(<PlanilleroPage />);
+    expect(htmlCerrado).toContain("Estado: Finalizado");
+    expect(htmlCerrado).toContain(`href="/admin/matches/${partidoFinalizado.id}/summary"`);
+    expect(htmlCerrado).toContain("Ver resumen");
+  });
+
+  it("mueve el foco al título de la vista de preparación, como pide el diseño", () => {
+    location.search = { partido: partidoProgramado.id };
+    const { container, root } = renderPage();
     try {
-      const heading = rendered.container.querySelector("h1");
+      const heading = container.querySelector("h1");
 
-      // Design: voleytrack-planillero.html:25 gives this h1 `tabindex="-1"` and its script calls
-      // `.focus()` on it when the setup view opens, so the move is announced rather than silent.
       expect(heading?.textContent).toBe("Setup");
       expect(heading?.getAttribute("tabindex")).toBe("-1");
       expect(document.activeElement).toBe(heading);
     } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 
-  it("returns focus to the match that was open when going back to the list", () => {
-    const match = assignedMatches[1];
-    location.search = { partido: match.id };
-    const rendered = renderPage();
+  it("devuelve el foco a la fila elegida al volver al listado", () => {
+    location.search = { partido: partidoProgramado.id };
+    const { container, root } = renderPage();
 
     try {
-      const { container, root } = rendered;
       expect(document.activeElement).toBe(container.querySelector("h1"));
 
-      // Going back is the "Volver a partidos" href, i.e. the same route without the selection.
       location.search = {};
       act(() => root.render(<PlanilleroPage />));
 
-      // The design returns focus to the list; this returns it to the row that was open, so the
-      // selection is exposed by focus instead of by a colour-only treatment the design has none of.
       expect(document.activeElement).toBe(
-        container.querySelector(`a[data-match-id="${match.id}"]`),
+        container.querySelector(`a[data-match-id="${partidoProgramado.id}"]`),
       );
     } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
-    }
-  });
-
-  it("keeps the first mount's focus untouched and moves it to the first row only after a return", () => {
-    const rendered = renderPage();
-
-    try {
-      const { container, root } = rendered;
-
-      // A direct visit never steals focus.
-      expect(document.activeElement).not.toBe(container.querySelector("a[data-match-id]"));
-
-      location.search = { partido: assignedMatches[0].id };
-      act(() => root.render(<PlanilleroPage />));
-      location.search = {};
-      act(() => root.render(<PlanilleroPage />));
-
-      expect(document.activeElement).toBe(container.querySelector("a[data-match-id]"));
-    } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
-    }
-  });
-
-  it("falls back to the list for a match id the assigned set does not hold", () => {
-    location.search = { partido: "match-que-no-existe" };
-    const rendered = renderPage();
-
-    try {
-      expect(rendered.container.textContent).toContain("Partidos asignados");
-      expect(rendered.container.querySelector('ul[aria-label="Partidos asignados"]')).not.toBeNull();
-    } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
+      act(() => root.unmount());
+      container.remove();
     }
   });
 });

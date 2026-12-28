@@ -1,6 +1,6 @@
 # Plan MVP — VoleyTrack
 
-> Guía de trabajo hacia el MVP. Estado de partida verificado al 2026-12-26.
+> Guía de trabajo hacia el MVP. Estado de partida verificado al 2026-12-26; **Fase 4 cerrada (integración frontend, 2026-12-28)**. Siguiente: Fase 5.
 > Requisitos canónicos: `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF, RNF, RN + estado por RF).
 > Arquitectura: `backend/ARCHITECTURE.md` · Deuda: `backend/TECHNICAL_DEBT.md` · Stack/estado: `AGENTS.md`.
 
@@ -26,8 +26,9 @@
 - **Fase 0 cerrada (backend):** F0-1..F0-6 commiteados (`580e992`, `89b7700`, `46570ff`, `e74ea25`, `c5b62c6`, `3ba61e0`) y F0-7 documentado (deuda #2/#12); 275 tests verdes.
 - **Fase 1 cerrada (backend):** F1-1..F1-7 commiteados (`15dbe26`, `9828d19`, `216fd3f`, `38adb8d`, `bc759fc`, `ca52797`, `46abf43`); golden path HTTP cubierto por `PartidoFlujoHttpIntegrationTest`; 322 tests verdes.
 - **Fase 2 cerrada (backend):** F2-1..F2-4 commiteados (`09c07a0`, `8292d7c`, `9c5e9a8`, `65bd5f3`): proyección de estadísticas derivada de eventos (`Estadistica` + `GestorPizarra`), endpoint `GET /api/partidos/{id}/estadisticas`, estadísticas dentro de `PizarraEnVivoDTO`/WS y rollback RNF-02; 338 tests verdes. Deuda #16 (defensas) y `puntosJugados` futuro documentados.
-- **Fase 3 cerrada (backend):** F3-1..F3-4 commiteados (`26798c5`, `c8a8661`, `81a4c31`, `8ef8da6`) y F3-5 documentado: JWT HS256 Bearer con revocación por `token_version` (`V5__auth_usuarios.sql`), contraseñas BCrypt (value object `Password` + `PasswordHasher` + adaptador), login/logout/cambio de contraseña y alta de planillero con clave temporal y cambio obligatorio (`UsuarioController`, `GestorUsuarios`, `GestorPlanillero`), rutas protegidas por roles con Spring Security (GETs y WS públicos), bootstrap del primer admin por entorno; 401 tests verdes. Siguiente: Fase 4.
-- **Frontend:** UI completa sobre `frontend/src/fixtures/`; `boundary.test.ts` prohíbe transporte de red. Torneos: páginas post-MVP sin backend.
+- **Fase 3 cerrada (backend):** F3-1..F3-4 commiteados (`26798c5`, `c8a8661`, `81a4c31`, `8ef8da6`) y F3-5 documentado: JWT HS256 Bearer con revocación por `token_version` (`V5__auth_usuarios.sql`), contraseñas BCrypt (value object `Password` + `PasswordHasher` + adaptador), login/logout/cambio de contraseña y alta de planillero con clave temporal y cambio obligatorio (`UsuarioController`, `GestorUsuarios`, `GestorPlanillero`), rutas protegidas por roles con Spring Security (GETs y WS públicos), bootstrap del primer admin por entorno; 401 tests verdes.
+- **Fase 4 cerrada (integración frontend):** F4-1..F4-7 commiteados en `feat/fase-4-integracion-frontend` (`859bc84`, `1a58695`, `275cb45`, `00c9d2c`, `0b22da6`, `08999a5`, docs de cierre) + fix backend `38de351` (migración `V6__reconciliar_plantel.sql`): capa `src/api` (axios + react-query) con auth JWT en `sessionStorage`, guards admin/scoring, páginas públicas/admin/scoring contra la API real, pizarra WS con reconexión y fallback REST, torneos ocultos del MVP; golden path real verificado contra PostgreSQL (backend 8080 + Vite 5173 con proxy). 501 tests frontend + 401 backend verdes. Detalle: `odd/tasks/fase-4-integracion-frontend.md`.
+- **Frontend:** UI real sin fixtures de runtime; `paginasSinFixtures.test.ts` escanea las páginas de producción. Torneos: páginas post-MVP sin backend, fuera de nav/rutas del MVP.
 - **Operación:** sin `Dockerfile` de la app, CI, Actuator, CORS ni perfiles.
 
 ## Fases
@@ -91,15 +92,16 @@ Objetivo: login real, contraseñas hasheadas y rutas de escritura protegidas. **
 
 Objetivo: la UI real consume la API y el WebSocket; los fixtures salen del camino principal.
 
-- [ ] **M4.1** Ajustar la frontera: `frontend/src/boundary.test.ts` prohíbe `fetch`/`axios`/`WebSocket`; habilitar una capa `api/` + WS y conservar las restricciones que sigan aplicando.
-- [ ] **M4.2** Capa de datos: cliente HTTP (axios o fetch) + react-query; `VITE_API_URL`; proxy de Vite `/api` y `/ws` para desarrollo.
-- [ ] **M4.3** Auth: `LoginPage` real, guardas de rutas admin/scoring, `ChangePasswordPage` real, logout y manejo de 401.
-- [ ] **M4.4** Admin: equipos, jugadores, plantel y partidos (crear/editar/baja).
-- [ ] **M4.5** Scoring: selección de partido, preparación (alineación, saque inicial), anotación de puntos y sustituciones.
-- [ ] **M4.6** Público: listado de partidos, dashboard, pizarra en vivo por WebSocket (reconexión + fallback a `GET /api/partidos/{id}/pizarra`) y estadísticas en vivo.
-- [ ] **M4.7** Torneos: ocultar rutas y navegación del MVP (las páginas quedan como exploración post-MVP).
+- [x] **M4.1** Ajustar la frontera: capa `src/api` habilitada en boundary (transporte/imports api/sesión sólo ahí); restricciones vigentes conservadas. (`859bc84`.)
+- [x] **M4.2** Capa de datos: axios + react-query (`QueryClientProvider`), defaults `VITE_API_URL ?? "/api"` y `VITE_WS_URL ?? "/ws"`; proxy de Vite `/api` y `/ws` (`ws:true`) a `localhost:8080`. (`859bc84`.)
+- [x] **M4.3** Auth: `LoginPage`/`ChangePasswordPage` reales, JWT en `sessionStorage` vía `src/api`, guards admin/scoring, 401→login y 403 must-change→change-password, logout. (`1a58695`.)
+- [x] **M4.4** Admin: equipos, jugadores, plantel y partidos contra API (crear/listar; sin controles falsos donde no hay endpoint, p. ej. editar/borrar partido o staff). (`00c9d2c`.)
+- [x] **M4.5** Scoring: selección de partido, preparación (set, alineaciones, saque inicial, inicio), puntos y sustituciones contra API. (`0b22da6`.)
+- [x] **M4.6** Público: dashboard, listado, equipos/jugadores, pizarra en vivo por WebSocket (reconexión backoff + fallback a `GET /api/partidos/{id}/pizarra`) y estadísticas en vivo. (`275cb45`.)
+- [x] **M4.7** Torneos: ocultos de navegación y rutas del MVP (las páginas quedan como exploración post-MVP). (`08999a5`.)
+- [x] **Cierre (F4-7):** suites verdes (501 frontend / 401 backend), golden path real contra PostgreSQL + Vite proxy (expuso el drift de `V3`, corregido con `V6__reconciliar_plantel.sql`, `38de351`), docs y issue #139/PR preparados. Commit de docs de cierre.
 
-**Listo cuando:** el golden path completo se puede hacer desde el navegador contra el backend real, con `pnpm test`, lint y build en verde.
+**Listo cuando:** el golden path completo se puede hacer desde el navegador contra el backend real, con `pnpm test`, lint y build en verde. **Verificado:** golden path completo contra backend real vía proxy de Vite (limitación honesta: verificación HTTP/WS sin navegador visual, no hay Chromium/Playwright en el entorno).
 
 ### Fase 5 — Operación mínima
 
@@ -117,8 +119,8 @@ Objetivo: la UI real consume la API y el WebSocket; los fixtures salen del camin
 2. Fase 1 — crear/listar partido, endpoint de sustituciones y arreglos #8/#3/#11/#2.
 3. Fase 2 — estadísticas.
 4. Fase 3 — auth.
-5. Fase 4 — integración frontend (se puede adelantar un golden path mínimo al cerrar la Fase 1 para destrabar `boundary.test.ts`).
-6. Fase 5 — operación.
+5. ~~Fase 4 — integración frontend~~ (cerrada; el golden path mínimo se hizo contra la Fase 4 completa).
+6. Fase 5 — operación (siguiente paso).
 
 ## Preguntas pendientes
 

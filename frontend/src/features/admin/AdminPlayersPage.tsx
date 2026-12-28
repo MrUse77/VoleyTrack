@@ -1,37 +1,50 @@
+import { useMemo, useState, type FormEvent } from "react";
+import { etiquetaPosicion, useEquipos, usePlanteles } from "../../api/equipos";
+import type { JugadorDTO } from "../../api/jugadores";
+import { useEditarJugador, useEliminarJugador, useJugadores } from "../../api/jugadores";
+import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
-import { useState } from "react";
 import { Avatar } from "../../components/primitives/Avatar";
-import { Card, CardBody } from "../../components/primitives/Card";
+import { Button } from "../../components/primitives/Button";
 import { buttonClasses } from "../../components/primitives/buttonClasses";
+import { Card, CardBody } from "../../components/primitives/Card";
 import { DataTable, type DataTableColumn } from "../../components/primitives/DataTable";
 import { EmptyState } from "../../components/primitives/EmptyState";
 import { Field, fieldControlClasses } from "../../components/primitives/Field";
+import { Modal } from "../../components/primitives/Modal";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { ADMIN, PUBLIC_PLAYER_DETAILS } from "../../fixtures";
+import { ErrorState, LoadingState, StateBoundary } from "../../components/states/StateBoundary";
 
 /**
  * Design: frontend/design/html/voleytrack-admin-jugadores.html — the `players` view is a
  * `.page-head` ("Jugadores") whose actions are a `Filtros` toggle and the accent
- * "Crear jugador" link, a collapsible `.card` filter panel (`Equipo` and `Posición`
- * selects, the `#players-results-count` line and "Limpiar filtros"), and a `.table-wrap`
- * whose columns are Jugador | Equipo | Posición | Altura | Pts (`.num`) | Acción, with
- * "Ver ficha →" as the row action. An empty result swaps the table for the design's
- * `#players-empty-state` status card.
+ * "Crear jugador" link, a collapsible `.card` filter panel (Equipo and Posición selects, the
+ * `#players-results-count` line and "Limpiar filtros"), and a `.table-wrap` whose columns are
+ * Jugador | Equipo | Posición | Altura | Pts (`.num`) | Acción, with "Ver ficha →" as the row
+ * action. An empty result swaps the table for the design's `#players-empty-state` status
+ * card.
  *
- * The design's prototype rows are men's-league players with an avatar, height and points.
- * The app's two admin players have public profiles, so `Altura` and `Pts` are derived from
- * the same `PUBLIC_PLAYER_DETAILS` projection the public players list uses, and are printed
- * as an em dash rather than invented when a player has no public detail. The design's
- * thumbnail is the identity disc next to the name, which is the `Avatar` primitive.
+ * Los datos reales (M4.4): el listado es el catálogo de jugadores del backend; equipo y
+ * posición llegan de la membresía en el plantel de cada equipo (un jugador sin equipo
+ * imprime la raya del diseño en esas columnas). `Altura` y `Pts` no los publica el backend:
+ * la celda queda en "—" en lugar de inventar una medida o un agregado. El diseño no tenía
+ * acciones de gestión, así que la columna de acciones agrega `Editar` (diálogo del
+ * `EditarJugadorDTO`) y `Borrar` (DELETE del catálogo); la asignación a un equipo vive en la
+ * pestaña Plantel del equipo, que es el flujo en dos pasos del backend.
  */
+const allTeams = "todos";
+const allPositions = "todas";
+
 type PlayerListRow = Readonly<{
-  heightLabel: string | null;
   id: string;
   initials: string;
   nameWithNumber: string;
-  points: string | null;
-  position: string;
-  teamName: string;
+  teamName: string | null;
+  position: string | null;
+  // Columnas sin dato real: la celda se queda en la raya del diseño.
+  altura: "—";
+  puntos: null;
+  acciones: null;
 }>;
 
 /** The design's `.p-cell b` prints "Surname, M."; the disc beside it needs the initials. */
@@ -44,39 +57,67 @@ function initialsOf(fullName: string): string {
     .join("");
 }
 
-function playerListRows(): readonly PlayerListRow[] {
-  return ADMIN.players.map((player) => {
-    const detail = PUBLIC_PLAYER_DETAILS.find((item) => item.playerId === player.id);
-
-    return {
-      heightLabel: detail?.heightLabel ?? null,
-      id: player.id,
-      initials: initialsOf(player.fullName),
-      nameWithNumber: `${player.fullName} #${player.number}`,
-      points: detail?.kpis.find((kpi) => kpi.label === "Puntos")?.value ?? null,
-      position: player.position,
-      teamName: player.teamName,
-    } satisfies PlayerListRow;
-  });
-}
-
-const allTeams = "todos";
-const allPositions = "todas";
-
 export function AdminPlayersPage() {
-  const rows = playerListRows();
+  const jugadoresConsulta = useJugadores();
+  const equiposConsulta = useEquipos();
+  const equipos = useMemo(() => equiposConsulta.data ?? [], [equiposConsulta.data]);
+  const ids = useMemo(() => equipos.map((equipo) => equipo.id), [equipos]);
+  const planteles = usePlanteles(ids);
+
+  const cargando = jugadoresConsulta.isPending || equiposConsulta.isPending;
+  const error = jugadoresConsulta.error ?? equiposConsulta.error;
+
+  // Membresía por jugador: el plantel de cada equipo copia nombre y apellido,
+  // así que la primera membresía con identidad coincide con el catálogo.
+  const membresias = useMemo(() => {
+    const mapa = new Map<string, { equipoId: string; equipoNombre: string; posicion: string; dorsal: number }>();
+    equipos.forEach((equipo, indice) => {
+      for (const miembro of planteles[indice]?.data ?? []) {
+        if (!mapa.has(miembro.id)) {
+          mapa.set(miembro.id, { equipoId: equipo.id, equipoNombre: equipo.nombreClub, posicion: miembro.posicion, dorsal: miembro.dorsal });
+        }
+      }
+    });
+    return mapa;
+  }, [equipos, planteles]);
+
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [team, setTeam] = useState(allTeams);
+  const [teamId, setTeamId] = useState(allTeams);
   const [position, setPosition] = useState(allPositions);
+  const [editando, setEditando] = useState<JugadorDTO | null>(null);
+  const [errorBaja, setErrorBaja] = useState<string | null>(null);
+  const eliminar = useEliminarJugador();
+
+  const jugadores = useMemo(() => jugadoresConsulta.data ?? [], [jugadoresConsulta.data]);
+  const rows: PlayerListRow[] = jugadores.map((jugador) => {
+    const membresia = membresias.get(jugador.id);
+    return {
+      id: jugador.id,
+      initials: initialsOf(`${jugador.nombre} ${jugador.apellido}`),
+      nameWithNumber: membresia ? `${jugador.apellido}, ${jugador.nombre} #${membresia.dorsal}` : `${jugador.apellido}, ${jugador.nombre}`,
+      teamName: membresia?.equipoNombre ?? null,
+      position: membresia?.posicion ?? null,
+      altura: "—" as const,
+      puntos: null,
+      acciones: null,
+    };
+  });
+
+  const teamOptions = [...new Set(rows.flatMap((row) => (row.teamName ? [row.teamName] : [])))];
+  const positionOptions = [...new Set(rows.flatMap((row) => (row.position ? [row.position] : [])))];
 
   const visibleRows = rows.filter(
     (row) =>
-      (team === allTeams || row.teamName === team) &&
+      (teamId === allTeams || row.teamName === teamId) &&
       (position === allPositions || row.position === position),
   );
 
-  const teamOptions = [...new Set(rows.map((row) => row.teamName))];
-  const positionOptions = [...new Set(rows.map((row) => row.position))];
+  const alQuitar = (jugador: JugadorDTO) => {
+    setErrorBaja(null);
+    eliminar.mutate(jugador.id, {
+      onError: (causa) => setErrorBaja(extraerMensaje(causa, "No se pudo borrar al jugador.")),
+    });
+  };
 
   const columns: DataTableColumn<PlayerListRow>[] = [
     {
@@ -94,110 +135,243 @@ export function AdminPlayersPage() {
         </div>
       ),
     },
-    { header: "Equipo", key: "teamName" },
-    { header: "Posición", key: "position" },
-    { header: "Altura", key: "heightLabel", render: (row) => row.heightLabel ?? "—" },
-    { header: "Pts", key: "points", numeric: true, render: (row) => row.points ?? "—" },
+    { header: "Equipo", key: "teamName", render: (row) => row.teamName ?? "—" },
+    { header: "Posición", key: "position", render: (row) => (row.position ? etiquetaPosicion(row.position) : "—") },
+    // `Altura` y `Pts` no existen en el backend: la celda se queda en la raya del diseño.
+    { header: "Altura", key: "altura", render: () => "—" },
+    { header: "Pts", key: "puntos", numeric: true, render: () => "—" },
     {
       header: "Acciones",
       key: "id",
       render: (row) => (
-        <Link
-          aria-label={`Ver ficha de ${row.nameWithNumber}`}
-          className="whitespace-nowrap text-[12px] font-bold text-vt-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
-          to={`/players/${row.id}` as string}
-        >
-          Ver ficha →
-        </Link>
+        <span className="flex justify-end gap-2 whitespace-nowrap">
+          <Link
+            aria-label={`Ver ficha de ${row.nameWithNumber}`}
+            className="text-[12px] font-bold text-vt-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
+            to={`/players/${row.id}` as string}
+          >
+            Ver ficha →
+          </Link>
+          <button
+            aria-label={`Editar a ${row.nameWithNumber}`}
+            className={buttonClasses("surface", "sm")}
+            onClick={() => setEditando(jugadores.find((jugador) => jugador.id === row.id) ?? null)}
+            type="button"
+          >
+            Editar
+          </button>
+          <button
+            aria-label={`Borrar a ${row.nameWithNumber}`}
+            className={`${buttonClasses("ghost", "sm")} text-vt-danger hover:border-vt-danger`}
+            onClick={() => alQuitar(jugadores.find((jugador) => jugador.id === row.id)!)}
+            type="button"
+          >
+            Borrar
+          </button>
+        </span>
       ),
     },
   ];
 
   return (
-    <div>
-      <PageHeader
-        className="mb-[22px]"
-        actions={
+    <StateBoundary>
+      <div>
+        <PageHeader
+          className="mb-[22px]"
+          actions={
+            <>
+              <button
+                aria-controls="players-filter-panel"
+                aria-expanded={isFilterOpen}
+                className={buttonClasses("surface")}
+                onClick={() => setIsFilterOpen((current) => !current)}
+                type="button"
+              >
+                Filtros
+              </button>
+              <Link className={buttonClasses("primary")} to={"/admin/players/create" as string}>
+                Crear jugador
+              </Link>
+            </>
+          }
+          description="Jugadores del catálogo, con su equipo y posición cuando están asignados."
+          title="Jugadores"
+        />
+
+        {error ? (
           <>
-            <button
-              aria-controls="players-filter-panel"
-              aria-expanded={isFilterOpen}
-              className={buttonClasses("surface")}
-              onClick={() => setIsFilterOpen((current) => !current)}
-              type="button"
-            >
-              Filtros
-            </button>
-            <Link className={buttonClasses("primary")} to={"/admin/players/create" as string}>
-              Crear jugador
-            </Link>
+            <ErrorState />
+            <p className="mt-3 text-center text-[13px] text-vt-danger">{extraerMensaje(error)}</p>
           </>
-        }
-        description="Jugadores registrados, con su equipo, posición, altura y puntos."
-        title="Jugadores"
-      />
+        ) : cargando ? (
+          <LoadingState />
+        ) : (
+          <>
+            {/* Design: `#players-filter-panel` is a `.card` that starts `hidden` and is toggled
+                through `aria-expanded`; it stays in the DOM so `aria-controls` always
+                resolves. */}
+            <Card className="mb-4" hidden={!isFilterOpen} id="players-filter-panel" padded={false}>
+              <CardBody data-testid="players-filter-card-body">
+                <div className="grid gap-[18px] min-[901px]:grid-cols-2">
+                  <Field id="players-team-filter" label="Equipo">
+                    <select
+                      className={fieldControlClasses}
+                      onChange={(event) => setTeamId(event.target.value)}
+                      value={teamId}
+                    >
+                      <option value={allTeams}>Todos los equipos</option>
+                      {teamOptions.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field id="players-position-filter" label="Posición">
+                    <select
+                      className={fieldControlClasses}
+                      onChange={(event) => setPosition(event.target.value)}
+                      value={position}
+                    >
+                      <option value={allPositions}>Todas las posiciones</option>
+                      {positionOptions.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                  <p aria-live="polite" className="m-0 text-[12px] text-vt-muted">
+                    {visibleRows.length} {visibleRows.length === 1 ? "jugador" : "jugadores"}
+                  </p>
+                  <button
+                    className={buttonClasses("ghost")}
+                    onClick={() => {
+                      setTeamId(allTeams);
+                      setPosition(allPositions);
+                    }}
+                    type="button"
+                  >
+                    Limpiar filtros
+                  </button>
+                </div>
+              </CardBody>
+            </Card>
 
-      {/* Design: voleytrack-admin-jugadores.html — `#players-filter-panel` is a `.card`
-          (`.card-b` padding) that starts `hidden` and is toggled by `#players-filter-button`
-          through `aria-expanded`; it stays in the DOM so `aria-controls` always resolves. */}
-      <Card className="mb-4" hidden={!isFilterOpen} id="players-filter-panel" padded={false}>
-        <CardBody data-testid="players-filter-card-body">
-          <div className="grid gap-[18px] min-[901px]:grid-cols-2">
-            <Field id="players-team-filter" label="Equipo">
-              <select
-                className={fieldControlClasses}
-                onChange={(event) => setTeam(event.target.value)}
-                value={team}
-              >
-                <option value={allTeams}>Todos los equipos</option>
-                {teamOptions.map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </select>
-            </Field>
-            <Field id="players-position-filter" label="Posición">
-              <select
-                className={fieldControlClasses}
-                onChange={(event) => setPosition(event.target.value)}
-                value={position}
-              >
-                <option value={allPositions}>Todas las posiciones</option>
-                {positionOptions.map((name) => (
-                  <option key={name} value={name}>{name}</option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-            <p aria-live="polite" className="m-0 text-[12px] text-vt-muted">
-              {visibleRows.length} {visibleRows.length === 1 ? "jugador" : "jugadores"}
-            </p>
-            <button
-              className={buttonClasses("ghost")}
-              onClick={() => {
-                setTeam(allTeams);
-                setPosition(allPositions);
-              }}
-              type="button"
-            >
-              Limpiar filtros
-            </button>
-          </div>
-        </CardBody>
-      </Card>
+            {errorBaja ? (
+              <p aria-live="assertive" className="mb-3 text-[13px] font-semibold text-vt-danger" role="alert">
+                {errorBaja}
+              </p>
+            ) : null}
 
-      {visibleRows.length === 0 ? (
-        <Card padded={false}>
-          <EmptyState
-            description="Prueba con otro equipo o una posición diferente."
-            title="No se encontraron jugadores"
+            {visibleRows.length === 0 ? (
+              <Card padded={false}>
+                <EmptyState
+                  description="Prueba con otro equipo o una posición diferente."
+                  title="No se encontraron jugadores"
+                />
+              </Card>
+            ) : (
+              <section aria-label="Listado de jugadores">
+                <DataTable columns={columns} getRowKey={(row) => row.id} rows={[...visibleRows]} />
+              </section>
+            )}
+          </>
+        )}
+
+        {editando ? (
+          <ModalEditarJugador jugador={editando} onClose={() => setEditando(null)} />
+        ) : null}
+      </div>
+    </StateBoundary>
+  );
+}
+
+function ModalEditarJugador({ jugador, onClose }: { jugador: JugadorDTO; onClose: () => void }) {
+  const [form, setForm] = useState({
+    nombre: jugador.nombre,
+    apellido: jugador.apellido,
+    fechaNacimiento: jugador.fechaNacimiento,
+  });
+  const [errors, setErrors] = useState<Partial<Record<"nombre" | "apellido" | "fechaNacimiento", string>>>({});
+  const [errorDePedido, setErrorDePedido] = useState<string | null>(null);
+  const editar = useEditarJugador();
+
+  const updateField = (field: keyof typeof form, value: string) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setErrors((current) => ({ ...current, [field]: undefined }));
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const errores: typeof errors = {};
+
+    if (!form.nombre.trim()) errores.nombre = "Ingresá el nombre.";
+    if (!form.apellido.trim()) errores.apellido = "Ingresá el apellido.";
+    if (!form.fechaNacimiento.trim()) errores.fechaNacimiento = "Ingresá la fecha de nacimiento.";
+
+    setErrors(errores);
+    if (Object.keys(errores).length > 0) return;
+
+    setErrorDePedido(null);
+    editar.mutate(
+      {
+        jugadorId: jugador.id,
+        pedido: {
+          nombre: form.nombre.trim(),
+          apellido: form.apellido.trim(),
+          fechaNacimiento: form.fechaNacimiento,
+        },
+      },
+      { onSuccess: onClose, onError: (causa) => setErrorDePedido(extraerMensaje(causa, "No se pudo guardar el jugador.")) },
+    );
+  };
+
+  return (
+    <Modal
+      closeLabel="Cerrar"
+      description="La identidad del jugador; el dorsal y la posición se editan en el plantel de cada equipo."
+      footer={
+        <>
+          <Button onClick={onClose} type="button" variant="ghost">
+            Cancelar
+          </Button>
+          <Button disabled={editar.isPending} form="editar-jugador-form" type="submit">
+            Guardar cambios
+          </Button>
+        </>
+      }
+      isOpen
+      onClose={onClose}
+      title="Editar jugador"
+    >
+      <form className="grid gap-[18px] min-[901px]:grid-cols-2" id="editar-jugador-form" noValidate onSubmit={submit}>
+        <Field error={errors.nombre} id="editar-jugador-nombre" label="Nombre">
+          <input
+            className={fieldControlClasses}
+            onChange={(event) => updateField("nombre", event.target.value)}
+            value={form.nombre}
           />
-        </Card>
-      ) : (
-        <section aria-label="Listado de jugadores">
-          <DataTable columns={columns} getRowKey={(row) => row.id} rows={[...visibleRows]} />
-        </section>
-      )}
-    </div>
+        </Field>
+        <Field error={errors.apellido} id="editar-jugador-apellido" label="Apellido">
+          <input
+            className={fieldControlClasses}
+            onChange={(event) => updateField("apellido", event.target.value)}
+            value={form.apellido}
+          />
+        </Field>
+        <Field error={errors.fechaNacimiento} id="editar-jugador-fecha" label="Fecha de nacimiento">
+          <input
+            className={fieldControlClasses}
+            onChange={(event) => updateField("fechaNacimiento", event.target.value)}
+            type="date"
+            value={form.fechaNacimiento}
+          />
+        </Field>
+        {errorDePedido ? (
+          <p aria-live="assertive" className="col-span-full m-0 text-[13px] font-semibold text-vt-danger" role="alert">
+            {errorDePedido}
+          </p>
+        ) : null}
+      </form>
+    </Modal>
   );
 }

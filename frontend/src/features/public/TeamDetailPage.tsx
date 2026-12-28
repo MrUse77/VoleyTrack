@@ -3,53 +3,60 @@ import { NavigationLink as Link } from "../../components/navigation/NavigationLi
 import { Badge } from "../../components/primitives/Badge";
 import { Card, CardBody, CardHeader } from "../../components/primitives/Card";
 import { Num } from "../../components/primitives/Num";
-import type { TeamDetailFixture } from "../../fixtures";
+import { LoadingState } from "../../components/states/StateBoundary";
+import { contextoEquipo, filasPartidosEquipo, filasPlantel } from "./datosPublicos";
+import { useVistaEquipo } from "./vistaEquipo";
 import type { TeamMatchRow, TeamRosterRow } from "./TeamJourney";
-import {
-  findTeamJourney,
-  TeamJourney,
-  teamMatchRows,
-  TeamNotFound,
-  TeamPlayerName,
-  teamPerformanceBadges,
-  teamPerformanceReadout,
-  teamRosterRows,
-} from "./TeamJourney";
+import { TeamJourney, TeamNotFound, TeamPlayerName, teamPerformanceBadges } from "./TeamJourney";
 
 /**
- * Design: frontend/design/html/voleytrack-equipos.html, the team-detail view. Of the app's
- * existing Detalle regions, this keeps the summary statistics card, the roster preview and
- * the recent-matches card, and adds the design's "Rendimiento ÚLTIMOS 5" treatment as a
- * fourth card.
+ * Design: frontend/design/html/voleytrack-equipos.html, the team-detail view:
+ * la vista previa del plantel real y los partidos recientes reales del equipo.
  *
- * Two recorded divergences, both forced by the fixtures rather than chosen:
- * - The design's `Rendimiento` card holds five result badges. `TeamDetailFixture` records
- *   four matches for the only team that has a detail projection, so the strip renders every
- *   match the fixture carries instead of inventing a fifth.
- * - The design's small readout under those badges is `Ataque efectivo 47%`,
- *   `Bloqueos / set 2.4`, `Errores no forzados 11.2`. The app has no per-set or
- *   unforced-error metric anywhere, so the card reports real per-match averages derived
- *   from the team's own `summaryStats` instead of printing numbers nothing backs.
+ * Sin datos del backend, la pantalla lo dice: la tarjeta de estadísticas
+ * agregadas del equipo y la de rendimiento no se renderizan hasta que exista
+ * un agregado publicado (el diseño las exige, así que se conserva su texto
+ * "sin datos" en la tarjeta de estadísticas).
  */
 export function TeamDetailPage() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const context = findTeamJourney(id);
+  const vista = useVistaEquipo(id);
 
-  if (!context) return <TeamNotFound />;
+  if (vista.equipo.error) return <TeamNotFound mensaje={vista.equipo.error} />;
+  if (vista.cargando) {
+    return (
+      <LoadingState />
+    );
+  }
 
-  const roster = teamRosterRows(context);
-  const recentMatches = teamMatchRows(context).slice(0, 2);
+  const equipo = vista.equipo.data;
+  const plantel = vista.plantel.data ?? [];
+
+  if (!equipo) return <TeamNotFound />;
+
+  const context = contextoEquipo({ equipo, plantel });
+  const roster = filasPlantel(plantel);
+  const partidos = filasPartidosEquipo(vista.partidosDelEquipo, equipo.id, vista.pizarrasPorPartido);
+  // Los dos partidos más relevantes del equipo: el que está en juego y el
+  // último finalizado, antes que los programados.
+  const relevancia = (estado: string) => (estado === "EN VIVO" ? 0 : estado === "FINALIZADO" || estado === "VICTORIA" || estado === "DERROTA" ? 1 : 2);
+  const recentMatches = [...partidos]
+    .sort((a, b) => relevancia(a.resultLabel) - relevancia(b.resultLabel))
+    .slice(0, 2);
 
   return (
-    <TeamJourney activeTab="overview" {...context}>
+    <TeamJourney
+      activeTab="overview"
+      meta={equipo.entrenador ? `Entrenador: ${equipo.entrenador}` : "Datos registrados del equipo"}
+      rosterCount={plantel.length}
+      {...context}
+    >
       <section
         aria-label="Resumen del equipo"
         className="grid gap-6 min-[1416px]:grid-cols-[536px_540px] min-[1416px]:gap-7 min-[1416px]:translate-x-2"
         data-testid="team-overview-grid"
       >
-        {context.detail ? (
-          <PerformanceCard detail={context.detail} matches={teamMatchRows(context)} teamId={context.team.id} />
-        ) : null}
+        <PerformanceCard matches={partidos} teamId={equipo.id} />
 
         <div className="space-y-6 min-[1416px]:space-y-[26px]">
           <Card
@@ -59,22 +66,9 @@ export function TeamDetailPage() {
             padded={false}
           >
             <CardHeader>Estadísticas del equipo</CardHeader>
-            {context.detail ? (
-              <CardBody data-testid="team-overview-stats-card-body">
-                <dl className="grid gap-4 sm:grid-cols-2 min-[1416px]:grid-cols-[232px_232px] min-[1416px]:gap-x-7 min-[1416px]:gap-y-5">
-                  {context.detail.summaryStats.map((stat) => (
-                    <div className="h-[72px] rounded-[14px] bg-vt-surface-2 px-4 py-[14px]" key={stat.label}>
-                      <dt className="text-[10px] font-black leading-3 tracking-[0.08em] text-vt-muted">{stat.label}</dt>
-                      <dd className={`mt-1 text-2xl font-black leading-7 ${stat.label === "ATAQUES PUNTO" ? "text-vt-accent" : "text-vt-text"}`}>{stat.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </CardBody>
-            ) : (
-              <CardBody>
-                <p className="text-sm text-vt-muted">Estadísticas no disponibles para este equipo.</p>
-              </CardBody>
-            )}
+            <CardBody>
+              <p className="text-sm text-vt-muted">Estadísticas no disponibles para este equipo.</p>
+            </CardBody>
           </Card>
 
           <Card
@@ -144,24 +138,15 @@ export function TeamDetailPage() {
   );
 }
 
+
 /**
- * The design's "Rendimiento ÚLTIMOS 5" card: a `.card-h` with the `ÚLTIMOS 5` eyebrow over a
- * `.card-b` holding the last results as `.badge` pills and a small label/value readout.
- *
- * Every badge carries its outcome as text (`V` / `D` / `EN VIVO` / `PRÓXIMO`) before its
- * colour, so the strip never depends on colour alone.
+ * La tarjeta "Rendimiento ÚLTIMOS 5" del diseño con los resultados reales: los
+ * badges derivan de las filas de partidos (V/D con los sets de la pizarra, EN
+ * VIVO y PRÓXIMO) y el readout del diseño recién cuando exista un agregado de
+ * estadísticas del equipo.
  */
-function PerformanceCard({
-  detail,
-  matches,
-  teamId,
-}: {
-  detail: TeamDetailFixture;
-  matches: readonly TeamMatchRow[];
-  teamId: string;
-}) {
+function PerformanceCard({ matches, teamId }: { matches: readonly TeamMatchRow[]; teamId: string }) {
   const badges = teamPerformanceBadges(matches, teamId);
-  const readout = teamPerformanceReadout(detail);
 
   return (
     <Card className="min-[1416px]:col-span-2" data-testid="team-overview-performance" padded={false}>
@@ -177,14 +162,6 @@ function PerformanceCard({
             </li>
           ))}
         </ul>
-        <dl className="m-0">
-          {readout.map((row) => (
-            <div className="flex items-center justify-between border-b border-vt-border-2 py-2 last:border-b-0" key={row.label}>
-              <dt className="text-[13px] text-vt-muted">{row.label}</dt>
-              <dd className="m-0"><Num>{row.value}</Num></dd>
-            </div>
-          ))}
-        </dl>
       </CardBody>
     </Card>
   );
@@ -223,10 +200,12 @@ function RecentMatch({ row }: { row: TeamMatchRow }) {
         <p className="truncate text-sm font-black text-vt-text">
           {row.match.homeTeamName} vs {row.match.awayTeamName}
         </p>
-        <p className="mt-1 text-xs text-vt-muted">{row.resultLabel === "EN VIVO" ? "En vivo" : row.match.badgeLabel}</p>
+        <p className="mt-1 text-xs text-vt-muted">
+          {row.resultLabel === "EN VIVO" ? "En vivo" : row.resultLabel === "PRÓXIMO" ? "Programado" : "Finalizado"}
+        </p>
       </div>
       <p className="shrink-0 text-lg font-black text-vt-text">
-        {row.match.score ? `${row.match.score.home} - ${row.match.score.away}` : "Programado"}
+        <Num>{row.match.score ? `${row.match.score.home} - ${row.match.score.away}` : "—"}</Num>
       </p>
     </div>
   );

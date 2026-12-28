@@ -1,4 +1,8 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useMemo } from "react";
+import { useEquipos, usePlanteles } from "../../api/equipos";
+import { usePartidos, usePizarras } from "../../api/partidos";
+import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
 import type { DataTableColumn } from "../../components/primitives/DataTable";
 import { DataTable } from "../../components/primitives/DataTable";
@@ -6,47 +10,63 @@ import { Card } from "../../components/primitives/Card";
 import { EmptyState } from "../../components/primitives/EmptyState";
 import { Filter, FilterGroup } from "../../components/primitives/FilterGroup";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { StateBoundary } from "../../components/states/StateBoundary";
-import { teamListRows, type TeamListRow } from "./teamList";
+import { ErrorState, LoadingState, StateBoundary } from "../../components/states/StateBoundary";
+import { recordEtiqueta, recordPorEquipo, type ResultadoPorEquipo } from "./datosPublicos";
+
+type TeamListRow = Readonly<{
+  id: string;
+  name: string;
+  tournamentName: null;
+  playerCount: number | null;
+  record: string | null;
+}>;
 
 /**
- * Design: frontend/design/html/voleytrack-equipos.html — the `teams` view is a `.page-head`
- * ("Equipos") over a `.table-wrap` whose columns are `Equipo | Torneo | Jugadores | PG / PP`
- * (its `PG / PP` header is marked `.num`), plus a `.team-empty` status block for a filter
- * that matches nothing.
+ * Design: frontend/design/html/voleytrack-equipos.html — the `teams` view is a
+ * `.page-head` ("Equipos") over a `.table-wrap` whose columns are
+ * `Equipo | Torneo | Jugadores | PG / PP` (`PG / PP` marked `.num`), plus the
+ * `.team-empty` status block.
  *
- * The design's own filter is a collapsible `Filtros` panel of three `<select>`s
- * (`teams-filter-panel`: Torneo, Jugadores mínimos, Partidos ganados mínimos). This app models
- * a filter as the design's `.filter` pill inside a labelled group — the treatment the
- * dashboard, match and tournament screens already share (voleytrack.css:88-89,
- * `FilterGroup`/`Filter`) — because the two "mínimos" dimensions are numeric thresholds the
- * design expresses as a select, not as an enumerable option set. Recorded as an unbuilt
- * design region rather than silently dropped.
- *
- * The design's four rows carry prototype numbers (`14` players, `8 / 2`, `Liga A1`) that no
- * app fixture backs. `./teamList` derives the same columns from the fixtures the app does
- * have, preferring a team's own `TeamDetailFixture` and falling back to the league standings
- * for its record. A team with neither keeps an em dash rather than an invented figure — the
- * same honesty rule the standings and roster tables already follow.
- *
- * Design intent kept: the design's "· SJ" short city hint is carried as the team's `city`,
- * because the fixture stores the full name and abbreviating it would drop information.
+ * Los datos reales: el plantel real da la cantidad de jugadores; el récord se
+ * deriva de las pizarras de los partidos finalizados (gana el que más sets
+ * ganó) mientras esas consultas no terminen, la columna muestra "—". La
+ * columna Torneo se mantiene por fidelidad al diseño pero no tiene datos: los
+ * torneos están fuera del MVP.
  */
 export function TeamsPage() {
   const location = useLocation() as { search: Record<string, unknown> };
   const navigate = useNavigate();
   const tournament = typeof location.search.torneo === "string" ? location.search.torneo : "todos";
-  const allRows = teamListRows();
-  const rows = tournament === "todos"
-    ? allRows
-    : allRows.filter((row) => row.tournamentName === tournament);
 
-  const tournamentFilters = [
-    { label: "Todos", value: "todos" },
-    ...[...new Set(allRows.flatMap((row) => (row.tournamentName ? [row.tournamentName] : [])))].map(
-      (name) => ({ label: name, value: name }),
-    ),
-  ];
+  const equiposConsulta = useEquipos();
+  const partidosConsulta = usePartidos();
+  const equipos = useMemo(() => equiposConsulta.data ?? [], [equiposConsulta.data]);
+  const ids = useMemo(() => equipos.map((equipo) => equipo.id), [equipos]);
+  const planteles = usePlanteles(ids);
+
+  const partidos = useMemo(() => partidosConsulta.data ?? [], [partidosConsulta.data]);
+  const finalizados = useMemo(
+    () => partidos.filter((partido) => partido.estado === "FINALIZADO"),
+    [partidos],
+  );
+  const pizarrasFinalizados = usePizarras(finalizados.map((partido) => partido.id));
+  const pizarrasListas = pizarrasFinalizados.every((resultado) => resultado.data !== undefined);
+  const records: Map<string, ResultadoPorEquipo> = pizarrasListas
+    ? recordPorEquipo(finalizados, pizarrasFinalizados.map((resultado) => resultado.data))
+    : new Map();
+
+  const error = equiposConsulta.error ?? partidosConsulta.error;
+  const cargando = equiposConsulta.isPending || partidosConsulta.isPending;
+
+  const rows: TeamListRow[] = equipos.map((equipo, indice) => ({
+    id: equipo.id,
+    name: equipo.nombreClub,
+    tournamentName: null,
+    playerCount: planteles[indice]?.data?.length ?? null,
+    record: recordEtiqueta(records.get(equipo.id)),
+  }));
+
+  const tournamentFilters = [{ label: "Todos", value: "todos" }];
 
   const columns: DataTableColumn<TeamListRow>[] = [
     {
@@ -63,10 +83,41 @@ export function TeamsPage() {
         </Link>
       ),
     },
-    { header: "Torneo", key: "tournamentName", render: (row) => row.tournamentName ?? "—" },
-    { header: "Jugadores", key: "playerCount" },
+    { header: "Torneo", key: "tournamentName", render: () => "—" },
+    { header: "Jugadores", key: "playerCount", render: (row) => row.playerCount ?? "—" },
     { header: "PG / PP", key: "record", numeric: true, render: (row) => row.record ?? "—" },
   ];
+
+  if (error) {
+    return (
+      <StateBoundary>
+        <div className="mx-auto w-full max-w-[1104px]" data-testid="teams-page-content">
+          <PageHeader
+            className="mb-[22px]"
+            description="Equipos con su plantel y su récord de partidos."
+            title="Equipos"
+          />
+          <ErrorState />
+          <p className="mt-3 text-center text-[13px] text-vt-danger">{extraerMensaje(error)}</p>
+        </div>
+      </StateBoundary>
+    );
+  }
+
+  if (cargando) {
+    return (
+      <StateBoundary>
+        <div className="mx-auto w-full max-w-[1104px]" data-testid="teams-page-content">
+          <PageHeader
+            className="mb-[22px]"
+            description="Equipos con su plantel y su récord de partidos."
+            title="Equipos"
+          />
+          <LoadingState />
+        </div>
+      </StateBoundary>
+    );
+  }
 
   return (
     <StateBoundary>
@@ -74,11 +125,13 @@ export function TeamsPage() {
         {/* Design: voleytrack-equipos.html:44 — `.page-head` h1 "Equipos" and its line. */}
         <PageHeader
           className="mb-[22px]"
-          description="Equipos con su torneo, tamaño de plantel y récord de partidos."
+          description="Equipos con su plantel y su récord de partidos."
           title="Equipos"
         />
 
-        <FilterGroup aria-label="Filtrar equipos por torneo">
+        {/* El filtro de torneo del diseño no tiene dimensión real en el MVP:
+            la fila conserva su tratamiento con la única opción disponible. */}
+        <FilterGroup aria-label="Filtrar equipos">
           {tournamentFilters.map((filter) => (
             <Filter
               isActive={tournament === filter.value}
@@ -92,9 +145,6 @@ export function TeamsPage() {
           ))}
         </FilterGroup>
 
-        {/* Design: voleytrack-equipos.css:12-14 (.team-results-count) — the mono 11px count
-            with the number in --fg. The design places it in the filter panel's footer; here
-            it sits with the pills, like the match and tournament screens'. */}
         <p
           aria-live="polite"
           className="mb-4 font-mono text-[11px] font-bold text-vt-muted"
@@ -109,13 +159,11 @@ export function TeamsPage() {
              voleytrack-equipos.html:60. */
           <Card padded={false}>
             <EmptyState
-              description="Prueba a reducir los filtros o límpialos para ver todos los equipos."
-              title="No hay equipos que coincidan"
+              description="Todavía no hay equipos registrados."
+              title="No hay equipos"
             />
           </Card>
         ) : (
-          /* Design: `.table-wrap` — the card paints the box and the table's own frame is
-             flattened into it, exactly as the tournament standings panel does. */
           <Card padded={false}>
             <DataTable
               columns={columns}

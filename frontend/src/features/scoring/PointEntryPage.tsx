@@ -1,113 +1,225 @@
 import { useState } from "react";
-import { useLocation } from "@tanstack/react-router";
-import { Button } from "../../components/primitives/Button";
-import { Card } from "../../components/primitives/Card";
+import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
+import { useEquiposPartido } from "../../api/partidos";
+import {
+  esFundamentoValido,
+  etiquetaFundamento,
+  useConfirmarPunto,
+  useOpcionesPunto,
+  type Fundamento,
+} from "../../api/scoring";
+import { extraerMensaje } from "../../api/types";
 import { Badge } from "../../components/primitives/Badge";
+import { Card } from "../../components/primitives/Card";
+import { EmptyState } from "../../components/primitives/EmptyState";
 import { PageHeader } from "../../components/primitives/PageHeader";
-import { PUBLIC_PLAYERS, POINT_TYPES, SCORING } from "../../fixtures";
+import { Button } from "../../components/primitives/Button";
+import { buttonClasses } from "../../components/primitives/buttonClasses";
+import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
+import { LoadingState } from "../../components/states/StateBoundary";
+
+/**
+ * El registro de un punto contra el servicio (RF-10): equipo → jugador en
+ * cancha → fundamento del dominio → confirmación. Las cuatro etapas del
+ * diseño conservan sus identificadores en la URL (`?step=`, `?equipo=`) y el
+ * set activo llega por la planilla (`?set=`), porque las opciones de punto
+ * del servicio viven por set y equipo.
+ */
+
+type Consulta = { data?: unknown; isPending: boolean; error: unknown };
+
+const PASOS = [
+  { id: "point-step-team", label: "Seleccionar equipo que anota", description: "Elegí el equipo que ganó este punto." },
+  { id: "point-step-action", label: "Seleccionar jugador", description: "Elegí quién anotó el punto para ese equipo." },
+  { id: "point-step-type", label: "Seleccionar tipo de punto", description: "Elegí el fundamento que describe la acción." },
+  { id: "point-step-confirm", label: "Revisar y confirmar punto", description: "Revisá el punto antes de confirmarlo." },
+] as const;
+
+type PasoId = (typeof PASOS)[number]["id"];
 
 export function PointEntryPage() {
-  const fixture = SCORING.pointEntry;
   const location = useLocation() as { search: Record<string, unknown> };
-  const initialStepIndex = fixture.steps.findIndex((step) => step.id === location.search.step);
-  const [stepIndex, setStepIndex] = useState(initialStepIndex < 0 ? 0 : initialStepIndex);
-  const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
-  const [selectedPlayerId, setSelectedPlayerId] = useState<string | null>(null);
-  const [selectedPointType, setSelectedPointType] = useState<string | null>(null);
-  const [isConfirmed, setIsConfirmed] = useState(false);
-  const step = fixture.steps[stepIndex];
-  const isConfirmationStep = step.id === "point-step-confirm";
-  const selectedTeam = [
-    { id: SCORING.console.homeTeamId, name: SCORING.console.homeTeamName, side: "Local" },
-    { id: SCORING.console.awayTeamId, name: SCORING.console.awayTeamName, side: "Visita" },
-  ].find((team) => team.id === selectedTeamId);
-  const selectedTeamPlayers = selectedTeam
-    ? PUBLIC_PLAYERS.filter((player) => player.teamId === selectedTeam.id)
-    : [];
-  const selectedPlayer = selectedTeamPlayers.find((player) => player.id === selectedPlayerId);
-  const canAdvance = stepIndex === 0
-    ? selectedTeamId !== null
-    : stepIndex === 1
-      ? selectedPlayerId !== null
-      : stepIndex === 2
-        ? selectedPointType !== null
-        : selectedTeamId !== null && selectedPlayerId !== null && selectedPointType !== null;
+  const navigate = useNavigate({ from: "/admin/matches/$id/point-entry" });
+  const { id } = useParams({ strict: false }) as { id: string };
 
-  const teams = [
-    { id: SCORING.console.homeTeamId, name: SCORING.console.homeTeamName, side: "Local" },
-    { id: SCORING.console.awayTeamId, name: SCORING.console.awayTeamName, side: "Visita" },
-  ];
+  const setId = typeof location.search.set === "string" ? location.search.set : "";
 
-  const selectTeam = (teamId: string) => {
-    if (selectedTeamId !== teamId) {
-      setSelectedPlayerId(null);
-      setSelectedPointType(null);
-      setIsConfirmed(false);
+  const equiposConsulta = useEquiposPartido(id) as Consulta;
+  const equipos = equiposConsulta.data as
+    | { local: { id: string; nombre: string }; visitante: { id: string; nombre: string } }
+    | undefined;
+
+  const equipoInicial = typeof location.search.equipo === "string" ? location.search.equipo : "";
+  const [pasoIndex, setPasoIndex] = useState(() => {
+    const pasoBuscado = PASOS.findIndex((item) => item.id === location.search.step);
+    if (pasoBuscado >= 0) return pasoBuscado;
+    // El atajo de la planilla llega con el equipo ya elegido: arranca en la
+    // selección de jugador.
+    return equipoInicial ? 1 : 0;
+  });
+  const [equipoId, setEquipoId] = useState(equipoInicial);
+  const paso = PASOS[pasoIndex].id;
+  const [jugadorId, setJugadorId] = useState("");
+  const [fundamento, setFundamento] = useState<Fundamento | "">("");
+  const [mensaje, setMensaje] = useState("");
+  const [error, setError] = useState("");
+
+  const opciones = useOpcionesPunto(setId || undefined, equipoId || undefined) as Consulta;
+  const opcionesPunto = opciones.data as
+    | { equipoId: string; equipoNombre: string; jugadores: { id: string; nombre: string; apellido: string; dorsal: number; enCancha: boolean }[]; Fundamentos: string[] }
+    | undefined;
+  const confirmarPunto = useConfirmarPunto();
+
+  const equipoElegido = equipos
+    ? [{ id: equipos.local.id, nombre: equipos.local.nombre, lado: "Local" },
+       { id: equipos.visitante.id, nombre: equipos.visitante.nombre, lado: "Visita" }].find(
+        (equipo) => equipo.id === equipoId,
+      )
+    : undefined;
+
+  const jugadorElegido = opcionesPunto?.jugadores.find((jugador) => jugador.id === jugadorId);
+  const fundamentos = (opcionesPunto?.Fundamentos ?? []).filter(esFundamentoValido);
+
+  const puedeAvanzar =
+    pasoIndex === 0
+      ? equipoId !== ""
+      : pasoIndex === 1
+        ? jugadorId !== ""
+        : pasoIndex === 2
+          ? fundamento !== ""
+          : equipoId !== "" && jugadorId !== "" && fundamento !== "";
+
+  const irAPaso = (pasoId: PasoId) => {
+    setPasoIndex(PASOS.findIndex((item) => item.id === pasoId));
+    navigate({ search: (previous) => ({ ...previous, step: pasoId }) });
+  };
+
+  const elegirEquipo = (nuevoEquipoId: string) => {
+    if (equipoId !== nuevoEquipoId) {
+      setJugadorId("");
+      setFundamento("");
+      setMensaje("");
     }
-    setSelectedTeamId(teamId);
+    setEquipoId(nuevoEquipoId);
+    setPasoIndex(1);
+    navigate({ search: (previous) => ({ ...previous, step: PASOS[1].id }) });
   };
 
-  const selectPlayer = (playerId: string) => {
-    setSelectedPlayerId(playerId);
-    setIsConfirmed(false);
-  };
-
-  const selectPointType = (pointType: string) => {
-    setSelectedPointType(pointType);
-    setIsConfirmed(false);
-  };
-
-  const goToPreviousStep = () => {
-    setIsConfirmed(false);
-    setStepIndex((current) => Math.max(current - 1, 0));
-  };
-
-  const goToNextStep = () => {
-    if (!canAdvance) return;
-    if (isConfirmationStep) {
-      setIsConfirmed(true);
+  const avanzar = async () => {
+    if (!puedeAvanzar) return;
+    if (pasoIndex < PASOS.length - 1) {
+      irAPaso(PASOS[pasoIndex + 1].id);
       return;
     }
-    setStepIndex((current) => Math.min(current + 1, fixture.steps.length - 1));
+    setError("");
+    try {
+      const confirmacion = (await confirmarPunto.mutateAsync({
+        partidoId: id,
+        pedido: { equipoId, jugadorId, fundamento: fundamento as Fundamento },
+      })) as { mensaje: string };
+      setMensaje(confirmacion.mensaje);
+    } catch (causa) {
+      setError(extraerMensaje(causa, "No se pudo registrar el punto."));
+    }
   };
+
+  const reiniciar = () => {
+    setEquipoId("");
+    setJugadorId("");
+    setFundamento("");
+    setMensaje("");
+    setError("");
+    irAPaso(PASOS[0].id);
+  };
+
+  if (!setId) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          description="El registro de puntos necesita el set activo que deja la preparación."
+          eyebrow="Planillero"
+          title="Anotar punto"
+        />
+        <Card padded={false}>
+          <EmptyState
+            description="Volvé a la planilla del partido para retomar el set en curso."
+            title="Sin set activo"
+          />
+          <div className="px-5 pb-[18px]">
+            <Link className={buttonClasses("ghost")} to={`/admin/matches/${id}/scoring`}>
+              Volver a la planilla
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  if (equiposConsulta.isPending || (equipoId && opciones.isPending)) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          description="El registro de puntos necesita el set activo que deja la preparación."
+          eyebrow="Planillero"
+          title="Anotar punto"
+        />
+        <LoadingState />
+      </div>
+    );
+  }
+
+  if (equiposConsulta.error || !equipos) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          description="El registro de puntos necesita el set activo que deja la preparación."
+          eyebrow="Planillero"
+          title="Anotar punto"
+        />
+        <Card padded={false}>
+          <EmptyState
+            description={extraerMensaje(equiposConsulta.error, "El partido no está disponible.")}
+            title="No se pudo cargar el partido"
+          />
+        </Card>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
-        description={step.description}
+        description={PASOS[pasoIndex].description}
         eyebrow="Planillero"
-        title={fixture.title}
+        title="Anotar punto"
       />
       <nav aria-label="Progreso del registro de punto">
         <ol className="grid gap-2 sm:grid-cols-4">
-          {fixture.steps.map((progressStep, index) => {
-            const isCurrent = index === stepIndex;
-            const isCompleted = index < stepIndex;
+          {PASOS.map((pasoDefinido, index) => {
+            const esActual = index === pasoIndex;
+            const completado = index < pasoIndex;
             return (
-              <li key={progressStep.id}>
+              <li key={pasoDefinido.id}>
                 <button
-                  aria-current={isCurrent ? "step" : undefined}
-                  aria-label={`Paso ${index + 1}: ${progressStep.label}`}
+                  aria-current={esActual ? "step" : undefined}
+                  aria-label={`Paso ${index + 1}: ${pasoDefinido.label}`}
                   className={`flex min-h-12 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent ${
-                    isCurrent
+                    esActual
                       ? "border-vt-accent bg-vt-accent/15 text-vt-accent"
-                      : isCompleted
+                      : completado
                         ? "border-vt-success/40 bg-vt-success/10 text-vt-success hover:border-vt-accent"
                         : "border-vt-border bg-vt-surface text-vt-muted"
                   }`}
-                  disabled={index > stepIndex}
+                  disabled={index > pasoIndex}
                   onClick={() => {
-                    if (index <= stepIndex) {
-                      setIsConfirmed(false);
-                      setStepIndex(index);
-                    }
+                    if (index <= pasoIndex) irAPaso(pasoDefinido.id);
                   }}
                   type="button"
                 >
                   <span aria-hidden="true" className="flex size-6 shrink-0 items-center justify-center rounded-full border border-current text-[10px]">
                     {index + 1}
                   </span>
-                  <span>{progressStep.label}</span>
+                  <span>{pasoDefinido.label}</span>
                 </button>
               </li>
             );
@@ -119,141 +231,165 @@ export function PointEntryPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <p className="text-xs uppercase tracking-[0.18em] text-vt-muted">
-              Paso {stepIndex + 1} de {fixture.steps.length}
+              Paso {pasoIndex + 1} de {PASOS.length}
             </p>
-            <h2 className="mt-2 text-xl font-bold text-vt-text">{step.label}</h2>
-            <p className="mt-1 text-sm text-vt-muted">{step.description}</p>
+            <h2 className="mt-2 text-xl font-bold text-vt-text">{PASOS[pasoIndex].label}</h2>
+            <p className="mt-1 text-sm text-vt-muted">{PASOS[pasoIndex].description}</p>
           </div>
-          <Badge tone={isConfirmed ? "success" : "accent"}>{isConfirmed ? "Confirmado" : "En curso"}</Badge>
+          <Badge tone={mensaje ? "success" : "accent"}>{mensaje ? "Registrado" : "En curso"}</Badge>
         </div>
       </Card>
 
-      {step.id === "point-step-team" && (
+      {paso === "point-step-team" && (
         <Card className="border-vt-border p-5" variant="raised">
           <p className="text-sm text-vt-muted">Seleccioná el equipo que ganó este punto.</p>
           <div aria-label="Equipos que pueden anotar" className="mt-5 grid gap-4 sm:grid-cols-2" role="group">
-            {teams.map((team) => (
+            {[
+              { id: equipos.local.id, nombre: equipos.local.nombre, lado: "Local" },
+              { id: equipos.visitante.id, nombre: equipos.visitante.nombre, lado: "Visita" },
+            ].map((equipo) => (
               <button
-                aria-label={`Seleccionar ${team.name}`}
-                aria-pressed={selectedTeamId === team.id}
+                aria-label={`Seleccionar ${equipo.nombre}`}
+                aria-pressed={equipoId === equipo.id}
                 className={`min-h-28 rounded-xl border p-5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent ${
-                  selectedTeamId === team.id
+                  equipoId === equipo.id
                     ? "border-vt-accent bg-vt-accent text-vt-background"
                     : "border-vt-border bg-vt-surface text-vt-text hover:border-vt-accent"
                 }`}
-                key={team.id}
-                onClick={() => selectTeam(team.id)}
+                key={equipo.id}
+                onClick={() => elegirEquipo(equipo.id)}
                 type="button"
               >
-                <span className="block text-xs font-bold uppercase tracking-[0.18em] opacity-70">{team.side}</span>
-                <span className="mt-2 block text-lg font-bold">{team.name}</span>
+                <span className="block text-xs font-bold uppercase tracking-[0.18em] opacity-70">{equipo.lado}</span>
+                <span className="mt-2 block text-lg font-bold">{equipo.nombre}</span>
               </button>
             ))}
           </div>
         </Card>
       )}
 
-      {step.id === "point-step-action" && (
+      {paso === "point-step-action" && (
         <Card className="border-vt-border p-5" variant="raised">
           <p className="text-sm text-vt-muted">
-            {selectedTeam ? `Jugadores titulares de ${selectedTeam.name}:` : "Primero seleccioná el equipo que anota."}
+            {equipoElegido
+              ? `Jugadores en cancha de ${equipoElegido.nombre}:`
+              : "Primero seleccioná el equipo que anota."}
           </p>
-          {selectedTeam ? (
-            <div aria-label={`Jugadores titulares de ${selectedTeam.name}`} className="mt-5 grid gap-3 sm:grid-cols-2" role="group">
-              {selectedTeamPlayers.length > 0 ? selectedTeamPlayers.map((player) => (
-                <button
-                  aria-label={`Seleccionar ${player.fullName}`}
-                  aria-pressed={selectedPlayerId === player.id}
-                  className={`flex min-h-20 items-center justify-between rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent ${
-                    selectedPlayerId === player.id
-                      ? "border-vt-accent bg-vt-accent text-vt-background"
-                      : "border-vt-border bg-vt-surface text-vt-text hover:border-vt-accent"
-                  }`}
-                  key={player.id}
-                  onClick={() => selectPlayer(player.id)}
-                  type="button"
-                >
-                  <span>
-                    <span className="block font-semibold">{player.fullName}</span>
-                    <span className="mt-1 block text-xs opacity-75">#{player.number} · {player.position}</span>
-                  </span>
-                  <span aria-hidden="true" className="text-lg">{selectedPlayerId === player.id ? "✓" : "→"}</span>
-                </button>
-              )) : (
-                <p className="rounded-lg border border-vt-border bg-vt-surface p-4 text-sm text-vt-muted">
-                  No hay jugadores titulares disponibles para este equipo.
-                </p>
-              )}
-            </div>
+          {equipoElegido ? (
+            opciones.error ? (
+              <p className="mt-5 rounded-lg border border-vt-border bg-vt-surface p-4 text-sm text-vt-danger">
+                {extraerMensaje(opciones.error, "No se pudieron leer los jugadores del set.")}
+              </p>
+            ) : (
+              <div aria-label={`Jugadores en cancha de ${equipoElegido.nombre}`} className="mt-5 grid gap-3 sm:grid-cols-2" role="group">
+                {(opcionesPunto?.jugadores ?? []).length > 0 ? opcionesPunto!.jugadores.map((jugador) => (
+                  <button
+                    aria-label={`Seleccionar ${jugador.nombre} ${jugador.apellido}`}
+                    aria-pressed={jugadorId === jugador.id}
+                    className={`flex min-h-20 items-center justify-between rounded-xl border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent ${
+                      jugadorId === jugador.id
+                        ? "border-vt-accent bg-vt-accent text-vt-background"
+                        : "border-vt-border bg-vt-surface text-vt-text hover:border-vt-accent"
+                    }`}
+                    key={jugador.id}
+                    onClick={() => setJugadorId(jugador.id)}
+                    type="button"
+                  >
+                    <span>
+                      <span className="block font-semibold">{jugador.nombre} {jugador.apellido}</span>
+                      <span className="mt-1 block text-xs opacity-75">#{jugador.dorsal}</span>
+                    </span>
+                    <span aria-hidden="true" className="text-lg">{jugadorId === jugador.id ? "✓" : "→"}</span>
+                  </button>
+                )) : (
+                  <p className="rounded-lg border border-vt-border bg-vt-surface p-4 text-sm text-vt-muted">
+                    No hay jugadores en cancha para este equipo en este set.
+                  </p>
+                )}
+              </div>
+            )
           ) : null}
         </Card>
       )}
 
-      {step.id === "point-step-type" && (
+      {paso === "point-step-type" && (
         <Card className="border-vt-border p-5" variant="raised">
-          <p className="text-sm text-vt-muted">Elegí el tipo de punto que describe la acción.</p>
+          <p className="text-sm text-vt-muted">Elegí el fundamento que describe la acción.</p>
           <div aria-label="Tipos de punto" className="mt-5 grid gap-3 sm:grid-cols-2" role="group">
-            {POINT_TYPES.map((pointType) => (
+            {fundamentos.map((nombre) => (
               <button
-                aria-label={`Seleccionar tipo de punto: ${pointType}`}
-                aria-pressed={selectedPointType === pointType}
+                aria-label={`Seleccionar tipo de punto: ${etiquetaFundamento(nombre)}`}
+                aria-pressed={fundamento === nombre}
                 className={`min-h-14 rounded-xl border px-4 py-3 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent ${
-                  selectedPointType === pointType
+                  fundamento === nombre
                     ? "border-vt-accent bg-vt-accent text-vt-background"
                     : "border-vt-border bg-vt-surface text-vt-text hover:border-vt-accent"
                 }`}
-                key={pointType}
-                onClick={() => selectPointType(pointType)}
+                key={nombre}
+                onClick={() => setFundamento(nombre as Fundamento)}
                 type="button"
               >
-                {pointType}
+                {etiquetaFundamento(nombre)}
               </button>
             ))}
           </div>
         </Card>
       )}
 
-      {step.id === "point-step-confirm" && (
+      {paso === "point-step-confirm" && (
         <Card className="border-vt-border p-5" variant="raised">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-vt-muted">Punto a registrar</p>
           <p className="mt-3 text-xl font-bold text-vt-text">
-            {selectedTeam?.name ?? "Equipo sin seleccionar"} +1
+            {equipoElegido?.nombre ?? "Equipo sin seleccionar"} +1
           </p>
           <dl className="mt-5 grid gap-3 border-t border-vt-border pt-4 text-sm sm:grid-cols-3">
             <div>
               <dt className="text-vt-muted">Equipo que anota</dt>
-              <dd className="mt-1 font-semibold text-vt-text">{selectedTeam?.name ?? "Sin seleccionar"}</dd>
+              <dd className="mt-1 font-semibold text-vt-text">{equipoElegido?.nombre ?? "Sin seleccionar"}</dd>
             </div>
             <div>
               <dt className="text-vt-muted">Jugador</dt>
-              <dd className="mt-1 font-semibold text-vt-text">{selectedPlayer?.fullName ?? "Sin seleccionar"}</dd>
+              <dd className="mt-1 font-semibold text-vt-text">
+                {jugadorElegido ? `${jugadorElegido.nombre} ${jugadorElegido.apellido}` : "Sin seleccionar"}
+              </dd>
             </div>
             <div>
               <dt className="text-vt-muted">Tipo de punto</dt>
-              <dd className="mt-1 font-semibold text-vt-text">{selectedPointType ?? "Sin seleccionar"}</dd>
+              <dd className="mt-1 font-semibold text-vt-text">
+                {fundamento ? etiquetaFundamento(fundamento) : "Sin seleccionar"}
+              </dd>
             </div>
           </dl>
         </Card>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button aria-label="Paso anterior" disabled={stepIndex === 0} onClick={goToPreviousStep} variant="ghost">
+        <Button aria-label="Paso anterior" disabled={pasoIndex === 0} onClick={() => irAPaso(PASOS[Math.max(pasoIndex - 1, 0)].id)} variant="ghost">
           Anterior
         </Button>
-        <Button
-          aria-label={isConfirmationStep ? "Confirmar punto" : "Siguiente paso"}
-          disabled={!canAdvance || (isConfirmationStep && isConfirmed)}
-          onClick={goToNextStep}
-        >
-          {isConfirmationStep ? "Confirmar punto" : "Siguiente"}
-        </Button>
+        {mensaje && pasoIndex === PASOS.length - 1 ? (
+          <Button aria-label="Anotar otro punto" onClick={reiniciar} variant="surface">
+            Anotar otro punto
+          </Button>
+        ) : (
+          <Button
+            aria-label={pasoIndex === PASOS.length - 1 ? "Confirmar punto" : "Siguiente paso"}
+            disabled={!puedeAvanzar || confirmarPunto.isPending || (Boolean(mensaje) && pasoIndex === PASOS.length - 1)}
+            onClick={avanzar}
+          >
+            {pasoIndex === PASOS.length - 1 ? "Confirmar punto" : "Siguiente"}
+          </Button>
+        )}
       </div>
 
-      {isConfirmed ? (
-        <p aria-live="polite" className="text-sm font-semibold text-vt-success" role="status">
-          Punto confirmado localmente. La persistencia se implementará en una fase posterior.
-        </p>
-      ) : null}
+      <p
+        aria-atomic="true"
+        aria-live="polite"
+        className={`text-sm font-semibold ${error ? "text-vt-danger" : mensaje ? "text-vt-success" : "text-vt-muted"}`}
+        role="status"
+      >
+        {error || mensaje}
+      </p>
     </div>
   );
 }

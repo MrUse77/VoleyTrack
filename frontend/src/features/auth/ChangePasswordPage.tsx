@@ -1,14 +1,97 @@
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
+import { cambiarPassword } from "../../api/auth";
+import { navegarALogin } from "../../api/navegacion";
+import { extraerMensaje } from "../../api/types";
 import { BrandingPanel } from "./BrandingPanel";
 
 const fieldClassName =
-	"mt-2 block h-12 w-full rounded-lg border border-vt-border-2 bg-vt-surface px-4 text-sm text-vt-text outline-none placeholder:text-vt-muted-2 focus:border-vt-accent";
+	"mt-2 block h-12 w-full rounded-lg border border-vt-border-2 bg-vt-surface px-4 text-sm text-vt-text outline-none placeholder:text-vt-muted-2 focus:border-vt-accent aria-invalid:border-vt-danger";
 const labelClassName = "block text-sm font-bold leading-4 text-vt-label";
+const errorClassName = "mt-2 text-sm font-semibold text-vt-danger";
+
+type ErroresCambio = {
+	current?: string;
+	nueva?: string;
+	confirmacion?: string;
+};
+
+/**
+ * The client-side minimum before calling the password service: the current
+ * password is required, the new one meets the backend's own rule (Password: at
+ * least 8 characters) and the confirmation matches. The backend is
+ * authoritative — its 409 business messages ("La contraseña actual es
+ * incorrecta", "La contraseña nueva no coincide con la confirmación") and 400
+ * validation errors are announced in the form's message slot.
+ */
+function validarCambio(
+	currentPassword: string,
+	newPassword: string,
+	confirmPassword: string,
+): ErroresCambio {
+	const errores: ErroresCambio = {};
+
+	if (currentPassword === "") {
+		errores.current = "Ingresá tu contraseña actual";
+	}
+
+	if (newPassword.length < 8) {
+		errores.nueva = "La contraseña nueva debe tener al menos 8 caracteres";
+	}
+
+	if (confirmPassword !== newPassword) {
+		errores.confirmacion = "La contraseña nueva no coincide con la confirmación";
+	}
+
+	return errores;
+}
 
 export function ChangePasswordPage() {
 	const [currentPassword, setCurrentPassword] = useState("");
 	const [newPassword, setNewPassword] = useState("");
 	const [confirmPassword, setConfirmPassword] = useState("");
+	const [errores, setErrores] = useState<ErroresCambio>({});
+	const [errorDeSesion, setErrorDeSesion] = useState<string | null>(null);
+	const [enviando, setEnviando] = useState(false);
+
+	const manejarEnvio = async (event: FormEvent<HTMLFormElement>) => {
+		event.preventDefault();
+		const form = event.currentTarget;
+
+		const proximosErrores = validarCambio(currentPassword, newPassword, confirmPassword);
+		setErrores(proximosErrores);
+
+		const primerInvalido = proximosErrores.current
+			? "current-password"
+			: proximosErrores.nueva
+				? "new-password"
+				: proximosErrores.confirmacion
+					? "confirm-password"
+					: null;
+		if (primerInvalido) {
+			form.querySelector<HTMLElement>(`#${primerInvalido}`)?.focus();
+			return;
+		}
+
+		// 204 al confirmar: el backend invalidó el token actual, así que el
+		// servicio limpia la sesión local y el usuario vuelve a autenticarse.
+		setErrorDeSesion(null);
+		setEnviando(true);
+		try {
+			await cambiarPassword({
+				oldPassword: currentPassword,
+				newPassword,
+				newPassword2: confirmPassword,
+			});
+			await navegarALogin();
+		} catch (error) {
+			setErrorDeSesion(extraerMensaje(error, "No se pudo cambiar la contraseña."));
+		} finally {
+			setEnviando(false);
+		}
+	};
+
+	const errorDeCampo = (mensaje: string | undefined) =>
+		mensaje ? <p className={errorClassName} role="alert">{mensaje}</p> : null;
 
 	return (
 		/* Design: the pack draws this branding column only on its login screen
@@ -22,7 +105,10 @@ export function ChangePasswordPage() {
 			<section className="bg-vt-background">
 				<form
 					className="w-full px-6 py-12 sm:px-10 sm:py-16 lg:px-[20%] lg:py-[200px]"
-					onSubmit={(event) => event.preventDefault()}
+					noValidate
+					onSubmit={(event) => {
+						void manejarEnvio(event);
+					}}
 				>
 					<h1 className="m-0 max-w-[480px] text-[28px] font-black leading-10 text-vt-text sm:text-[32px]">
 						Cambiar Contraseña
@@ -36,6 +122,7 @@ export function ChangePasswordPage() {
 							Contraseña Actual
 						</label>
 						<input
+							aria-invalid={Boolean(errores.current) || undefined}
 							className={fieldClassName}
 							id="current-password"
 							name="currentPassword"
@@ -44,6 +131,7 @@ export function ChangePasswordPage() {
 							type="password"
 							value={currentPassword}
 						/>
+						{errorDeCampo(errores.current)}
 					</div>
 
 					<div className="mt-6 w-full max-w-[480px]">
@@ -51,6 +139,7 @@ export function ChangePasswordPage() {
 							Nueva Contraseña
 						</label>
 						<input
+							aria-invalid={Boolean(errores.nueva) || undefined}
 							className={fieldClassName}
 							id="new-password"
 							name="newPassword"
@@ -59,6 +148,7 @@ export function ChangePasswordPage() {
 							type="password"
 							value={newPassword}
 						/>
+						{errorDeCampo(errores.nueva)}
 					</div>
 
 					<div className="mt-6 w-full max-w-[480px]">
@@ -66,6 +156,7 @@ export function ChangePasswordPage() {
 							Confirmar Nueva Contraseña
 						</label>
 						<input
+							aria-invalid={Boolean(errores.confirmacion) || undefined}
 							className={fieldClassName}
 							id="confirm-password"
 							name="confirmPassword"
@@ -74,14 +165,21 @@ export function ChangePasswordPage() {
 							type="password"
 							value={confirmPassword}
 						/>
+						{errorDeCampo(errores.confirmacion)}
 					</div>
 
 					<button
-						className="mt-10 block h-12 w-full max-w-[480px] rounded-lg bg-vt-accent text-sm font-bold text-vt-background transition-colors hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
+						className="mt-10 block h-12 w-full max-w-[480px] rounded-lg bg-vt-accent text-sm font-bold text-vt-background transition-colors hover:brightness-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent disabled:cursor-not-allowed disabled:opacity-60"
+						disabled={enviando}
 						type="submit"
 					>
-						Cambiar Contraseña
+						{enviando ? "Cambiando contraseña…" : "Cambiar Contraseña"}
 					</button>
+					{errorDeSesion && (
+						<p className={`${errorClassName} max-w-[480px]`} role="alert">
+							{errorDeSesion}
+						</p>
+					)}
 					<button
 						className="mt-4 block h-12 w-full max-w-[480px] rounded-lg border border-vt-raised-border bg-transparent text-sm font-bold text-vt-text transition-colors hover:bg-vt-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-vt-accent"
 						type="button"

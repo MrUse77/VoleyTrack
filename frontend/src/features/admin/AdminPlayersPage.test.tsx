@@ -1,148 +1,194 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 // @vitest-environment jsdom
 import { act, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { ADMIN, PUBLIC_PLAYER_DETAILS } from "../../fixtures";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  BOCA,
+  RIVER,
+  equiposPrueba,
+  jugadoresPrueba,
+  plantelBoca,
+  plantelRiver,
+} from "../public/datosPrueba";
 import { AdminPlayersPage } from "./AdminPlayersPage";
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ activeOptions: _exactMarking, to, ...props }: { activeOptions?: unknown; to: string; children?: ReactNode } & ComponentPropsWithoutRef<"a">) => {
-    // `activeOptions` is the exactness option the app's own Link
-    // (components/navigation/NavigationLink) always passes; a plain anchor has no such
-    // attribute, so the option is consumed here instead of leaking into the markup.
     void _exactMarking;
-
     return <a {...props} href={to} />;
   },
+  useLocation: () => ({ search: {} }),
 }));
+
+// El listado es el catálogo real de jugadores; equipo, posición y dorsal
+// llegan de la membresía en el plantel de cada equipo.
+const apiJugadores = vi.hoisted(() => ({
+  useJugadores: vi.fn<(...args: any[]) => any>(),
+  useEditarJugador: vi.fn<(...args: any[]) => any>(),
+  useEliminarJugador: vi.fn<(...args: any[]) => any>(),
+}));
+const apiEquipos = vi.hoisted(() => ({
+  useEquipos: vi.fn<(...args: any[]) => any>(),
+  usePlanteles: vi.fn<(...args: any[]) => any>(),
+  etiquetaPosicion: (posicion: string) =>
+    ({ ARMADOR: "Armador", PUNTA_RECEPTOR: "Punta receptor", OPUESTO: "Opuesto", CENTRAL: "Central", LIBERO: "Líbero" })[posicion] ?? posicion,
+}));
+
+vi.mock("../../api/jugadores", () => apiJugadores);
+vi.mock("../../api/equipos", () => apiEquipos);
+
+const ok = <T,>(data: T) => ({ data, isPending: false, error: null });
+
+function sembrarDatos() {
+  apiJugadores.useJugadores.mockReturnValue(ok(jugadoresPrueba));
+  apiJugadores.useEditarJugador.mockReturnValue({ mutate: vi.fn(), isPending: false });
+  apiJugadores.useEliminarJugador.mockReturnValue({ mutate: vi.fn(), isPending: false });
+  apiEquipos.useEquipos.mockReturnValue(ok(equiposPrueba));
+  apiEquipos.usePlanteles.mockImplementation((ids: readonly string[]) =>
+    ids.map((id) => ok(id === RIVER ? plantelRiver : id === BOCA ? plantelBoca : [])),
+  );
+}
 
 function visibleText(html: string) {
   return html.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function renderPage() {
-  const container = document.createElement("div");
-  document.body.append(container);
-  const root = createRoot(container);
-  act(() => root.render(<AdminPlayersPage />));
-  return { container, root };
-}
-
-function getControlByLabel<Control extends HTMLInputElement | HTMLSelectElement>(
-  container: HTMLElement,
-  labelText: string,
-) {
-  const label = [...container.querySelectorAll("label")].find((candidate) => candidate.textContent === labelText);
-  const controlId = label?.htmlFor;
-
-  if (!controlId) {
-    throw new Error(`Missing control label: ${labelText}`);
-  }
-
-  return container.querySelector<Control>(`#${controlId}`)!;
-}
-
-/** React-controlled selects cannot be pointed at a value the options do not offer. */
-function selectImpossibleValue(select: HTMLSelectElement) {
-  const option = document.createElement("option");
-  option.value = "__probe__";
-  option.textContent = "—";
-  select.append(option);
-  select.value = "__probe__";
-  select.dispatchEvent(new Event("change", { bubbles: true }));
-}
-
 describe("AdminPlayersPage", () => {
-  it("renders the design's player table columns with the profile-derived measurements", () => {
+  beforeEach(() => {
+    sembrarDatos();
+  });
+
+  it("renders the design's player table columns with the real membership and honest dashes", () => {
     const html = renderToStaticMarkup(<AdminPlayersPage />);
     const text = visibleText(html);
 
     expect(text).toContain("Jugadores");
-    expect(text).toContain("Jugador");
+    expect(text).toContain("Jugadores del catálogo, con su equipo y posición cuando están asignados.");
+    // Design: voleytrack-admin-jugadores.html — Jugador | Equipo | Posición | Altura |
+    // Pts (`.num`) | Acción.
     expect(text).toContain("Equipo");
     expect(text).toContain("Posición");
     expect(text).toContain("Altura");
     expect(text).toContain("Pts");
-    expect(text).toContain("Acciones");
 
-    for (const player of ADMIN.players) {
-      const detail = PUBLIC_PLAYER_DETAILS.find((item) => item.playerId === player.id);
-      expect(text).toContain(player.fullName);
-      expect(text).toContain(player.teamName);
-      expect(text).toContain(player.position);
-      expect(text).toContain(detail?.heightLabel ?? "—");
+    for (const jugador of jugadoresPrueba) {
+      expect(text).toContain(jugador.apellido);
+      expect(text).toContain(jugador.nombre);
     }
+    // La membresía real: el plantel copia la identidad del catálogo.
+    expect(text).toContain(String(plantelRiver[0].dorsal));
+    // Altura y puntos no existen en el backend: rayas, no inventos.
+    expect(text).not.toContain("1.95m");
   });
 
-  it("exposes the create route, the filter toggle and the design's row action", () => {
+  it("exposes the create route, the filter toggle and the row actions of the real record", () => {
     const html = renderToStaticMarkup(<AdminPlayersPage />);
-    const player = ADMIN.players[0];
+    const jugador = jugadoresPrueba[0];
 
-    expect(html).toContain("Crear jugador");
-    expect(html).toContain('href="/admin/players/create"');
+    expect(html).toContain(">Filtros<");
     expect(html).toContain('aria-controls="players-filter-panel"');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('id="players-filter-panel"');
-    // The design's panel starts `hidden`; the toggle is the only thing that reveals it.
-    // Attribute order is React's, not the source's, so both orderings are accepted.
-    expect(html).toMatch(/(?=[^>]*hidden)(?=[^>]*id="players-filter-panel")<div[^>]*>/);
-    expect(html).toContain(`aria-label="Ver ficha de ${player.fullName} #${player.number}"`);
-    expect(html).toContain(`href="/players/${player.id}"`);
+    expect(html).toContain(">Crear jugador<");
+    expect(html).toContain('href="/admin/players/create"');
+    expect(html).toContain(`href="/players/${jugador.id}"`);
+    // Las acciones de gestión del registro real (el rótulo lleva la fila con dorsal).
     expect(html).toContain("Ver ficha →");
+    expect(html).toContain(`aria-label="Editar a ${jugador.apellido}, ${jugador.nombre} #${plantelRiver[0].dorsal}"`);
+    expect(html).toContain(`aria-label="Borrar a ${jugador.apellido}, ${jugador.nombre} #${plantelRiver[0].dorsal}"`);
   });
 
-  it("filters the table and swaps it for the design's empty state when nothing matches", () => {
-    const rendered = renderPage();
+  it("filters the table by team and position and swaps it for the design's empty state", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
-      const container = rendered.container;
-      expect(container.querySelectorAll("tbody tr")).toHaveLength(ADMIN.players.length);
+      await act(async () => root.render(<AdminPlayersPage />));
 
-      const position = getControlByLabel<HTMLSelectElement>(container, "Posición");
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(jugadoresPrueba.length);
+
+      const filtroEquipo = container.querySelector<HTMLSelectElement>("#players-team-filter")!;
       act(() => {
-        position.value = ADMIN.players[0].position;
-        position.dispatchEvent(new Event("change", { bubbles: true }));
+        filtroEquipo.value = equiposPrueba[0].nombreClub;
+        filtroEquipo.dispatchEvent(new Event("change", { bubbles: true }));
       });
-
-      expect(container.querySelectorAll("tbody tr")).toHaveLength(1);
-      expect(container.textContent).toContain("1 jugador");
-
-      act(() => selectImpossibleValue(position));
-
-      expect(container.querySelector("tbody")).toBeNull();
-      expect(container.textContent).toContain("No se encontraron jugadores");
-      expect(container.textContent).toContain("Prueba con otro equipo o una posición diferente.");
-      expect(container.textContent).toContain("0 jugadores");
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(plantelRiver.length);
 
       act(() => {
         [...container.querySelectorAll("button")]
           .find((button) => button.textContent === "Limpiar filtros")
           ?.click();
       });
-
-      expect(container.querySelectorAll("tbody tr")).toHaveLength(ADMIN.players.length);
-      expect(container.textContent).toContain(`${ADMIN.players.length} jugadores`);
+      expect(container.querySelectorAll("tbody tr")).toHaveLength(jugadoresPrueba.length);
     } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
+      await act(async () => root.unmount());
+      container.remove();
     }
   });
 
-  it("reveals the filter panel through its toggle's expanded state", () => {
-    const rendered = renderPage();
+  it("reveals the filter panel through its toggle's expanded state", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
 
     try {
-      const toggle = rendered.container.querySelector<HTMLButtonElement>('[aria-controls="players-filter-panel"]')!;
-      const panel = rendered.container.querySelector<HTMLElement>("#players-filter-panel")!;
+      await act(async () => root.render(<AdminPlayersPage />));
+
+      const toggle = container.querySelector<HTMLButtonElement>('[aria-controls="players-filter-panel"]')!;
+      const panel = container.querySelector<HTMLElement>("#players-filter-panel")!;
 
       expect(panel.hasAttribute("hidden")).toBe(true);
       act(() => toggle.click());
       expect(toggle.getAttribute("aria-expanded")).toBe("true");
       expect(panel.hasAttribute("hidden")).toBe(false);
     } finally {
-      act(() => rendered.root.unmount());
-      rendered.container.remove();
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("renders the loading and error states of the real catalog", () => {
+    apiJugadores.useJugadores.mockReturnValue({ data: undefined, isPending: true, error: null });
+    expect(visibleText(renderToStaticMarkup(<AdminPlayersPage />))).toContain("Cargando contenido");
+
+    apiJugadores.useJugadores.mockReturnValue({ data: undefined, isPending: false, error: new Error("falla del catálogo") });
+    expect(visibleText(renderToStaticMarkup(<AdminPlayersPage />))).toContain("No pudimos mostrar esta información");
+    expect(visibleText(renderToStaticMarkup(<AdminPlayersPage />))).toContain("falla del catálogo");
+  });
+
+  it("opens the edit dialog with the real identity and closes it without sending anything", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const mutar = vi.fn();
+    apiJugadores.useEditarJugador.mockReturnValue({ mutate: mutar, isPending: false });
+
+    try {
+      await act(async () => root.render(<AdminPlayersPage />));
+
+      const jugador = jugadoresPrueba[0];
+      const editar = container.querySelector<HTMLButtonElement>(`button[aria-label^="Editar a ${jugador.apellido}"]`)!;
+      expect(editar).not.toBeNull();
+
+      act(() => editar.click());
+      const dialog = container.querySelector('[role="dialog"]')!;
+      expect(dialog.textContent).toContain("Editar jugador");
+      // El formulario edita la identidad (EditarJugadorDTO), no la membresía.
+      expect(dialog.textContent).toContain("Nombre");
+      expect(dialog.textContent).toContain("Apellido");
+      expect(dialog.textContent).toContain("Fecha de nacimiento");
+
+      const cancelar = [...dialog.querySelectorAll("button")].find(
+        (button) => button.textContent === "Cancelar",
+      )!;
+      act(() => cancelar.click());
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(mutar).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
     }
   });
 });

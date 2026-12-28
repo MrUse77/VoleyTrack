@@ -9,12 +9,25 @@ VoleyTrack es un sistema  de seguimiento de partidos, torneos y estadísticas de
 - Registro y análisis estadístico de partidos
 - Seguimiento de partidos en tiempo real
 
-## Estado actual (2026-12-27)
+## Estado actual (2026-12-28)
 
-- Backend: Fase 0 cerrada (RF-1..RF-5): CRUD de equipos/jugadores/plantel con dorsal y posición por equipo (`miembro_plantel`); Fase 1 cerrada (RF-6, RF-7, RF-11): crear/listar/ver partidos, iniciar, anotar y registrar sustituciones por set con RN-05/RN-06; Fase 2 cerrada (RF-14): estadísticas en vivo por API (`GET /api/partidos/{id}/estadisticas`) y dentro del snapshot de pizarra WS (totales por equipo/jugador, desglose por set, eficacia de ataque; defensas diferidas #16 y `puntosJugados` en 0); Fase 3 cerrada (RF-15, RF-17, RF-18; RNF-03/RNF-04): Spring Security con JWT HS256 Bearer y contraseñas BCrypt, login/logout/cambio de contraseña (`/api/usuarios/*`), alta de planillero con clave temporal y cambio obligatorio, rutas de escritura protegidas por roles (GETs y WS `/ws/partidos/*` públicos) y bootstrap del primer admin por entorno; 401 tests verdes. RF-16/RF-19 (mails) fuera del MVP.
-- Frontend: UI implementada sobre fixtures, sin integración con la API todavía (Fase 4). Diseño canónico en `frontend/design/`.
+- Backend: Fase 0 cerrada (RF-1..RF-5): CRUD de equipos/jugadores/plantel con dorsal y posición por equipo (`miembro_plantel`); Fase 1 cerrada (RF-6, RF-7, RF-11): crear/listar/ver partidos, iniciar, anotar y registrar sustituciones por set con RN-05/RN-06; Fase 2 cerrada (RF-14): estadísticas en vivo por API (`GET /api/partidos/{id}/estadisticas`) y dentro del snapshot de pizarra WS (totales por equipo/jugador, desglose por set, eficacia de ataque; defensas diferidas #16 y `puntosJugados` en 0); Fase 3 cerrada (RF-15, RF-17, RF-18; RNF-03/RNF-04): Spring Security con JWT HS256 Bearer y contraseñas BCrypt, login/logout/cambio de contraseña (`/api/usuarios/*`), alta de planillero con clave temporal y cambio obligatorio, rutas de escritura protegidas por roles (GETs y WS `/ws/partidos/*` públicos) y bootstrap del primer admin por entorno; 401 tests verdes. Migraciones Flyway `V1`..`V6` (`V6__reconciliar_plantel.sql` reconcilia el drift de `V3` contra PostgreSQL real). RF-16/RF-19 (mails) fuera del MVP.
+- Frontend: Fase 4 cerrada — UI integrada con la API real, sin fixtures de runtime: capa `src/api` (axios + react-query), auth JWT en `sessionStorage`, guards admin/scoring, páginas públicas/admin/scoring contra la API y pizarra en vivo por WebSocket con reconexión y fallback REST; torneos ocultos del MVP (páginas post-MVP). Diseño canónico en `frontend/design/`.
 - Requisitos canónicos y estado por RF: `DocsAnalisis/DocsAnalisis/VoleyTrack.md`.
-- **Torneos: fuera del MVP** (las páginas de torneos del frontend son post-MVP).
+- **Torneos: fuera del MVP** (ocultos de navegación y rutas; las páginas de torneos del frontend son post-MVP).
+
+## Desarrollo
+
+```bash
+# Backend (requiere PostgreSQL, p. ej. `make db-up`)
+cd backend && make run          # API y WS en http://localhost:8080
+
+# Frontend
+cd frontend && pnpm dev         # Vite en http://localhost:5173, proxy /api y /ws → localhost:8080
+```
+
+- El primer admin se aprovisiona al arrancar con `APP_ADMIN_EMAIL`/`APP_ADMIN_PASSWORD` (ver `backend/ENVIRONMENT.md`).
+- El frontend usa por defecto `VITE_API_URL ?? "/api"` y `VITE_WS_URL ?? "/ws"`, que el proxy de Vite redirige al backend; para apuntar a otro origen, definí `VITE_API_URL` y `VITE_WS_URL` en un `.env` opcional (no hay `.env.example`: no se crean archivos `.env*` por policy).
 
 ## Limite
 
@@ -273,6 +286,7 @@ Se saltea con `git commit --no-verify` cuando hace falta.
 ### Tests
 
 ```bash
-cd backend && ./gradlew clean test   # JUnit 5 + AssertJ + Mockito sobre H2
-cd frontend && pnpm test             # Vitest
+cd backend && ./gradlew clean test   # JUnit 5 + AssertJ + Mockito sobre H2 — 401 tests
+cd frontend && pnpm test             # Vitest — 65 archivos / 501 tests
+cd frontend && pnpm lint && pnpm build
 ```
