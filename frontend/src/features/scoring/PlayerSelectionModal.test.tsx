@@ -100,6 +100,22 @@ describe("PlayerSelectionModal", () => {
     act(() => root.unmount());
     container.remove();
   });
+
+  it("filtra jugadores inactivos del plantel", () => {
+    const props = propsBase();
+    const html = renderToStaticMarkup(
+      <PlayerSelectionModal
+        {...props}
+        jugadores={[
+          ...plantel,
+          { id: "j4", nombre: "Sofía", apellido: "Inactiva", fechaNacimiento: "1998-01-01", posicion: "OPUESTO", dorsal: 20, activo: false },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("Camila Sosa");
+    expect(html).not.toContain("Sofía Inactiva");
+  });
 });
 
 function renderModal() {

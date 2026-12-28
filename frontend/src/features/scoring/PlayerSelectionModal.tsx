@@ -36,6 +36,10 @@ export function PlayerSelectionModal({
   onSeleccionar,
   onQuitar,
 }: PlayerSelectionModalProps) {
+  const jugadoresActivos = useMemo(
+    () => jugadores.filter((jugador) => jugador.activo),
+    [jugadores],
+  );
   const jugadorActual = useMemo(
     () => (posicion === null ? undefined : asignados[posicion]),
     [asignados, posicion],
@@ -57,7 +61,7 @@ export function PlayerSelectionModal({
         editarla.
       </p>
       <div aria-label={`Jugadores disponibles de ${equipoNombre}`} className="grid gap-2" role="group">
-        {jugadores.map((jugador) => {
+        {jugadoresActivos.map((jugador) => {
           const posicionOcupada = Object.entries(asignados).find(
             ([posicionAsignada, jugadorId]) =>
               jugadorId === jugador.id && Number(posicionAsignada) !== posicion,

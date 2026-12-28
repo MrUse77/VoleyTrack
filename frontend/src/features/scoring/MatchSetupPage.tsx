@@ -28,7 +28,8 @@ import { PlayerSelectionModal } from "./PlayerSelectionModal";
  * en curso. Cada bloque de esta pantalla es un tramo del servicio:
  *
  * 1. **Set**: se crea con el alta de set y su identificador queda en la propia
- *    URL (`?set=`) para que recargar la página no pierda el trabajo.
+ *    URL (`?set=`) para no perder el set creado al recargar; las alineaciones y
+ *    el saque inicial deben confirmarse nuevamente si se recarga la página.
  * 2. **Alineaciones**: seis titulares por equipo, elegidos del plantel real,
  *    con una única posición de cancha por jugador; se guardan por equipo.
  * 3. **Saque inicial**: se registra el equipo que arranca sacando.
@@ -152,6 +153,7 @@ export function MatchSetupPage() {
       return { ...actual, [objetivo.equipoId]: delEquipo };
     });
     setAlineacionesGuardadas((actual) => ({ ...actual, [objetivo.equipoId]: false }));
+    setSaqueGuardado(false);
     setObjetivo(null);
   };
 
@@ -350,7 +352,7 @@ export function MatchSetupPage() {
               {setCreado
                 ? `Set ${setCreado.numeroSet}${setCreado.esTieBreak ? " (tie-break)" : ""} con límite de ${setCreado.limitePuntos} puntos.`
                 : setId
-                  ? "Set activo listo: continuá con las alineaciones."
+                  ? "Set activo en la URL: si recargaste la página, volvé a cargar y guardar las alineaciones y el saque inicial antes de iniciar."
                   : estado === "EN_CURSO"
                     ? "Creá el set siguiente para continuar la anotación."
                     : "Creá el primer set del partido."}

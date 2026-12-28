@@ -15,6 +15,7 @@ const datos = vi.hoisted(() => ({
   opciones: new Map<string, Record<string, unknown>>() as Map<string, Record<string, unknown>>,
   plantel: new Map<string, Record<string, unknown>[]>() as Map<string, Record<string, unknown>[]>,
   sustitucion: { mutateAsync: vi.fn(), isPending: false },
+  usePlantelSpy: vi.fn(),
 }));
 
 vi.mock("../../api/pizarra", () => ({
@@ -31,11 +32,14 @@ vi.mock("../../api/scoring", () => ({
 }));
 
 vi.mock("../../api/equipos", () => ({
-  usePlantel: (equipoId: string | undefined) => ({
-    data: equipoId ? datos.plantel.get(equipoId) ?? [] : [],
-    isPending: false,
-    error: null,
-  }),
+  usePlantel: (equipoId: string | undefined) => {
+    datos.usePlantelSpy(equipoId);
+    return {
+      data: equipoId ? datos.plantel.get(equipoId) ?? [] : [],
+      isPending: false,
+      error: null,
+    };
+  },
   etiquetaPosicion: (posicion: string) =>
     ({ ARMADOR: "Armador", CENTRAL: "Central", LIBERO: "Líbero", OPUESTO: "Opuesto" })[posicion] ??
     posicion,
@@ -162,6 +166,7 @@ function renderPage() {
 describe("ScoringConsolePage", () => {
   beforeEach(() => {
     navigate.mockReset();
+    datos.usePlantelSpy.mockReset();
     siembra();
   });
 
@@ -387,5 +392,80 @@ describe("ScoringConsolePage", () => {
     const htmlCerrado = renderToStaticMarkup(<ScoringConsolePage />);
     expect(htmlCerrado).toContain("Partido finalizado");
     expect(htmlCerrado).toContain("Ver resumen");
+  });
+
+  it("prioriza pizarra.setActual.setId sobre un ?set= viejo en la URL", () => {
+    enrutado.search = { set: "s1" };
+    datos.enVivo = {
+      pizarra: {
+        ...pizarraCompleta,
+        setActual: { ...pizarraCompleta.setActual, setId: "s4" },
+      },
+      estadoConexion: "en_vivo",
+      ultimoEvento: null,
+    };
+    const { container, root } = renderPage();
+    try {
+      const local = container.querySelector<HTMLAnchorElement>(
+        'a[aria-label="Anotar punto para Rosario Central Vóley"]',
+      );
+      expect(local?.getAttribute("href")).toBe(
+        "/admin/matches/p1/point-entry?set=s4&equipo=e1",
+      );
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("muestra carga en vez de pantalla en blanco si WS abrió antes de recibir ESTADO_INICIAL", () => {
+    datos.enVivo = { pizarra: null, estadoConexion: "en_vivo", ultimoEvento: null };
+    const html = renderToStaticMarkup(<ScoringConsolePage />);
+
+    expect(html).toContain("Cargando contenido");
+  });
+
+  it("no consulta plantel mientras el modal de sustitución está cerrado y resetea su estado al reabrir", async () => {
+    datos.sustitucion.mutateAsync.mockResolvedValue({
+      id: "su1",
+      tipo: "REGULAR",
+      cambiosRestantes: 4,
+    });
+    const { container, root } = renderPage();
+    try {
+      expect(datos.usePlantelSpy).not.toHaveBeenCalled();
+
+      enrutado.search = { set: "s3", modal: "substitution" };
+      act(() => root.render(<ScoringConsolePage />));
+      expect(datos.usePlantelSpy).toHaveBeenCalledWith("e1");
+
+      act(() => {
+        const sale = container.querySelector<HTMLSelectElement>("#substitution-leaving-player");
+        const entra = container.querySelector<HTMLSelectElement>("#substitution-entering-player");
+        if (sale) {
+          sale.value = "jl1";
+          sale.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        if (entra) {
+          entra.value = "jl3";
+          entra.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      });
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="confirmar-sustitucion"]')?.click();
+      });
+      expect(container.querySelector('[role="dialog"] [role="status"]')?.textContent).toContain(
+        "Cambios restantes",
+      );
+
+      enrutado.search = { set: "s3" };
+      act(() => root.render(<ScoringConsolePage />));
+      enrutado.search = { set: "s3", modal: "substitution" };
+      act(() => root.render(<ScoringConsolePage />));
+      expect(container.querySelector('[role="dialog"] [role="status"]')?.textContent).toBe("");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
   });
 });

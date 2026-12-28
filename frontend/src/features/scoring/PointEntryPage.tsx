@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useLocation, useNavigate, useParams } from "@tanstack/react-router";
-import { useEquiposPartido } from "../../api/partidos";
+import { useEquiposPartido, usePizarra } from "../../api/partidos";
 import {
   esFundamentoValido,
   etiquetaFundamento,
@@ -42,7 +42,13 @@ export function PointEntryPage() {
   const navigate = useNavigate({ from: "/admin/matches/$id/point-entry" });
   const { id } = useParams({ strict: false }) as { id: string };
 
-  const setId = typeof location.search.set === "string" ? location.search.set : "";
+  const setIdDesdeUrl = typeof location.search.set === "string" ? location.search.set : "";
+  const pizarraConsulta = usePizarra(id) as Consulta;
+  const setId =
+    (pizarraConsulta.data as { setActual?: { setId?: string } | null } | undefined)?.setActual
+      ?.setId ||
+    setIdDesdeUrl ||
+    "";
 
   const equiposConsulta = useEquiposPartido(id) as Consulta;
   const equipos = equiposConsulta.data as
@@ -90,6 +96,8 @@ export function PointEntryPage() {
           : equipoId !== "" && jugadorId !== "" && fundamento !== "";
 
   const irAPaso = (pasoId: PasoId) => {
+    setMensaje("");
+    setError("");
     setPasoIndex(PASOS.findIndex((item) => item.id === pasoId));
     navigate({ search: (previous) => ({ ...previous, step: pasoId }) });
   };
@@ -99,10 +107,11 @@ export function PointEntryPage() {
       setJugadorId("");
       setFundamento("");
       setMensaje("");
+      setError("");
     }
     setEquipoId(nuevoEquipoId);
     setPasoIndex(1);
-    navigate({ search: (previous) => ({ ...previous, step: PASOS[1].id }) });
+    navigate({ search: (previous) => ({ ...previous, equipo: nuevoEquipoId, step: PASOS[1].id }) });
   };
 
   const avanzar = async () => {
@@ -133,6 +142,18 @@ export function PointEntryPage() {
   };
 
   if (!setId) {
+    if (pizarraConsulta.isPending) {
+      return (
+        <div className="space-y-6">
+          <PageHeader
+            description="El registro de puntos necesita el set activo que deja la preparación."
+            eyebrow="Planillero"
+            title="Anotar punto"
+          />
+          <LoadingState />
+        </div>
+      );
+    }
     return (
       <div className="space-y-6">
         <PageHeader
@@ -292,7 +313,11 @@ export function PointEntryPage() {
                         : "border-vt-border bg-vt-surface text-vt-text hover:border-vt-accent"
                     }`}
                     key={jugador.id}
-                    onClick={() => setJugadorId(jugador.id)}
+                    onClick={() => {
+                      setJugadorId(jugador.id);
+                      setMensaje("");
+                      setError("");
+                    }}
                     type="button"
                   >
                     <span>
@@ -326,7 +351,11 @@ export function PointEntryPage() {
                     : "border-vt-border bg-vt-surface text-vt-text hover:border-vt-accent"
                 }`}
                 key={nombre}
-                onClick={() => setFundamento(nombre as Fundamento)}
+                onClick={() => {
+                  setFundamento(nombre as Fundamento);
+                  setMensaje("");
+                  setError("");
+                }}
                 type="button"
               >
                 {etiquetaFundamento(nombre)}
@@ -364,9 +393,14 @@ export function PointEntryPage() {
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button aria-label="Paso anterior" disabled={pasoIndex === 0} onClick={() => irAPaso(PASOS[Math.max(pasoIndex - 1, 0)].id)} variant="ghost">
-          Anterior
-        </Button>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button aria-label="Paso anterior" disabled={pasoIndex === 0} onClick={() => irAPaso(PASOS[Math.max(pasoIndex - 1, 0)].id)} variant="ghost">
+            Anterior
+          </Button>
+          <Link className={buttonClasses("ghost")} search={{ set: setId }} to={`/admin/matches/${id}/scoring`}>
+            Volver a la planilla
+          </Link>
+        </div>
         {mensaje && pasoIndex === PASOS.length - 1 ? (
           <Button aria-label="Anotar otro punto" onClick={reiniciar} variant="surface">
             Anotar otro punto

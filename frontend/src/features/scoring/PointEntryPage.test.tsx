@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const datos = vi.hoisted(() => ({
   equipos: undefined as Record<string, unknown> | undefined,
   errorEquipos: null as unknown,
+  pizarra: undefined as Record<string, unknown> | undefined,
   opciones: undefined as Record<string, unknown> | undefined,
   confirmar: { mutateAsync: vi.fn(), isPending: false },
 }));
@@ -18,6 +19,11 @@ vi.mock("../../api/partidos", () => ({
     data: datos.equipos,
     isPending: false,
     error: datos.errorEquipos,
+  }),
+  usePizarra: () => ({
+    data: datos.pizarra,
+    isPending: false,
+    error: null,
   }),
 }));
 
@@ -79,6 +85,7 @@ const opcionesSet = {
 function siembra() {
   datos.equipos = equiposPartido;
   datos.errorEquipos = null;
+  datos.pizarra = undefined;
   datos.opciones = opcionesSet;
   datos.confirmar.mutateAsync.mockReset();
   datos.confirmar.mutateAsync.mockResolvedValue({ mensaje: "Punto registrado" });
@@ -271,5 +278,65 @@ describe("PointEntryPage", () => {
 
     expect(html).toContain("No se pudo cargar el partido");
     expect(html).toContain("Partido inexistente");
+  });
+
+  it("usa pizarra.setActual.setId como respaldo y prioriza sobre ?set= viejo", () => {
+    enrutado.search = {};
+    datos.pizarra = { setActual: { setId: "s4" } };
+    const html = renderToStaticMarkup(<PointEntryPage />);
+
+    expect(html).not.toContain("Sin set activo");
+    expect(html).toContain("Paso 1 de 4");
+  });
+
+  it("limpia el mensaje al volver atrás y editar fundamento para permitir confirmar otro punto", async () => {
+    enrutado.search = { set: "s3", equipo: "e1", step: "point-step-confirm" };
+    const { container, root } = renderPage();
+    try {
+      const anterior = () =>
+        [...container.querySelectorAll("button")].find((b) => b.textContent === "Anterior");
+      const siguiente = () =>
+        [...container.querySelectorAll("button")].find((b) => b.textContent === "Siguiente");
+      const confirmar = () =>
+        [...container.querySelectorAll("button")].find((b) => b.textContent === "Confirmar punto");
+
+      act(() => anterior()?.click());
+      act(() => anterior()?.click());
+      act(() => container.querySelector<HTMLButtonElement>('button[aria-label="Seleccionar Camila Sosa"]')?.click());
+      act(() => siguiente()?.click());
+      act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "Ataque")?.click());
+      act(() => siguiente()?.click());
+      await act(async () => { confirmar()?.click(); });
+      expect(container.textContent).toContain("Punto registrado");
+
+      act(() => anterior()?.click());
+      act(() => [...container.querySelectorAll("button")].find((b) => b.textContent === "Bloqueo")?.click());
+      act(() => siguiente()?.click());
+      expect(confirmar()).toBeDefined();
+      expect(confirmar()?.disabled).toBe(false);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("sincroniza el equipo en la URL al elegirlo y ofrece volver a la planilla", () => {
+    const { container, root } = renderPage();
+    try {
+      const volver = [...container.querySelectorAll("a")].find((a) =>
+        a.textContent?.includes("Volver a la planilla"),
+      );
+      expect(volver?.getAttribute("href")).toBe("/admin/matches/p1/scoring");
+
+      act(() =>
+        container.querySelector<HTMLButtonElement>('button[aria-label="Seleccionar Rosario Central Vóley"]')?.click(),
+      );
+      expect(navigate).toHaveBeenCalledTimes(1);
+      const updater = navigate.mock.calls[0][0].search as (prev: Record<string, unknown>) => Record<string, unknown>;
+      expect(updater({ set: "s3" })).toEqual({ set: "s3", equipo: "e1", step: "point-step-action" });
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
   });
 });

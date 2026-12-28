@@ -19,6 +19,7 @@ export type SetActualDTO = {
   limitePuntos: number;
   puntosLocal: number;
   puntosVisitante: number;
+  setId?: string;
 };
 
 export type EventoPizarraDTO = {
