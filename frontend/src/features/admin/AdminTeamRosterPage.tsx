@@ -2,7 +2,7 @@ import { useParams } from "@tanstack/react-router";
 import { Card } from "../../components/primitives/Card";
 import { DataTable, type DataTableColumn } from "../../components/primitives/DataTable";
 import { EmptyState } from "../../components/primitives/EmptyState";
-import { PUBLIC_PLAYER_DETAILS } from "../../fixtures";
+import { PUBLIC_PLAYERS, PUBLIC_PLAYER_DETAILS } from "../../fixtures";
 import { teamRosterRows, type TeamJourneyContext } from "../public/TeamJourney";
 import { AdminTeamNotFound } from "./AdminTeamNotFound";
 import { AdminTeamShell } from "./AdminTeamShell";
@@ -30,7 +30,19 @@ type AdminRosterRow = Readonly<{
 }>;
 
 function adminRosterRows(context: TeamJourneyContext): readonly AdminRosterRow[] {
-  return teamRosterRows(context).map(({ player }) => ({
+  // El equipo sin proyección propia lista a sus jugadores por identidad
+  // pública: la resolución de nombres vive en el lado admin (los datos reales
+  // del plantel los entrega la capa de datos en las pantallas públicas).
+  const filas = context.detail
+    ? teamRosterRows(context)
+    : context.team.rosterPlayerIds.flatMap((playerId) => {
+        const player = PUBLIC_PLAYERS.find((item) => item.id === playerId);
+        return player
+          ? [{ player: { ...player, detailId: player.id } }]
+          : [];
+      });
+
+  return filas.map(({ player }) => ({
     id: player.id,
     fullName: player.fullName,
     position: player.position,
@@ -55,7 +67,6 @@ export function AdminTeamRosterPage() {
   if (!context) return <AdminTeamNotFound />;
 
   const rows = adminRosterRows(context);
-
   return (
     <AdminTeamShell activeTab="roster" context={context}>
       <Card padded={false}>

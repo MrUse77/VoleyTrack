@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 // @vitest-environment jsdom
 
 import type { AnchorHTMLAttributes, ReactNode } from "react";
@@ -5,7 +6,15 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PUBLIC_MATCHES, PUBLIC_TOURNAMENTS, type MatchFixture } from "../../fixtures";
+import {
+  BOCA,
+  partidoEnCurso,
+  partidoFinalizado,
+  partidoProximoFuturo2,
+  partidoProximoHoy,
+  partidosPrueba,
+  UPCN,
+} from "./datosPrueba";
 import { MatchesPage } from "./MatchesPage";
 
 let search: Record<string, string> = {};
@@ -24,15 +33,15 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => navigate,
 }));
 
+// El listado viene de la capa de datos (GET del listado de partidos completo);
+// las ventanas de la fila de píldoras se resuelven en el cliente.
+const apiPartidos = vi.hoisted(() => ({ usePartidos: vi.fn<(...args: any[]) => any>() }));
+
+vi.mock("../../api/partidos", () => apiPartidos);
+
 function renderMatches(status?: string) {
   search = status ? { status } : {};
   return renderToStaticMarkup(<MatchesPage />);
-}
-
-function findCard(container: HTMLElement, match: MatchFixture) {
-  return Array.from(container.querySelectorAll<HTMLAnchorElement>('[data-testid="public-match-card"]'))
-    .find((card) => card.textContent?.includes(match.homeTeamName)
-      && card.textContent.includes(match.awayTeamName));
 }
 
 describe("public matches", () => {
@@ -42,6 +51,7 @@ describe("public matches", () => {
   beforeEach(() => {
     search = {};
     navigate.mockReset();
+    apiPartidos.usePartidos.mockReturnValue({ data: partidosPrueba, isPending: false, error: null });
     container = document.createElement("div");
     document.body.appendChild(container);
     (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,25 +74,17 @@ describe("public matches", () => {
   }
 
   /**
-   * The previous version of this screen was an app-only master-detail browser with a status
-   * summary block of four KPI cards, a scrollable calendar list of selectable rows and a
-   * side detail panel. The design has none of those three regions
-   * (frontend/design/html/voleytrack-partidos.html): it is a page head, a pill filter group
-   * and a card grid of matches, so those structural assertions were replaced rather than
-   * relaxed, and the selection/`aria-pressed` assertions below moved onto the filter pills
-   * and the card links the design actually defines.
+   * La pantalla es la del diseño (frontend/design/html/voleytrack-partidos.html): page
+   * head, fila de píldoras, panel de filtros y grilla de cards con los datos reales del
+   * listado de partidos.
    */
-  it("renders the design's page head, filter group and one card per fixture match", () => {
+  it("renders the design's page head, filter group and one card per listed match", () => {
     renderInteractive();
 
     expect(container.querySelector("h1")?.textContent).toBe("Partidos");
     expect(container.textContent).toContain("Filtros, estados y acceso a detalle en vivo.");
     expect(container.querySelector('[role="group"][aria-label="Filtrar partidos por estado"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="matches-master-detail"]')).toBeNull();
-    expect(container.querySelector('[data-testid="matches-status-summary"]')).toBeNull();
-    expect(container.querySelectorAll('[data-testid="public-match-card"]')).toHaveLength(
-      Object.values(PUBLIC_MATCHES).flat().length,
-    );
+    expect(container.querySelectorAll('[data-testid="public-match-card"]')).toHaveLength(partidosPrueba.length);
     expect(container.querySelector('[data-testid="matches-grid"]')?.tagName.toLowerCase()).toBe("ul");
   });
 
@@ -118,19 +120,11 @@ describe("public matches", () => {
     expect(active[0]?.textContent).toBe("En vivo");
   });
 
-  /**
-   * The design's panel (frontend/design/html/voleytrack-partidos.html:45-58): a `Filtros`
-   * toggle in the page head whose `aria-expanded` exposes the state and whose
-   * `aria-controls` names the panel, over a panel that holds labelled `<select>`s. These
-   * tests measure the toggle's state, the panel's presence and the effect of actually
-   * applying a filter, which is what the pill-only screen could not show.
-   */
   it("opens the design's panel from a keyboard-operable toggle that exposes its state", () => {
     renderInteractive();
     const toggle = container.querySelector<HTMLButtonElement>('[aria-controls="matches-filter-panel"]');
     const panel = container.querySelector<HTMLElement>("#matches-filter-panel");
 
-    // A real button, so Enter/Space operate it and it is in the tab order.
     expect(toggle?.tagName.toLowerCase()).toBe("button");
     expect(toggle?.getAttribute("type")).toBe("button");
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
@@ -147,35 +141,30 @@ describe("public matches", () => {
     expect(panel?.hasAttribute("hidden")).toBe(true);
   });
 
-  it("labels every control in the panel and omits the design's third dimension", () => {
+  it("labels the panel's remaining dimension and omits the ones the MVP does not carry", () => {
     renderInteractive();
-    const tournamentSelect = container.querySelector<HTMLSelectElement>("#matches-tournament-filter");
     const teamSelect = container.querySelector<HTMLSelectElement>("#matches-team-filter");
 
-    expect(container.querySelector('label[for="matches-tournament-filter"]')?.textContent).toBe("Torneo");
     expect(container.querySelector('label[for="matches-team-filter"]')?.textContent).toBe("Equipo");
-    expect(tournamentSelect?.tagName.toLowerCase()).toBe("select");
     expect(teamSelect?.tagName.toLowerCase()).toBe("select");
-
-    // The design's `Estado` select is deliberately absent: the app's single status dimension
-    // is the pill row, and two controls for one value would be a second source of truth.
+    // Torneos fuera del MVP: sin select de torneo, y el estado sigue siendo
+    // solo la fila de píldoras.
+    expect(container.querySelector("#matches-tournament-filter")).toBeNull();
     expect(container.querySelector("#matches-status-filter")).toBeNull();
   });
 
-  it("filters the grid by the panel's tournament dimension and reports the new count", () => {
+  it("filters the grid by the panel's team dimension and reports the new count", () => {
     renderInteractive();
-    const everyMatch = Object.values(PUBLIC_MATCHES).flat();
-    const tournament = PUBLIC_MATCHES.live[0].tournamentId;
-    const expected = everyMatch.filter((match) => match.tournamentId === tournament);
+    const expected = partidosPrueba.filter(
+      (partido) => partido.equipoLocalId === BOCA || partido.equipoVisitanteId === BOCA,
+    );
 
-    // The fixture must make the assertion meaningful: a filter that matches everything or
-    // nothing would pass without filtering.
     expect(expected.length).toBeGreaterThan(0);
-    expect(expected.length).toBeLessThan(everyMatch.length);
+    expect(expected.length).toBeLessThan(partidosPrueba.length);
 
-    const select = container.querySelector<HTMLSelectElement>("#matches-tournament-filter");
+    const select = container.querySelector<HTMLSelectElement>("#matches-team-filter");
     act(() => {
-      select!.value = tournament;
+      select!.value = BOCA;
       select!.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
@@ -186,9 +175,9 @@ describe("public matches", () => {
 
   it("returns the pill row and the panel to their defaults from Limpiar filtros", () => {
     renderInteractive("live");
-    const select = container.querySelector<HTMLSelectElement>("#matches-tournament-filter");
+    const select = container.querySelector<HTMLSelectElement>("#matches-team-filter");
     act(() => {
-      select!.value = PUBLIC_MATCHES.live[0].tournamentId;
+      select!.value = UPCN;
       select!.dispatchEvent(new Event("change", { bubbles: true }));
     });
 
@@ -224,9 +213,6 @@ describe("public matches", () => {
     const group = container.querySelector<HTMLElement>('[aria-label="Filtrar partidos por estado"]');
     const pills = Array.from(group?.querySelectorAll<HTMLButtonElement>("button") ?? []);
 
-    // The design's `.filter` pills are a single-choice window (voleytrack-partidos.html,
-    // `selectMatchTime`), so the active pill stays selected and the reset is the first pill,
-    // rather than the old summary cards' toggle-back-to-all behaviour.
     act(() => pills[0]?.click());
 
     expect(navigate).toHaveBeenCalledOnce();
@@ -239,52 +225,48 @@ describe("public matches", () => {
     expect(navigation.search({ status: "live" })).toEqual({ status: "all" });
   });
 
-  it("carries teams, competition, venue, time and a state pill on every card", () => {
+  it("carries teams, date, state word and a state pill on every card", () => {
     renderInteractive("live");
-    const match = PUBLIC_MATCHES.live[0];
-    const card = findCard(container, match);
+    const card = Array.from(container.querySelectorAll<HTMLAnchorElement>('[data-testid="public-match-card"]'))
+      .find((element) => element.textContent?.includes(partidoEnCurso.equipoLocalNombre));
 
-    expect(card?.textContent).toContain(match.homeTeamName);
-    expect(card?.textContent).toContain(match.awayTeamName);
-    expect(card?.textContent).toContain(match.venue);
-    expect(card?.textContent).toContain(match.scheduledLabel);
-    expect(card?.textContent).toContain(
-      PUBLIC_TOURNAMENTS.all.find((tournament) => tournament.id === match.tournamentId)?.name ?? "",
-    );
+    expect(card?.textContent).toContain(partidoEnCurso.equipoLocalNombre);
+    expect(card?.textContent).toContain(partidoEnCurso.equipoVisitanteNombre);
     expect(card?.querySelector("[data-status]")?.getAttribute("data-status")).toBe("envivo");
     expect(card?.textContent).toContain("Local");
     expect(card?.textContent).toContain("Visitante");
   });
 
-  it("renders the design's state pill vocabulary for every fixture status", () => {
+  it("renders the design's state pill vocabulary for every listed status", () => {
     renderInteractive();
     const pills = Array.from(container.querySelectorAll("[data-status]"))
       .map((pill) => pill.getAttribute("data-status"));
 
-    // The design's set is programado / en vivo / finalizado, so the fixture's four statuses
-    // collapse onto it: both scheduled states are "programado".
     expect(new Set(pills)).toEqual(new Set(["programado", "envivo", "finalizado"]));
-    expect(pills).toHaveLength(Object.values(PUBLIC_MATCHES).flat().length);
+    expect(pills).toHaveLength(partidosPrueba.length);
   });
 
   it("links every card to its own live detail", () => {
-    const html = renderMatches("upcoming");
+    const html = renderMatches();
 
-    for (const match of PUBLIC_MATCHES.upcoming) {
-      expect(html).toContain(`href="/matches/${match.id}/live"`);
+    for (const partido of partidosPrueba) {
+      expect(html).toContain(`href="/matches/${partido.id}/live"`);
     }
   });
 
   it("reports the design's result count for the active filter", () => {
     renderInteractive("upcoming");
+    const proximos = partidosPrueba.filter(
+      (partido) => partido.estado === "PROGRAMADO" && new Date(partido.fechaHora) > new Date(new Date().setHours(23, 59, 59, 999)),
+    );
     expect(container.querySelector('[data-testid="matches-results-count"]')?.textContent)
-      .toBe(`${PUBLIC_MATCHES.upcoming.length} partidos`);
+      .toBe(`${proximos.length} partidos`);
 
     act(() => root?.unmount());
     root = undefined;
     renderInteractive("finished");
     expect(container.querySelector('[data-testid="matches-results-count"]')?.textContent)
-      .toBe(`${PUBLIC_MATCHES.finished.length} partido`);
+      .toBe("1 partido");
   });
 
   it("shows the design's honest no-score em dash instead of a 0-0", () => {
@@ -296,24 +278,34 @@ describe("public matches", () => {
   });
 
   it.each([
-    ["live", PUBLIC_MATCHES.live[0]],
-    ["today", PUBLIC_MATCHES.today[0]],
-    ["upcoming", PUBLIC_MATCHES.upcoming[0]],
-    ["finished", PUBLIC_MATCHES.finished[0]],
-  ] as const)("initializes the %s deep link with its own card and route", (status, match) => {
+    ["live", partidoEnCurso],
+    ["today", partidoProximoHoy],
+    ["upcoming", partidoProximoFuturo2],
+    ["finished", partidoFinalizado],
+  ] as const)("initializes the %s deep link with its own card and route", (status, partido) => {
     const html = renderMatches(status);
 
-    expect(html).toContain(match.homeTeamName);
-    expect(html).toContain(match.awayTeamName);
-    expect(html).toContain(match.scheduledLabel);
-    expect(html).toContain(`href="/matches/${match.id}/live"`);
+    expect(html).toContain(partido.equipoLocalNombre);
+    expect(html).toContain(partido.equipoVisitanteNombre);
+    expect(html).toContain(`href="/matches/${partido.id}/live"`);
   });
 
-  // The design's `.match-empty` region ("No hay partidos que coincidan") is rendered by this
-  // screen but is not reachable through the fixture set: every filter value resolves to at
-  // least one match, and the app-wide `state=empty` override replaces the whole screen
-  // before that branch runs. It stays implemented for the fixtures the screen will grow,
-  // and the override is asserted below.
+  it("renders loading and error states from the data layer", () => {
+    apiPartidos.usePartidos.mockReturnValue({ data: undefined, isPending: true, error: null });
+    expect(renderMatches()).toContain("Cargando contenido");
+
+    apiPartidos.usePartidos.mockReturnValue({ data: undefined, isPending: false, error: new Error("El listado falló") });
+    expect(renderMatches()).toContain("El listado falló");
+  });
+
+  it("renders the empty state when a filter matches nothing", () => {
+    apiPartidos.usePartidos.mockReturnValue({ data: [], isPending: false, error: null });
+    const html = renderMatches();
+
+    expect(html).toContain("No hay partidos que coincidan");
+    expect(html).not.toContain('data-testid="matches-grid"');
+  });
+
   it("renders the explicit empty state override without match content", () => {
     search = { state: "empty" };
     const html = renderToStaticMarkup(<MatchesPage />);

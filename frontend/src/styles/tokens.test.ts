@@ -336,21 +336,18 @@ describe("design tokens", () => {
     expect(playerDetail).not.toContain("text-white");
     expect(playerDetail).not.toContain("bg-slate-900");
     expect(playerDetail).not.toContain("text-slate-200");
-    // The screen's four remaining non-panel tones are the vendored design's own: `--blue` and
-    // `--success` for the recent-match result rules, and (since the owner's decision) the
-    // `--accent` that the design's `.stat-bar` declares for BOTH halves of every row
-    // (voleytrack-admin.css:300-305). `bg-vt-blue` is gone from this screen on purpose: the
-    // `block` bar tone it painted was one of the four per-stat colours the decision removed.
+    // The screen's remaining non-panel tones are the vendored design's own. `bg-vt-blue` is
+    // gone from this screen on purpose: the `block` bar tone it painted was one of the four
+    // per-stat colours the decision removed.
     expect(playerDetail).not.toContain("bg-vt-blue");
+    // F4-3: the ficha now lists the real memberships, and each membership row carries the
+    // member's own `activo` flag as a `--success` dot (real data, no tone map).
     expect(playerDetail).toContain("bg-vt-success");
 
-    // The owner's decision, pinned as a behaviour instead of as prose: every stat row carries
-    // the design accent on its fill AND on its value ink, and the per-stat tone map that used to
-    // sit between them is gone (a map that returns one value for all five keys implies the tones
-    // still mean something). The rendered values are measured by the harness probe
-    // (tools/screenshot.mjs `probes.statBars`, all five rows `matchesDesign`).
-    expect(playerDetail).toContain('className="block h-full rounded-full bg-vt-accent"');
-    expect(playerDetail).toContain('text-vt-accent min-[1416px]:ml-1.5');
+    // F4-3: the design's per-fundamento stat bars left the screen together with the fixture
+    // aggregate they painted — the backend publishes no per-player aggregate yet, so the ficha
+    // declares the gap instead of inventing rows. The owner's accent-on-both-halves decision
+    // stays pinned here so a reintroduced bar cannot bring the retired tone map back.
     expect(playerDetail).not.toContain("statToneClasses");
 
     for (const filePath of [playerSelectionModalPath, matchSetupPath, scoringConsolePath, pointEntryPath]) {

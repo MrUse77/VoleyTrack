@@ -4,7 +4,8 @@ import { Card, CardBody } from "../../components/primitives/Card";
 import { InfoRow } from "../../components/primitives/InfoRow";
 import { Num } from "../../components/primitives/Num";
 import { TournamentPanelHeader } from "../public/TournamentDetailShell";
-import { teamMatchRows, teamPerformanceBadges, teamPerformanceReadout } from "../public/TeamJourney";
+import { teamPerformanceBadges, teamPerformanceReadout } from "../public/TeamJourney";
+import { filasPartidosAdmin } from "./filasEquipoAdmin";
 import { AdminTeamNotFound } from "./AdminTeamNotFound";
 import { AdminTeamShell } from "./AdminTeamShell";
 import { findAdminTeam } from "./adminTeamLookup";
@@ -33,7 +34,7 @@ export function AdminTeamDetailPage() {
 
   const { team, detail } = context;
   const rosterCount = detail ? detail.rosterStats.length : team.rosterPlayerIds.length;
-  const matches = teamMatchRows(context);
+  const matches = filasPartidosAdmin(context);
   const badges = teamPerformanceBadges(matches, team.id);
   const readout = detail ? teamPerformanceReadout(detail) : [];
 

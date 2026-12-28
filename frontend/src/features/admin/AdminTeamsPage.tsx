@@ -8,7 +8,7 @@ import { EmptyState } from "../../components/primitives/EmptyState";
 import { Field, fieldControlClasses } from "../../components/primitives/Field";
 import { PageHeader } from "../../components/primitives/PageHeader";
 import { ADMIN } from "../../fixtures";
-import { teamListExtras } from "../public/teamList";
+import { teamListExtras } from "./teamList";
 
 /**
  * Design: frontend/design/html/voleytrack-admin-equipos.html — the `teams` view is a

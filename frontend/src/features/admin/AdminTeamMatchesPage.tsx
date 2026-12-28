@@ -2,7 +2,7 @@ import { useParams } from "@tanstack/react-router";
 import { Badge, type BadgeVariant } from "../../components/primitives/Badge";
 import { Card, CardBody } from "../../components/primitives/Card";
 import { TournamentPanelHeader } from "../public/TournamentDetailShell";
-import { teamMatchRows } from "../public/TeamJourney";
+import { filasPartidosAdmin } from "./filasEquipoAdmin";
 import { AdminTeamNotFound } from "./AdminTeamNotFound";
 import { AdminTeamShell } from "./AdminTeamShell";
 import { findAdminTeam } from "./adminTeamLookup";
@@ -40,7 +40,7 @@ export function AdminTeamMatchesPage() {
   if (!context) return <AdminTeamNotFound />;
 
   const { team, detail } = context;
-  const matches = teamMatchRows(context);
+  const matches = filasPartidosAdmin(context);
 
   return (
     <AdminTeamShell activeTab="matches" context={context}>

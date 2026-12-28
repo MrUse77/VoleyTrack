@@ -1,23 +1,31 @@
 import { useParams } from "@tanstack/react-router";
 import { Card } from "../../components/primitives/Card";
-import {
-  findTeamJourney,
-  TeamJourney,
-  TeamNotFound,
-  TeamPlayerName,
-  teamRosterRows,
-} from "./TeamJourney";
+import { LoadingState } from "../../components/states/StateBoundary";
+import { contextoEquipo, filasPlantel } from "./datosPublicos";
+import { useVistaEquipo } from "./vistaEquipo";
+import { TeamJourney, TeamNotFound, TeamPlayerName } from "./TeamJourney";
 
 export function TeamRosterPage() {
   const { id } = useParams({ strict: false }) as { id: string };
-  const context = findTeamJourney(id);
+  const vista = useVistaEquipo(id);
 
-  if (!context) return <TeamNotFound />;
+  if (vista.equipo.error) return <TeamNotFound mensaje={vista.equipo.error} />;
+  if (vista.cargando) return <LoadingState />;
 
-  const roster = teamRosterRows(context);
+  const equipo = vista.equipo.data;
+  const plantel = vista.plantel.data ?? [];
+
+  if (!equipo) return <TeamNotFound />;
+
+  const roster = filasPlantel(plantel);
 
   return (
-    <TeamJourney activeTab="roster" {...context}>
+    <TeamJourney
+      activeTab="roster"
+      meta={equipo.entrenador ? `Entrenador: ${equipo.entrenador}` : "Datos registrados del equipo"}
+      rosterCount={plantel.length}
+      {...contextoEquipo({ equipo, plantel })}
+    >
       <section aria-labelledby="team-roster-title">
         <h2 className="mb-4 text-lg font-bold leading-6 text-vt-accent" id="team-roster-title">Plantel Completo</h2>
         <Card
@@ -48,7 +56,7 @@ export function TeamRosterPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {roster.map(({ player, stats }) => (
+                  {roster.map(({ player }) => (
                     <tr className="h-[50px] border-t border-vt-border text-sm" key={player.id}>
                       <th className="px-[18px] font-black" scope="row">
                         <TeamPlayerName
@@ -58,10 +66,14 @@ export function TeamRosterPage() {
                       </th>
                       <td className="px-4 text-vt-muted">{player.position}</td>
                       <td className="px-4 text-right text-vt-muted">{player.number}</td>
-                      <td className="px-4 text-right font-black text-vt-text">{stats?.points ?? "—"}</td>
-                      <td className="px-4 text-right text-vt-text">{stats?.attacks ?? "—"}</td>
-                      <td className="px-4 text-right text-vt-text">{stats?.blocks ?? "—"}</td>
-                      <td className="px-[18px] text-right text-vt-text">{stats?.aces ?? "—"}</td>
+                      {/*
+                       * Las cuatro columnas de estadísticas agregadas no tienen
+                       * fuente todavía: la celda mantiene la raya del diseño.
+                       */}
+                      <td className="px-4 text-right font-black text-vt-text">—</td>
+                      <td className="px-4 text-right text-vt-text">—</td>
+                      <td className="px-4 text-right text-vt-text">—</td>
+                      <td className="px-[18px] text-right text-vt-text">—</td>
                     </tr>
                   ))}
                 </tbody>

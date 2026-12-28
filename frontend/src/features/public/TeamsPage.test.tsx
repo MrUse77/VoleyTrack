@@ -1,7 +1,8 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
-import { PUBLIC_TEAMS } from "../../fixtures";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { equiposPrueba, partidosPrueba, plantelBoca, plantelRiver, pizarraFinalizado } from "./datosPrueba";
 import { TeamsPage } from "./TeamsPage";
 
 let search: Record<string, unknown> = {};
@@ -19,10 +20,42 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => () => {},
 }));
 
+// Datos reales: catálogo de equipos, plantel por equipo, listado de partidos
+// y pizarras de los finalizados para el récord.
+const apiEquipos = vi.hoisted(() => ({
+  useEquipos: vi.fn<(...args: any[]) => any>(),
+  usePlanteles: vi.fn<(...args: any[]) => any>(),
+}));
+const apiPartidos = vi.hoisted(() => ({
+  usePartidos: vi.fn<(...args: any[]) => any>(),
+  usePizarras: vi.fn<(...args: any[]) => any>(),
+}));
+
+vi.mock("../../api/equipos", () => apiEquipos);
+vi.mock("../../api/partidos", () => apiPartidos);
+
 function renderTeams(next: Record<string, unknown> = {}) {
   search = next;
   return renderToStaticMarkup(<TeamsPage />);
 }
+
+const ok = <T,>(data: T) => ({ data, isPending: false, error: null });
+
+function preparar({ equipos = equiposPrueba, finalizadosCargados = true } = {}) {
+  apiEquipos.useEquipos.mockReturnValue(ok(equipos));
+  apiEquipos.usePlanteles.mockImplementation((ids: string[]) =>
+    ids.map((id) => ok(id === equiposPrueba[0].id ? plantelRiver : id === equiposPrueba[1].id ? plantelBoca : [])),
+  );
+  apiPartidos.usePartidos.mockReturnValue(ok(partidosPrueba));
+  apiPartidos.usePizarras.mockImplementation((ids: string[]) =>
+    ids.map(() => (finalizadosCargados ? ok(pizarraFinalizado) : { data: undefined, isPending: false, error: null })),
+  );
+}
+
+beforeEach(() => {
+  search = {};
+  preparar();
+});
 
 describe("public teams list", () => {
   it("renders the design's table with column-header semantics and a linked team cell", () => {
@@ -37,40 +70,39 @@ describe("public teams list", () => {
     // Design: voleytrack-equipos.html marks the `PG / PP` column `.num`.
     expect(html).toContain("font-mono tabular-nums text-right");
 
-    for (const team of PUBLIC_TEAMS) {
-      expect(html).toContain(team.name);
-      expect(html).toContain(`href="/teams/${team.id}"`);
+    for (const equipo of equiposPrueba) {
+      expect(html).toContain(equipo.nombreClub);
+      expect(html).toContain(`href="/teams/${equipo.id}"`);
     }
 
-    // A team's own detail projection wins; the league standings supply the rest.
-    expect(html).toContain("Liga A1 Masculina");
-    expect(html).toContain("5 / 1");
-    expect(html).toContain("4 / 2");
+    // El plantel real da la columna Jugadores; el récord viene de la pizarra
+    // del partido finalizado (3-1 → 1 / 0 para el ganador y 0 / 1 para el
+    // rival), y la columna Torneo sin datos del MVP muestra la raya.
+    expect(html).toContain(">2</td>");
+    expect(html).toContain(">1 / 0</td>");
+    expect(html).toContain(">0 / 1</td>");
+    expect(html).toContain(">—</td>");
   });
 
   it("reports the filtered result count with the design's own footer copy", () => {
     expect(renderTeams()).toMatch(
-      /data-testid="teams-results-count"><strong[^>]*>8<\/strong> equipos/,
-    );
-    expect(renderTeams({ torneo: "Liga A1 Masculina" })).toMatch(
-      /data-testid="teams-results-count"><strong[^>]*>1<\/strong> equipo</,
+      /data-testid="teams-results-count"><strong[^>]*>4<\/strong> equipos/,
     );
   });
 
-  it("filters by the tournament a team's detail projection records", () => {
-    const html = renderTeams({ torneo: "Liga A1 Masculina" });
+  it("renders the design's empty state when the catalog is empty", () => {
+    preparar({ equipos: [] });
+    const html = renderTeams();
 
-    expect(html).toContain('aria-pressed="true"');
-    expect(html).toContain("River Plate");
-    expect(html).not.toContain("Ciudad Voley");
-  });
-
-  it("renders the design's empty state when a filter matches no team", () => {
-    const html = renderTeams({ torneo: "Copa Nacional" });
-
-    expect(html).toContain("No hay equipos que coincidan");
-    expect(html).toContain("Prueba a reducir los filtros o límpialos para ver todos los equipos.");
-    expect(html).toContain('role="status"');
+    expect(html).toContain("No hay equipos");
     expect(html).not.toContain("<table");
+  });
+
+  it("renders loading and error states from the data layer", () => {
+    apiEquipos.useEquipos.mockReturnValue({ data: undefined, isPending: true, error: null });
+    expect(renderTeams()).toContain("Cargando contenido");
+
+    apiEquipos.useEquipos.mockReturnValue({ data: undefined, isPending: false, error: new Error("El catálogo falló") });
+    expect(renderTeams()).toContain("El catálogo falló");
   });
 });

@@ -5,16 +5,16 @@ import { buttonClasses } from "../../components/primitives/buttonClasses";
 import { Card } from "../../components/primitives/Card";
 import { EmptyState } from "../../components/primitives/EmptyState";
 import { StateBoundary } from "../../components/states/StateBoundary";
-import {
-  PUBLIC_MATCHES,
-  PUBLIC_PLAYERS,
-  PUBLIC_TEAM_DETAILS,
-  PUBLIC_TEAMS,
-  type MatchFixture,
-  type TeamDetailFixture,
-  type TeamFixture,
-  type TeamRosterStatFixture,
-} from "../../fixtures";
+// Solo tipado: este módulo es la presentación compartida del recorrido del
+// equipo, sin datos de ejemplo; las pantallas le entregan el contexto armado
+// con los datos reales (el admin lo arma desde sus fixtures en adminTeamLookup).
+import type {
+  MatchFixture,
+  TeamDetailFixture,
+  TeamFixture,
+  TeamRosterStatFixture,
+} from "../../fixtures/types";
+import { extraerMensaje } from "../../api/types";
 
 export type TeamRouteTab = "overview" | "roster" | "matches" | "stats";
 
@@ -53,18 +53,6 @@ export type TeamJourneyContext = Readonly<{
   detail?: TeamDetailFixture;
 }>;
 
-// Shared fixture selectors live with the journey component to keep this bounded slice in one local module.
-// eslint-disable-next-line react-refresh/only-export-components
-export function findTeamJourney(id: string): TeamJourneyContext | undefined {
-  const team = PUBLIC_TEAMS.find((item) => item.id === id);
-  if (!team) return undefined;
-
-  return {
-    team,
-    detail: PUBLIC_TEAM_DETAILS.find((item) => item.teamId === team.id),
-  };
-}
-
 export type TeamRosterPlayer = Readonly<{
   id: string;
   fullName: string;
@@ -86,58 +74,25 @@ export type TeamMatchRow = Readonly<{
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function teamRosterRows(context: TeamJourneyContext): readonly TeamRosterRow[] {
-  if (context.detail) {
-    return context.detail.rosterStats.map((stats) => ({
-      player: {
-        id: stats.id,
-        fullName: stats.fullName,
-        number: stats.number,
-        position: stats.position,
-        ...(stats.playerDetailId ? { detailId: stats.playerDetailId } : {}),
-      },
-      stats,
-    }));
-  }
-
-  return context.team.rosterPlayerIds.flatMap((playerId) => {
-    const player = PUBLIC_PLAYERS.find((item) => item.id === playerId);
-    return player
-      ? [{
-          player: {
-            id: player.id,
-            fullName: player.fullName,
-            number: player.number,
-            position: player.position,
-            detailId: player.id,
-          },
-        }]
-      : [];
-  });
+  return (context.detail?.rosterStats ?? []).map((stats) => ({
+    player: {
+      id: stats.id,
+      fullName: stats.fullName,
+      number: stats.number,
+      position: stats.position,
+      ...(stats.playerDetailId ? { detailId: stats.playerDetailId } : {}),
+    },
+    stats,
+  }));
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function teamMatchRows(context: TeamJourneyContext): readonly TeamMatchRow[] {
-  const allMatches = Object.values(PUBLIC_MATCHES).flat();
-
-  if (context.detail) {
-    return context.detail.matches.map((reference) => ({
-      match: reference.match,
-      resultLabel: reference.resultLabel,
-      contextLabel: reference.contextLabel,
-    }));
-  }
-
-  return allMatches
-    .filter((match) => match.homeTeamId === context.team.id || match.awayTeamId === context.team.id)
-    .map((match) => ({
-      match,
-      resultLabel: match.status === "live"
-        ? "EN VIVO"
-        : match.status === "finished"
-          ? "FINALIZADO"
-          : "PRÓXIMO",
-      contextLabel: match.scheduledLabel,
-    }));
+  return (context.detail?.matches ?? []).map((reference) => ({
+    match: reference.match,
+    resultLabel: reference.resultLabel,
+    contextLabel: reference.contextLabel,
+  }));
 }
 
 export function TeamPlayerName({
@@ -197,6 +152,8 @@ export function teamPerformanceBadges(
     if (match.status === "live") return { id: match.id, label: score ? `EN VIVO ${score}` : "EN VIVO", variant: "accent" as const };
     if (resultLabel === "VICTORIA") return { id: match.id, label: `V ${score ?? "—"}`, variant: "ok" as const };
     if (resultLabel === "DERROTA") return { id: match.id, label: `D ${score ?? "—"}`, variant: "danger" as const };
+    // Finalizado sin pizarra todavía: el estado en palabras, sin resultado inventado.
+    if (resultLabel === "FINALIZADO") return { id: match.id, label: "FINALIZADO", variant: "default" as const };
     return { id: match.id, label: "PRÓXIMO", variant: "default" as const };
   });
 }
@@ -232,12 +189,16 @@ export function teamPerformanceReadout(
  * inline accent link. `StateBoundary` is untouched: it is this route family's mock-state
  * contract, not part of the fallback's treatment.
  */
-export function TeamNotFound() {
+export function TeamNotFound({ mensaje }: { mensaje?: unknown }) {
+  const texto = mensaje !== undefined
+    ? extraerMensaje(mensaje, "El equipo que buscás no está disponible.")
+    : "El equipo que buscás no está disponible.";
+
   return (
     <StateBoundary>
       <Card data-testid="team-not-found" padded={false}>
         <EmptyState
-          description="El equipo que buscás no está disponible."
+          description={texto}
           title="Equipo no encontrado"
         />
         <div className="px-5 pb-[18px]">
@@ -253,13 +214,22 @@ export function TeamNotFound() {
 type TeamJourneyProps = TeamJourneyContext & Readonly<{
   activeTab: TeamRouteTab;
   children: ReactNode;
+  /** Línea de contexto del héroe; por defecto se deriva del detalle o de la
+   * categoría/ciudad del equipo. Las pantallas con datos reales la pasan
+   * explicita cuando el backend no publica esas dimensiones. */
+  meta?: string;
+  /** Cantidad de integrantes del plantel para la pestaña `Plantel (n)`;
+   * por defecto se toma del detalle o de los ids de la membresía. */
+  rosterCount?: number;
 }>;
 
-export function TeamJourney({ activeTab, children, detail, team }: TeamJourneyProps) {
+export function TeamJourney({ activeTab, children, detail, team, meta, rosterCount }: TeamJourneyProps) {
   const initials = detail?.initials ?? teamInitials(team.name);
-  const meta = detail
-    ? `${detail.tournamentName} · ${detail.matchesPlayed} partidos jugados · ${detail.points} puntos`
-    : `${team.category} · ${team.city}`;
+  const lineaMeta = meta
+    ?? (detail
+      ? `${detail.tournamentName} · ${detail.matchesPlayed} partidos jugados · ${detail.points} puntos`
+      : `${team.category} · ${team.city}`);
+  const conteoPlantel = rosterCount ?? (detail ? detail.rosterStats.length : team.rosterPlayerIds.length);
 
   return (
     <StateBoundary>
@@ -288,7 +258,7 @@ export function TeamJourney({ activeTab, children, detail, team }: TeamJourneyPr
                 <h1 className="mt-2 text-3xl font-black leading-tight text-vt-text min-[1416px]:mt-3 min-[1416px]:text-[30px] min-[1416px]:leading-9 min-[1416px]:tracking-[-0.8px]" id="team-name">
                   {team.name}
                 </h1>
-                <p className="mt-2 text-sm text-vt-muted min-[1416px]:mt-[6px] min-[1416px]:text-xs min-[1416px]:leading-4">{meta}</p>
+                <p className="mt-2 text-sm text-vt-muted min-[1416px]:mt-[6px] min-[1416px]:text-xs min-[1416px]:leading-4">{lineaMeta}</p>
               </div>
             </div>
 
@@ -309,7 +279,7 @@ export function TeamJourney({ activeTab, children, detail, team }: TeamJourneyPr
           data-testid="team-tabs"
         >
           <div className="flex flex-wrap items-center gap-3">
-            {teamTabs(detail ? detail.rosterStats.length : team.rosterPlayerIds.length).map((tab) => {
+            {teamTabs(conteoPlantel).map((tab) => {
               const isActive = tab.id === activeTab;
               return (
                 <Link

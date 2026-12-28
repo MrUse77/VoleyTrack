@@ -1,6 +1,6 @@
 # Feature: Fase 4 — Integración frontend ↔ backend (RF-13, RF-14, RF-15, RF-17, RF-18)
 
-**Status:** F4-2 cerrado — 428 tests frontend verdes; siguiente F4-3/F4-4.
+**Status:** F4-3 cerrado — 469 tests frontend verdes; siguiente F4-4.
 **Branch:** `feat/fase-4-integracion-frontend` (desde `main` `88a4499`; issue #139).
 **Fuentes:** `MVP.md` (Fase 4, M4.1..M4.7 y "Listo cuando") · `DocsAnalisis/DocsAnalisis/VoleyTrack.md` (RF-13..RF-18, RNF-01/02/04) · frontend actual (fixtures + boundary) · backend F3 en `main`.
 
@@ -89,7 +89,7 @@
 |----|-------|-------|-----------------|
 | F4-1 | Frontera boundary + cliente axios/react-query + Vite proxy + `src/api` base | S1, S2 | `feat(frontend): habilitar capa api y proxy de desarrollo` — **hecho** |
 | F4-2 | Auth real: sesión JWT, login/logout/cambio, guards admin/scoring, 401, must-change | S3 | `feat(frontend): integrar autenticacion real` — **hecho** |
-| F4-3 | Público: dashboard, partidos, equipos/jugadores, pizarra WS + fallback + estadísticas | S6 | `feat(frontend): consumir api publica y pizarra en vivo` — pendiente |
+| F4-3 | Público: dashboard, partidos, equipos/jugadores, pizarra WS + fallback + estadísticas | S6 | `feat(frontend): consumir api publica y pizarra en vivo` — **hecho** |
 | F4-4 | Admin: equipos, jugadores, plantel, partidos y alta de planillero contra API | S4 | `feat(frontend): integrar administracion con la api` — pendiente |
 | F4-5 | Scoring: selección partido, preparación (set/alineación/saque/inicio), puntos y sustituciones | S5 | `feat(frontend): integrar scoring con la api` — pendiente |
 | F4-6 | Ocultar torneos del MVP: navegación/rutas + tests | S7 | `feat(frontend): ocultar torneos fuera del mvp` — pendiente |
@@ -116,8 +116,8 @@ Regla general: un commit por tarea, tests junto con el código, `cd frontend && 
 
 ### F4-3 — Público y pizarra en vivo
 
-- [ ] `DashboardPage`, `MatchesPage`, `LiveNowPage`, `LiveMatchPage`, equipos/jugadores públicos contra API (`GET /api/partidos`, `/api/equipos`, `/api/equipos/{id}/jugadores`, `/api/jugadores`); estados loading/error/empty y sin fixtures en runtime.
-- [ ] `LiveMatchPage`/`LiveMatchPresentation`: WS `CambioPizarraDTO` con reconexión (backoff) + fallback `GET /api/partidos/{id}/pizarra`; estadísticas en vivo desde `PizarraEnVivoDTO.estadisticas`/`GET /estadisticas`; tests de WS/fallback/reconexión y actualización de tests de páginas afectadas.
+- [x] `DashboardPage`, `MatchesPage`, `LiveNowPage`, `LiveMatchPage`, equipos/jugadores públicos contra API (`GET /api/partidos`, `/api/equipos`, `/api/equipos/{id}/jugadores`, `/api/jugadores`); estados loading/error/empty y sin fixtures en runtime.
+- [x] `LiveMatchPage`/`LiveMatchPresentation`: WS `CambioPizarraDTO` con reconexión (backoff) + fallback `GET /api/partidos/{id}/pizarra`; estadísticas en vivo desde `PizarraEnVivoDTO.estadisticas`/`GET /estadisticas`; tests de WS/fallback/reconexión y actualización de tests de páginas afectadas.
 
 **Listo cuando:** invitado ve dashboard/listado/equipos/jugadores y pizarra+estadísticas actualizándose en vivo por WS con fallback.
 
@@ -160,3 +160,4 @@ Regla general: un commit por tarea, tests junto con el código, `cd frontend && 
 - L1 — 2026-12-28 — «Fijatea ahora ya esta el ssh-agent, mergea y avanzamos con la fase 4 que eso si lo haces vos». PR #138 (Fase 3) mergeado en `main` (`88a4499`, issue #137 cerrada). Inicio Fase 4: rama `feat/fase-4-integracion-frontend`, issue #139, feature doc y plan F4-1..F4-7; el agente implementa producción/tests/docs.
 - L2 — 2026-12-28 — F4-1 cerrado: boundary con excepción acotada para `src/api/**` (transporte/imports api/auth names) y `sessionStorage` sólo en `api/session.ts`; creados `api/http.ts` (axios, Bearer, 401 handler), `api/session.ts` (JWT rol decode/session), `api/queryClient.ts`, `api/types.ts`; `QueryClientProvider` en `main.tsx`; proxy Vite `/api`→8080 y `/ws`→8080; tests boundary/api nuevos. `pnpm test` 54 files/389 tests, `pnpm lint` y `pnpm build` verdes. `.env.example` bloqueado por policy de seguridad de archivos `.env*`: se documenta en F4-7/README y los defaults `/api`/`/ws` ya están en código.
 - L3 — 2026-12-28 — F4-2 cerrado: `api/auth.ts` login/logout/changePassword contra backend, sesión persistida con rol del JWT y flag must-change, `http.ts` maneja 401→login y 403 must-change→change-password, guards en router (`exigirAccesoAdmin`/`redirigirSegunSesion`/`exigirSesion`), LoginPage/ChangePasswordPage reales con errores/loading, logout en AdminShell. Tests: 56 archivos / 428 tests, lint y build verdes. Nota: handler 401/403 se registra en main.tsx; `Cancelar` de ChangePasswordPage sigue no-op (fuera de alcance).
+- L4 — 2026-12-28 — F4-3 cerrado: API pública tipada (`equipos`, `jugadores`, `partidos`, `pizarra` tipos/hooks) y Socket de pizarra con backoff 1-2-4-10s + fallback REST/polling; páginas públicas no-torneo (Dashboard, Matches, LiveNow, LiveMatch, Teams/TeamDetail/Roster/Matches/Stats, Players/PlayerDetail) consumen hooks reales sin fixtures; `paginasSinFixtures.test.ts` y tests de WS/fallback/adapters. Cambios compile-followers fuera de alcance: `features/admin/teamList.ts` (movido de public) + 4 páginas admin mínimas para dejar de importar `TeamJourney` con fixture; F4-4 las termina de cablear. `pnpm test` 63 archivos/469 tests, `pnpm lint`/`pnpm build` verdes. Gaps backend registrados para F4-4/5: sin historial por set, rotación pública, agregados por equipo/jugador ni sede/torneo en DTOs.

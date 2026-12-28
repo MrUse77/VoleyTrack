@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */ // Dobles de la capa de datos: mocks deliberadamente holgados.
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -40,6 +41,38 @@ import { TeamStatsPage } from "./features/public/TeamStatsPage";
 import { TeamsPage } from "./features/public/TeamsPage";
 import { routeTree } from "./router";
 import { crearSesion, guardarSesion, limpiarSesion } from "./api/session";
+
+// F4-3: las pantallas públicas consumen la capa de datos. En esta suite la
+// capa queda detenida con proyecciones espejo de los fixtures (mismo
+// vocabulario de estados que el backend: PROGRAMADO | EN_CURSO | FINALIZADO),
+// de modo que el router se sigue probando de punta a punta sin pedidos.
+const apiPartidos = vi.hoisted(() => ({
+  usePartidos: vi.fn<(...args: any[]) => any>(),
+  usePartido: vi.fn<(...args: any[]) => any>(),
+  usePizarra: vi.fn<(...args: any[]) => any>(),
+  usePizarras: vi.fn<(...args: any[]) => any>(),
+  useEstadisticasPartido: vi.fn<(...args: any[]) => any>(),
+  useEquiposPartido: vi.fn<(...args: any[]) => any>(),
+  useInicioPartido: vi.fn<(...args: any[]) => any>(),
+}));
+const apiEquipos = vi.hoisted(() => ({
+  useEquipos: vi.fn<(...args: any[]) => any>(),
+  useEquipo: vi.fn<(...args: any[]) => any>(),
+  usePlantel: vi.fn<(...args: any[]) => any>(),
+  usePlanteles: vi.fn<(...args: any[]) => any>(),
+}));
+const apiJugadores = vi.hoisted(() => ({
+  useJugadores: vi.fn<(...args: any[]) => any>(),
+  useJugador: vi.fn<(...args: any[]) => any>(),
+}));
+const apiPizarra = vi.hoisted(() => ({
+  usePizarraEnVivo: vi.fn<(...args: any[]) => any>(),
+}));
+
+vi.mock("./api/partidos", () => apiPartidos);
+vi.mock("./api/equipos", () => apiEquipos);
+vi.mock("./api/jugadores", () => apiJugadores);
+vi.mock("./api/pizarra", () => apiPizarra);
 
 function crearJwt(carga: Record<string, unknown>): string {
   const codificar = (valor: string) =>
@@ -84,12 +117,123 @@ function manifestPath(route: string) {
 describe("router", () => {
   let router: ReturnType<typeof createTestRouter>;
 
+  const ok = <T,>(data: T) => ({ data, isPending: false, error: null });
+
   beforeEach(() => {
     router = createTestRouter();
     // Las guardas de sesión son parte de la navegación: la suite monta el shell
     // admin y sus rutas todo el tiempo, así que cada test arranca con una
     // sesión admin vigente; los tests de guardas la cambian a mano.
     sembrarSesion("ADMIN");
+
+    // Proyecciones espejo de los fixtures para las pantallas públicas.
+    const estadoPorStatus = {
+      live: "EN_CURSO",
+      today: "PROGRAMADO",
+      upcoming: "PROGRAMADO",
+      finished: "FINALIZADO",
+    } as const;
+    const partidosEspejo = Object.values(PUBLIC_MATCHES).flat().map((match) => ({
+      id: match.id,
+      equipoLocalId: match.homeTeamId,
+      equipoLocalNombre: match.homeTeamName,
+      equipoVisitanteId: match.awayTeamId,
+      equipoVisitanteNombre: match.awayTeamName,
+      fechaHora: match.scheduledLabel,
+      estado: estadoPorStatus[match.status],
+    }));
+    const equiposEspejo = PUBLIC_TEAMS.map((team) => ({
+      id: team.id,
+      nombreClub: team.name,
+      entrenador: team.coach,
+      activo: true,
+    }));
+    const plantelesEspejo = new Map(
+      PUBLIC_TEAMS.map((team) => [
+        team.id,
+        team.rosterPlayerIds.flatMap((jugadorId) => {
+          const jugador = PUBLIC_PLAYERS.find((item) => item.id === jugadorId);
+          return jugador
+            ? [{
+                id: jugador.id,
+                nombre: jugador.fullName.split(" ").at(0) ?? jugador.fullName,
+                apellido: jugador.fullName.split(" ").slice(1).join(" ") || jugador.fullName,
+                fechaNacimiento: "1999-01-01",
+                posicion: jugador.position.toUpperCase().replaceAll(" ", "_"),
+                dorsal: jugador.number,
+                activo: true,
+              }]
+            : [];
+        }),
+      ]),
+    );
+
+    apiPartidos.usePartidos.mockImplementation((filtros: { estado?: string } = {}) =>
+      ok(partidosEspejo.filter((partido) => !filtros.estado || partido.estado === filtros.estado)));
+    apiPartidos.usePartido.mockImplementation((partidoId: string) => {
+      const partido = partidosEspejo.find((item) => item.id === partidoId);
+      return partido ? ok(partido) : { data: undefined, isPending: false, error: new Error("Partido inexistente") };
+    });
+    apiPartidos.usePizarra.mockReturnValue(ok(undefined));
+    apiPartidos.usePizarras.mockImplementation((ids: string[]) => ids.map(() => ok(undefined)));
+    apiPartidos.useInicioPartido.mockReturnValue(ok(undefined));
+    apiEquipos.useEquipos.mockReturnValue(ok(equiposEspejo));
+    apiEquipos.useEquipo.mockImplementation((equipoId: string) => {
+      const equipo = equiposEspejo.find((item) => item.id === equipoId);
+      return equipo ? ok(equipo) : { data: undefined, isPending: false, error: new Error("Equipo inexistente") };
+    });
+    apiEquipos.usePlantel.mockImplementation((equipoId: string) => ok(plantelesEspejo.get(equipoId) ?? []));
+    apiEquipos.usePlanteles.mockImplementation((ids: string[]) => ids.map((id) => ok(plantelesEspejo.get(id) ?? [])));
+    apiJugadores.useJugadores.mockReturnValue(ok(
+      PUBLIC_PLAYERS.map((jugador) => ({
+        id: jugador.id,
+        nombre: jugador.fullName.split(" ").at(0) ?? jugador.fullName,
+        apellido: jugador.fullName.split(" ").slice(1).join(" ") || jugador.fullName,
+        fechaNacimiento: "1999-01-01",
+        activo: true,
+      })),
+    ));
+    apiJugadores.useJugador.mockImplementation((jugadorId: string) => {
+      const jugador = PUBLIC_PLAYERS.find((item) => item.id === jugadorId);
+      return jugador
+        ? ok({
+            id: jugador.id,
+            nombre: jugador.fullName.split(" ").at(0) ?? jugador.fullName,
+            apellido: jugador.fullName.split(" ").slice(1).join(" ") || jugador.fullName,
+            fechaNacimiento: "1999-01-01",
+            activo: true,
+          })
+        : { data: undefined, isPending: false, error: new Error("Jugador inexistente") };
+    });
+
+    // La sesión en vivo espejo toma las identidades del último partido pedido.
+    let ultimoPartido: (typeof partidosEspejo)[number] | undefined;
+    apiPartidos.usePartido.mockImplementation((partidoId: string) => {
+      const partido = partidosEspejo.find((item) => item.id === partidoId);
+      ultimoPartido = partido;
+      return partido ? ok(partido) : { data: undefined, isPending: false, error: new Error("Partido inexistente") };
+    });
+    apiPizarra.usePizarraEnVivo.mockImplementation(() => {
+      const base = ultimoPartido;
+      return {
+        pizarra: base
+          ? {
+              equipoLocal: { id: base.equipoLocalId, nombre: base.equipoLocalNombre },
+              equipoVisitante: { id: base.equipoVisitanteId, nombre: base.equipoVisitanteNombre },
+              setsLocal: 2,
+              setsVisitante: 1,
+              setActual: { numeroSet: 3, esTieBreak: false, limitePuntos: 25, puntosLocal: 21, puntosVisitante: 18 },
+              equipoSaqueId: base.equipoLocalId,
+              estadoPartido: base.estado,
+              estadoSet: base.estado === "EN_CURSO" ? "EN_JUEGO" : null,
+              ultimosEventos: [],
+              estadisticas: null,
+            }
+          : null,
+        estadoConexion: "en_vivo",
+        ultimoEvento: null,
+      };
+    });
   });
 
   // Each test mounts a RouterProvider over its own router, and a mounted provider patches
@@ -223,7 +367,7 @@ describe("router", () => {
       ...PUBLIC_DASHBOARD.live.compact,
     ];
 
-    for (const { match, tournamentName } of dashboardLive) {
+    for (const { match } of dashboardLive) {
       await act(async () => {
         await router.navigate({
           to: "/matches/$id/live",
@@ -232,12 +376,13 @@ describe("router", () => {
         root.render(<RouterProvider router={router} />);
       });
 
+      // F4-3: el detalle ya no publica torneo (fuera del MVP); el vínculo
+      // coherente es el partido y sus dos identidades.
       expect(window.location.pathname).toBe(`/matches/${match.id}/live`);
       expect(container.querySelector('[data-testid="live-match-scoreboard"]')).not.toBeNull();
       expect(container.querySelector(`[data-match-id="${match.id}"]`)).not.toBeNull();
       expect(container.textContent).toContain(match.homeTeamName);
       expect(container.textContent).toContain(match.awayTeamName);
-      expect(container.textContent).toContain(tournamentName);
     }
 
     await act(async () => root.unmount());
@@ -1270,21 +1415,25 @@ describe("router", () => {
       root.render(<RouterProvider router={router} />);
     });
 
-    expect(container.textContent).toContain(PUBLIC_MATCHES.live[0].scheduledLabel);
+    // F4-3: la proyección no publica horario por card; el vínculo de cada
+    // filtro es su partido con los dos equipos.
+    expect(container.textContent).toContain(PUBLIC_MATCHES.live[0].homeTeamName);
 
     await act(async () => {
       await router.navigate({ to: "/matches", search: { status: "finished" } });
     });
 
-    expect(container.textContent).toContain(PUBLIC_MATCHES.finished[0].scheduledLabel);
-    expect(container.textContent).not.toContain(PUBLIC_MATCHES.live[0].scheduledLabel);
+    expect(container.textContent).toContain(PUBLIC_MATCHES.finished[0].homeTeamName);
+    // La pertenencia de un equipo a varios partidos hace ambigua la ausencia
+    // del nombre: el filtro se comprueba por el enlace del partido filtrado.
+    expect(container.querySelector(`a[href="/matches/${PUBLIC_MATCHES.live[0].id}/live"]`)).toBeNull();
 
     await act(async () => {
       await router.navigate({ to: "/matches" });
     });
 
-    expect(container.textContent).toContain(PUBLIC_MATCHES.live[0].scheduledLabel);
-    expect(container.textContent).toContain(PUBLIC_MATCHES.finished[0].scheduledLabel);
+    expect(container.textContent).toContain(PUBLIC_MATCHES.live[0].homeTeamName);
+    expect(container.textContent).toContain(PUBLIC_MATCHES.finished[0].homeTeamName);
 
     await act(async () => root.unmount());
     container.remove();
@@ -1337,7 +1486,7 @@ describe("router", () => {
     });
 
     expect(`${window.location.pathname}${window.location.search}`).toBe("/matches?status=live");
-    expect(container.textContent).toContain(PUBLIC_MATCHES.live[0].scheduledLabel);
+    expect(container.textContent).toContain(PUBLIC_MATCHES.live[0].homeTeamName);
 
     // The dashboard's own tournament link left with the design-less metrics block; the
     // tournaments list is the screen whose fixtures actually link to a tournament.

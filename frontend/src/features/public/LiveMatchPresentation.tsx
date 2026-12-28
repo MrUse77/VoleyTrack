@@ -29,6 +29,16 @@ import type {
 /** The design's `.set-result-score`, `.stat-value` and `.roster-stat` target a 25-point set. */
 const SET_TARGET = 25;
 
+/**
+ * La proyección puede no traer set en juego (partido finalizado); las regiones
+ * del diseño que nombran al set actual muestran su raya en lugar de romper.
+ */
+const SET_SIN_DATOS = { number: 0, home: 0, away: 0, status: "current" as const };
+
+function setEnJuego(detail: LiveMatchDetailFixture) {
+  return detail.sets.at(-1) ?? SET_SIN_DATOS;
+}
+
 /** The design's team marks are single initials (`.logo-mark` region of the scoreboard). */
 function teamMark(teamName: string) {
   return teamName.trim().slice(0, 1).toUpperCase();
@@ -77,7 +87,7 @@ function shirtNumberFor(
  */
 function LiveScoreboard({ detail }: { detail: LiveMatchDetailFixture }) {
   const { match } = detail;
-  const currentSet = detail.sets.at(-1)!;
+  const currentSet = setEnJuego(detail);
   const homeServes = detail.servingTeamId === match.homeTeamId;
   const servingTeamName = homeServes ? match.homeTeamName : match.awayTeamName;
   const leadingScore = Math.max(detail.currentScore.home, detail.currentScore.away);
@@ -189,7 +199,7 @@ function LiveScoreboard({ detail }: { detail: LiveMatchDetailFixture }) {
  */
 function SetHistory({ detail }: { detail: LiveMatchDetailFixture }) {
   const { match } = detail;
-  const currentSet = detail.sets.at(-1)!;
+  const currentSet = setEnJuego(detail);
 
   return (
     <Card className="mt-4" data-testid="set-history-card" padded={false}>
@@ -429,8 +439,8 @@ function EventTimeline({ detail }: { detail: LiveMatchDetailFixture }) {
                     <time>{event.time}</time> · {setLabel}
                   </Num>
                   <p className="mt-0.5 text-[13px]">
-                    <b className="font-extrabold">{event.eventType}</b> — {event.playerName} (
-                    {event.teamName})
+                    <b className="font-extrabold">{event.eventType}</b> — {event.playerName}
+                    {event.teamName ? ` (${event.teamName})` : ""}
                   </p>
                 </div>
                 <Num
@@ -457,7 +467,7 @@ function EventTimeline({ detail }: { detail: LiveMatchDetailFixture }) {
  */
 function TeamStatisticsPanel({ detail }: { detail: LiveMatchDetailFixture }) {
   const { match } = detail;
-  const currentSet = detail.sets.at(-1)!;
+  const currentSet = setEnJuego(detail);
   const teamNames = { home: match.homeTeamName, away: match.awayTeamName };
 
   return (
@@ -675,9 +685,11 @@ export function MatchMetadataPanel({
         <h2 className="text-[14px] font-extrabold tracking-[-0.01em]">Información del partido</h2>
       </CardHeader>
       <CardBody>
-        <InfoRow label="Torneo" value={tournamentName} />
+        {/* Torneos fuera del MVP y sedes no publicadas: la fila se omite en
+            lugar de mostrar un valor vacío. */}
+        {tournamentName ? <InfoRow label="Torneo" value={tournamentName} /> : null}
         <InfoRow label="Estado" value={match.badgeLabel} />
-        <InfoRow label="Sede" value={match.venue} />
+        {match.venue ? <InfoRow label="Sede" value={match.venue} /> : null}
         <InfoRow label="Horario" value={match.scheduledLabel} />
         {servingTeamName ? <InfoRow label="Saque" value={servingTeamName} /> : null}
         <InfoRow label="Identificador" value={match.id} />
