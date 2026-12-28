@@ -21,7 +21,11 @@ const apiPartidos = vi.hoisted(() => ({
   usePartido: vi.fn<(...args: any[]) => any>(),
 }));
 const apiPizarra = vi.hoisted(() => ({ usePizarraEnVivo: vi.fn<(...args: any[]) => any>() }));
-const apiEquipos = vi.hoisted(() => ({ usePlantel: vi.fn<(...args: any[]) => any>() }));
+const apiEquipos = vi.hoisted(() => ({
+  usePlantel: vi.fn<(...args: any[]) => any>(),
+  etiquetaPosicion: (posicion: string) =>
+    ({ ARMADOR: "Armador", PUNTA_RECEPTOR: "Punta receptor", OPUESTO: "Opuesto", CENTRAL: "Central", LIBERO: "Líbero" })[posicion] ?? posicion,
+}));
 
 vi.mock("../../api/partidos", () => apiPartidos);
 vi.mock("../../api/pizarra", () => apiPizarra);
@@ -74,6 +78,14 @@ describe("public live now", () => {
 
     expect(html).toContain("Sin partidos en vivo");
     expect(html).not.toContain('data-testid="live-match-scoreboard"');
+  });
+
+  it("shows loading state while connecting WebSocket for a live match", () => {
+    preparar({ pizarra: null as any, estadoConexion: "conectando" });
+    const html = renderToStaticMarkup(<LiveNowPage />);
+
+    expect(html).toContain("Cargando contenido");
+    expect(html).not.toContain("Sin partidos en vivo");
   });
 
   it("renders loading and error states from the data layer", () => {

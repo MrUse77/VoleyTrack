@@ -216,8 +216,9 @@ describe("detalleDePizarra", () => {
     expect(detalle.playerLeaders[0]).toMatchObject({ rank: 1, playerName: "Lucía Álvarez", points: 12 });
     // Roster individual con dorsal y rol del plantel real.
     expect(detalle.rosters[0].players).toEqual([
-      { playerName: "Lucía Álvarez", number: 7, role: "ARMADOR", points: 12, attackPercent: 45, blocks: 3, aces: 4 },
+      { playerName: "Lucía Álvarez", number: 7, role: "Armador", points: 12, attackPercent: 45, blocks: 3, aces: 4 },
     ]);
+    expect(detalle.setTargetPoints).toBe(25);
     expect(detalle.rosters[1].players).toEqual([]);
     // Rotaciones no publicadas: cancha sin jugadores inventados.
     expect(detalle.rotations[0]).toEqual({ teamId: "e1", teamName: "River Plate", positions: [] });
@@ -235,6 +236,63 @@ describe("detalleDePizarra", () => {
     expect(detalle.currentScore).toEqual({ home: 0, away: 0 });
     expect(detalle.teamStats.every((stat) => stat.home === 0 && stat.away === 0)).toBe(true);
     expect(detalle.playerLeaders).toEqual([]);
+  });
+
+  it("construye el historial de sets desde estadisticas.sets e incluye el tie-break target", () => {
+    const setEstadisticaBase = {
+      equipoLocal: pizarra.estadisticas!.equipoLocal,
+      equipoVisitante: pizarra.estadisticas!.equipoVisitante,
+    };
+    const detalle = detalleDePizarra({
+      partido,
+      pizarra: {
+        ...pizarra,
+        setActual: { numeroSet: 5, esTieBreak: true, limitePuntos: 15, puntosLocal: 10, puntosVisitante: 8 },
+        estadisticas: {
+          ...pizarra.estadisticas!,
+          sets: [
+            {
+              numeroSet: 1,
+              esTieBreak: false,
+              estado: "FINALIZADO",
+              equipoLocal: { ...setEstadisticaBase.equipoLocal, totales: { ...setEstadisticaBase.equipoLocal.totales, puntos: 25 } },
+              equipoVisitante: { ...setEstadisticaBase.equipoVisitante, totales: { ...setEstadisticaBase.equipoVisitante.totales, puntos: 20 } },
+            },
+            {
+              numeroSet: 5,
+              esTieBreak: true,
+              estado: "EN_CURSO",
+              equipoLocal: { ...setEstadisticaBase.equipoLocal, totales: { ...setEstadisticaBase.equipoLocal.totales, puntos: 9 } },
+              equipoVisitante: { ...setEstadisticaBase.equipoVisitante, totales: { ...setEstadisticaBase.equipoVisitante.totales, puntos: 8 } },
+            },
+          ],
+        },
+      },
+      plantelLocal: [miembro],
+      plantelVisitante: [],
+    });
+
+    expect(detalle.sets).toEqual([
+      { number: 1, home: 25, away: 20, status: "completed" },
+      { number: 5, home: 10, away: 8, status: "current" },
+    ]);
+    expect(detalle.setTargetPoints).toBe(15);
+  });
+
+  it("no adjudica victoria ni derrota en empates de sets", () => {
+    const empatada: PizarraEnVivoDTO = {
+      ...pizarra,
+      estadoPartido: "FINALIZADO",
+      setActual: null,
+      setsLocal: 0,
+      setsVisitante: 0,
+    };
+    const finalizado = { ...partido, id: "p-empate", estado: "FINALIZADO" as const };
+    const filas = filasPartidosEquipo([finalizado], "e2", new Map([["p-empate", empatada]]));
+    expect(filas[0]).toMatchObject({ resultLabel: "FINALIZADO", match: { score: { home: 0, away: 0 } } });
+
+    const records = recordPorEquipo([finalizado], [empatada]);
+    expect(records.size).toBe(0);
   });
 });
 

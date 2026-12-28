@@ -1,6 +1,6 @@
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useMemo } from "react";
-import { useEquipos, usePlanteles } from "../../api/equipos";
+import { etiquetaPosicion, useEquipos, usePlanteles } from "../../api/equipos";
 import { useJugadores } from "../../api/jugadores";
 import { extraerMensaje } from "../../api/types";
 import { NavigationLink as Link } from "../../components/navigation/NavigationLink";
@@ -77,7 +77,10 @@ export function PlayersPage() {
   ];
   const posicionFilters = [
     { label: "Todas las posiciones", value: "todas" },
-    ...[...new Set(allRows.map((row) => row.position))].map((name) => ({ label: name, value: name })),
+    ...[...new Set(allRows.map((row) => row.position))].map((name) => ({
+      label: etiquetaPosicion(name),
+      value: name,
+    })),
   ];
 
   const columns: DataTableColumn<PlayerListRow>[] = [
@@ -105,7 +108,7 @@ export function PlayersPage() {
         </Link>
       ),
     },
-    { header: "Posición", key: "position" },
+    { header: "Posición", key: "position", render: (row) => etiquetaPosicion(row.position) },
     { header: "Altura", key: "heightLabel", render: () => "—" },
     { header: "Pts", key: "points", numeric: true, render: () => "—" },
     {
