@@ -42,12 +42,14 @@ import { PublicShell } from "./PublicShell";
 import { cerrarSesion } from "../api/auth";
 import { Sidebar, type SidebarNavigationGroup } from "../components/navigation/Sidebar";
 
+// M4.7: los torneos quedaron fuera del MVP; la navegación real del router ya no
+// los lista, y el shell se prueba contra ese mismo vocabulario.
 const publicNavigation: SidebarNavigationGroup[] = [
   {
     items: [
       { href: "/", icon: "01", label: "Dashboard" },
       { href: "/matches", icon: "02", label: "Partidos" },
-      { href: "/tournaments", icon: "03", label: "Torneos" },
+      { href: "/teams", icon: "04", label: "Equipos" },
     ],
   },
 ];
@@ -142,7 +144,7 @@ describe("application shells", () => {
     expect(html).not.toContain("COBERTURA");
     expect(html).not.toContain("Datos actualizados ahora");
     expect(html).toContain("01");
-    expect(html).toContain("03");
+    expect(html).toContain("04");
     expect(html).toContain('aria-current="page"');
     expect(html).toContain("Route content");
   });
@@ -238,12 +240,12 @@ describe("application shells", () => {
       />,
     );
 
-    for (const label of ["Dashboard", "Partidos", "Torneos"]) {
+    for (const label of ["Dashboard", "Partidos", "Equipos"]) {
       expect(dashboard).toContain(label);
       expect(matches).toContain(label);
     }
     expect(dashboard).toContain("01");
-    expect(matches).toContain("03");
+    expect(matches).toContain("04");
     expect(dashboard).toMatch(/aria-current="page"[^>]*href="\/"/);
     expect(matches).toMatch(/aria-current="page"[^>]*href="\/matches"/);
     // On a nested route the entry this shell highlights is the section that CONTAINS the
@@ -324,7 +326,7 @@ describe("application shells", () => {
     );
     const adminHtml = renderToStaticMarkup(
       <AdminShell
-        currentPath="/admin/tournaments"
+        currentPath="/admin/teams"
         navigation={adminNavigation}
         roleLabel="ADMIN"
       />,

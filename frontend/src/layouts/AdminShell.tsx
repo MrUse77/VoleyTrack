@@ -80,13 +80,6 @@ function getAdminPageMeta(currentPath: string) {
     };
   }
 
-  if (currentPath.includes("/tournaments")) {
-    return {
-      title: "Torneos",
-      subtitle: "Gestión de competición",
-    };
-  }
-
   if (currentPath.includes("/teams")) {
     return {
       title: "Equipos",

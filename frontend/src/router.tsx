@@ -14,12 +14,6 @@ import { LoginPage as AuthLoginPage } from "./features/auth/LoginPage";
 import { ChangePasswordPage } from "./features/auth/ChangePasswordPage";
 import { DashboardPage as PublicDashboardPage } from "./features/public/DashboardPage";
 import { MatchesPage } from "./features/public/MatchesPage";
-import { TournamentsPage } from "./features/public/TournamentsPage";
-import { TournamentDetailPage } from "./features/public/TournamentDetailPage";
-import { TournamentMatchesPage } from "./features/public/TournamentMatchesPage";
-import { TournamentStandingsPage } from "./features/public/TournamentStandingsPage";
-import { TournamentBracketPage } from "./features/public/TournamentBracketPage";
-import { TournamentStatsPage } from "./features/public/TournamentStatsPage";
 import { TeamsPage } from "./features/public/TeamsPage";
 import { TeamDetailPage } from "./features/public/TeamDetailPage";
 import { TeamRosterPage } from "./features/public/TeamRosterPage";
@@ -38,9 +32,7 @@ import { PostMatchSummaryPage } from "./features/scoring/PostMatchSummaryPage";
 import { AdminStaffPage } from "./features/admin/AdminStaffPage";
 import { CreatePlayerPage } from "./features/admin/CreatePlayerPage";
 import { CreateTeamPage } from "./features/admin/CreateTeamPage";
-import { CreateTournamentPage } from "./features/admin/CreateTournamentPage";
 import { CreateMatchPage } from "./features/admin/CreateMatchPage";
-import { AdminTournamentMatchesPage } from "./features/admin/AdminTournamentMatchesPage";
 import { AdminMatchesPage } from "./features/admin/AdminMatchesPage";
 import { AdminPlayersPage } from "./features/admin/AdminPlayersPage";
 import { AdminTeamsPage } from "./features/admin/AdminTeamsPage";
@@ -48,12 +40,6 @@ import { AdminTeamDetailPage } from "./features/admin/AdminTeamDetailPage";
 import { AdminTeamRosterPage } from "./features/admin/AdminTeamRosterPage";
 import { AdminTeamMatchesPage } from "./features/admin/AdminTeamMatchesPage";
 import { AdminTeamStatsPage } from "./features/admin/AdminTeamStatsPage";
-import { AdminTournamentsPage } from "./features/admin/AdminTournamentsPage";
-import { AdminTournamentOverviewPage } from "./features/admin/AdminTournamentOverviewPage";
-import { AdminTournamentBracketPage } from "./features/admin/AdminTournamentBracketPage";
-import { AdminTournamentEditPage } from "./features/admin/AdminTournamentEditPage";
-import { AdminTournamentStandingsPage } from "./features/admin/AdminTournamentStandingsPage";
-import { AdminTournamentStatsPage } from "./features/admin/AdminTournamentStatsPage";
 import { UIStatesBoardPage } from "./features/admin/UIStatesBoardPage";
 
 const rootRoute = createRootRoute({
@@ -86,18 +72,20 @@ function redirigirSegunSesion(): void {
 }
 
 // The design's public sidebar is Dashboard / Partidos / Torneos / Equipos / Jugadores /
-// En vivo (frontend/design/html/voleytrack-live.html, `sidebar-public-nav`). Equipos and
-// Jugadores joined this list in the same change that replaced their PlaceholderPage
-// routes with the real screens, so the nav only ever points at destinations that render.
-// `En vivo` was the last one withheld because it had no destination; it now points at
+// En vivo (frontend/design/html/voleytrack-live.html, `sidebar-public-nav`), but the
+// design pack predates the MVP cut: torneos are out of the MVP (M4.7 / F4-6), so their
+// nav entry and routes were removed while the tournament screens stay in the repo as
+// post-MVP design exploration. What remains is the design list minus Torneos, and every
+// entry still points at a destination that renders. Equipos and Jugadores joined the
+// list in the same change that replaced their PlaceholderPage routes with the real
+// screens; `En vivo` had been withheld because it had no destination and now points at
 // `/live`, which resolves the match that is live right now inside this same public shell.
 // It deliberately does NOT point at `/matches/$id/live`: that route is a focused,
 // standalone view (no public sidebar), so linking the nav to it would remove the very
 // navigation the user just clicked — the live presentation is shared instead.
 // The app-only "Estadísticas" entry was removed because it was the only entry point of
 // `placeholderRoute(publicShellRoute, "/stats")`, which rendered no screen — the real
-// statistics views live at /tournaments/$id/stats and /teams/$id/stats and stay reachable
-// from their own pages.
+// statistics view lives at /teams/$id/stats and stays reachable from its own page.
 // T10 then removed the app-only shell subtree (`/shell` and its `/results`, `/gallery` and
 // `/fantasy` PlaceholderPage children) together with the legacy shell it existed to feed.
 const publicNavigation: SidebarNavigationGroup[] = [
@@ -105,7 +93,6 @@ const publicNavigation: SidebarNavigationGroup[] = [
 		items: [
 			{ href: "/", icon: "01", label: "Dashboard" },
 			{ href: "/matches", icon: "02", label: "Partidos" },
-			{ href: "/tournaments", icon: "03", label: "Torneos" },
 			{ href: "/teams", icon: "04", label: "Equipos" },
 			{ href: "/players", icon: "05", label: "Jugadores" },
 			// Design: the `En vivo` entry is the only nav item whose mark is a live dot rather
@@ -125,7 +112,6 @@ const adminNavigation: SidebarNavigationGroup[] = [
 		items: [
 			{ href: "/admin", icon: "📊", label: "Dashboard" },
 			{ href: "/admin/matches", icon: "📋", label: "Partidos" },
-			{ href: "/admin/tournaments", icon: "🏆", label: "Torneos" },
 			{ href: "/admin/teams", icon: "🛡️", label: "Equipos" },
 			{ href: "/admin/players", icon: "🏃", label: "Jugadores" },
 		],
@@ -236,40 +222,12 @@ const publicDashboardRoute = createRoute({
 	path: "/",
 	component: PublicDashboardPage,
 });
+// M4.7 (F4-6): las rutas de torneos (públicas y admin) quedaron fuera del
+// árbol del MVP; las pantallas siguen en el repo como exploración post-MVP.
 const matchesRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
 	path: "/matches",
 	component: MatchesPage,
-});
-const tournamentsRoute = createRoute({
-	getParentRoute: () => publicShellRoute,
-	path: "/tournaments",
-	component: TournamentsPage,
-});
-const tournamentDetailRoute = createRoute({
-	getParentRoute: () => publicShellRoute,
-	path: "/tournaments/$id",
-	component: TournamentDetailPage,
-});
-const tournamentMatchesRoute = createRoute({
-	getParentRoute: () => publicShellRoute,
-	path: "/tournaments/$id/matches",
-	component: TournamentMatchesPage,
-});
-const tournamentStandingsRoute = createRoute({
-	getParentRoute: () => publicShellRoute,
-	path: "/tournaments/$id/standings",
-	component: TournamentStandingsPage,
-});
-const tournamentStatsRoute = createRoute({
-	getParentRoute: () => publicShellRoute,
-	path: "/tournaments/$id/stats",
-	component: TournamentStatsPage,
-});
-const tournamentBracketRoute = createRoute({
-	getParentRoute: () => publicShellRoute,
-	path: "/tournaments/$id/bracket",
-	component: TournamentBracketPage,
 });
 const teamDetailRoute = createRoute({
 	getParentRoute: () => publicShellRoute,
@@ -348,48 +306,6 @@ const adminStaffRegisterRoute = createRoute({
 	},
 	component: AdminStaffPage,
 });
-const adminTournamentMatchesRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments/$id/matches",
-	component: AdminTournamentMatchesPage,
-});
-// The admin tournament's landing: the overview the design's own detail page opens on
-// (frontend/design/html/voleytrack-admin-ver-torneo.html). It is a sibling of the three content
-// tabs rather than a tab of its own, exactly as the public detail's `Resumen` route is
-// (`/tournaments/$id`), so the tab strip can point at a real route for every label it renders.
-const adminTournamentOverviewRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments/$id",
-	component: AdminTournamentOverviewPage,
-});
-// Design: the cup detail's `Llaves` panel (voleytrack-admin-ver-copa.html) and the league's
-// `Playoffs` panel (voleytrack-admin-ver-torneo.html) render the bracket widget, which the
-// public side already built. The admin route reuses that widget and adds only its frame.
-const adminTournamentBracketRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments/$id/bracket",
-	component: AdminTournamentBracketPage,
-});
-// Design: voleytrack-admin-editar-torneo.html. The design's own entry point for it is the
-// tournament detail's `Editar torneo` action, and its `Volver` returns to that detail, so the
-// screen is a sibling route under the tournament it edits (`/admin/tournaments/$id/edit`) rather
-// than a dialog or a second top-level destination. It mirrors the create screen's own path
-// convention (`/admin/tournaments/create`).
-const adminTournamentEditRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments/$id/edit",
-	component: AdminTournamentEditPage,
-});
-const adminTournamentStandingsRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments/$id/standings",
-	component: AdminTournamentStandingsPage,
-});
-const adminTournamentStatsRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments/$id/stats",
-	component: AdminTournamentStatsPage,
-});
 const adminUiStatesRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/ui-states",
@@ -410,13 +326,13 @@ const adminTeamCreateRoute = createRoute({
 	// assign-free-player dialog, which the design has no counterpart for.
 	component: CreateTeamPage,
 });
-// The admin team detail, as a sibling under the resource — the same shape the admin
-// tournament cluster uses (`/admin/tournaments/$id`) and the design's own tab set
+// The admin team detail, as a sibling under the resource — the same shape the public
+// team detail uses (`/teams/$id`) and the design's own tab set
 // (`Detalle · Plantel (n) · Partidos · Estadísticas`,
 // frontend/design/html/voleytrack-admin-ver-equipo.html). The design toggles its panels in
-// place, but this app renders one route per tab on both the public team detail and the admin
-// tournament detail, so the admin team detail follows that convention and every tab label it
-// renders resolves to a real route.
+// place, but this app renders one route per tab on the public team detail, so the admin
+// team detail follows that convention and every tab label it renders resolves to a real
+// route.
 const adminTeamDetailRoute = createRoute({
 	getParentRoute: () => adminShellRoute,
 	path: "/admin/teams/$id",
@@ -437,20 +353,10 @@ const adminTeamStatsRoute = createRoute({
 	path: "/admin/teams/$id/stats",
 	component: AdminTeamStatsPage,
 });
-const adminTournamentCreateRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments/create",
-	component: CreateTournamentPage,
-});
 const adminMatchCreateRoute = createRoute({
   getParentRoute: () => adminShellRoute,
   path: "/admin/matches/create",
   component: CreateMatchPage,
-});
-const adminTournamentsRoute = createRoute({
-	getParentRoute: () => adminShellRoute,
-	path: "/admin/tournaments",
-	component: AdminTournamentsPage,
 });
 const adminMatchesRoute = createRoute({
   getParentRoute: () => adminShellRoute,
@@ -477,13 +383,7 @@ export const routeTree = rootRoute.addChildren([
 		playersRoute,
 		teamsRoute,
 		matchesRoute,
-		tournamentsRoute,
 		liveRoute,
-		tournamentDetailRoute,
-		tournamentMatchesRoute,
-		tournamentStandingsRoute,
-		tournamentStatsRoute,
-		tournamentBracketRoute,
 		teamDetailRoute,
 		teamRosterRoute,
 		teamMatchesRoute,
@@ -498,12 +398,6 @@ export const routeTree = rootRoute.addChildren([
 		adminPointEntryRoute,
 		adminSummaryRoute,
 		adminStaffRegisterRoute,
-		adminTournamentOverviewRoute,
-		adminTournamentBracketRoute,
-		adminTournamentEditRoute,
-		adminTournamentMatchesRoute,
-		adminTournamentStandingsRoute,
-		adminTournamentStatsRoute,
 		adminUiStatesRoute,
 		adminPlayerCreateRoute,
 		adminTeamCreateRoute,
@@ -511,9 +405,7 @@ export const routeTree = rootRoute.addChildren([
 		adminTeamRosterRoute,
 		adminTeamMatchesRoute,
 		adminTeamStatsRoute,
-		adminTournamentCreateRoute,
 		adminMatchCreateRoute,
-		adminTournamentsRoute,
 		adminMatchesRoute,
 		adminTeamsRoute,
 		adminPlayersRoute,

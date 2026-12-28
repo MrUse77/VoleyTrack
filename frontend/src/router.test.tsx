@@ -14,9 +14,7 @@ import { PostMatchSummaryPage } from "./features/scoring/PostMatchSummaryPage";
 import { AdminStaffPage } from "./features/admin/AdminStaffPage";
 import { CreatePlayerPage } from "./features/admin/CreatePlayerPage";
 import { CreateTeamPage } from "./features/admin/CreateTeamPage";
-import { CreateTournamentPage } from "./features/admin/CreateTournamentPage";
 import { CreateMatchPage } from "./features/admin/CreateMatchPage";
-import { AdminTournamentMatchesPage } from "./features/admin/AdminTournamentMatchesPage";
 import { AdminMatchesPage } from "./features/admin/AdminMatchesPage";
 import { AdminPlayersPage } from "./features/admin/AdminPlayersPage";
 import { AdminTeamsPage } from "./features/admin/AdminTeamsPage";
@@ -24,15 +22,9 @@ import { AdminTeamDetailPage } from "./features/admin/AdminTeamDetailPage";
 import { AdminTeamRosterPage } from "./features/admin/AdminTeamRosterPage";
 import { AdminTeamMatchesPage } from "./features/admin/AdminTeamMatchesPage";
 import { AdminTeamStatsPage } from "./features/admin/AdminTeamStatsPage";
-import { AdminTournamentsPage } from "./features/admin/AdminTournamentsPage";
-import { AdminTournamentOverviewPage } from "./features/admin/AdminTournamentOverviewPage";
-import { AdminTournamentBracketPage } from "./features/admin/AdminTournamentBracketPage";
-import { AdminTournamentEditPage } from "./features/admin/AdminTournamentEditPage";
-import { AdminTournamentStandingsPage } from "./features/admin/AdminTournamentStandingsPage";
-import { AdminTournamentStatsPage } from "./features/admin/AdminTournamentStatsPage";
 import { UIStatesBoardPage } from "./features/admin/UIStatesBoardPage";
 import { PlanilleroPage } from "./pages/PlanilleroPage";
-import { ADMIN, PUBLIC_DASHBOARD, PUBLIC_MATCHES, PUBLIC_PLAYERS, PUBLIC_TEAMS, PUBLIC_TOURNAMENTS } from "./fixtures";
+import { ADMIN, PUBLIC_DASHBOARD, PUBLIC_MATCHES, PUBLIC_PLAYERS, PUBLIC_TEAMS } from "./fixtures";
 import { PlayerDetailPage } from "./features/public/PlayerDetailPage";
 import { PlayersPage } from "./features/public/PlayersPage";
 import { TeamMatchesPage } from "./features/public/TeamMatchesPage";
@@ -420,8 +412,14 @@ describe("router", () => {
     expect(publicPaths).toContain("matches");
     // /stats was a PlaceholderPage with no design counterpart and no working screen; its
     // route and its single nav entry were removed, so the public subtree must not expose it.
-    // `/teams/:id/stats` and `/tournaments/:id/stats` below are real screens and stay.
+    // `/teams/:id/stats` below is a real screen and stays.
     expect(publicPaths).not.toContain("stats");
+    // M4.7 (F4-6): los torneos quedaron fuera del MVP: ni rutas en el árbol
+    // público ni en el global.
+    expect(publicPaths).not.toContain("tournaments");
+    expect(publicPaths).not.toContain("tournaments/$id");
+    expect(allPaths).not.toContain("/tournaments");
+    expect(allPaths).not.toContain("/tournaments/$id");
     expect(publicPaths).toContain("players");
     expect(publicPaths).toContain("teams");
     expect(allPaths).not.toContain("/stats");
@@ -621,7 +619,7 @@ describe("router", () => {
 
     // The admin team detail: the design's own tab set
     // (frontend/design/html/voleytrack-admin-ver-equipo.html) as one real route per label, a
-    // sibling under the resource — the shape the admin tournament cluster uses.
+    // sibling under the resource — the same shape the public team detail uses.
     const teamDetailRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/teams/$id",
     );
@@ -642,10 +640,22 @@ describe("router", () => {
     );
     expect(teamStatsRoute?.options?.component).toBe(AdminTeamStatsPage);
 
-    const createTournamentRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments/create",
-    );
-    expect(createTournamentRoute?.options?.component).toBe(CreateTournamentPage);
+    // M4.7 (F4-6): el clúster de torneos quedó fuera del MVP. El subárbol
+    // admin no lo expone: ni listado, ni alta, ni detalle con sus tabs.
+    const rutasTorneosAdmin = [
+      "/admin/tournaments",
+      "/admin/tournaments/create",
+      "/admin/tournaments/$id",
+      "/admin/tournaments/$id/edit",
+      "/admin/tournaments/$id/matches",
+      "/admin/tournaments/$id/standings",
+      "/admin/tournaments/$id/stats",
+      "/admin/tournaments/$id/bracket",
+    ];
+    const rutasExistentes = routePaths(router.routeTree);
+    for (const ruta of rutasTorneosAdmin) {
+      expect(rutasExistentes).not.toContain(ruta);
+    }
 
     const createMatchRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/matches/create",
@@ -656,11 +666,6 @@ describe("router", () => {
       (route) => route.fullPath === "/admin/ui-states",
     );
     expect(uiStatesRoute?.options?.component).toBe(UIStatesBoardPage);
-
-    const tournamentsRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments",
-    );
-    expect(tournamentsRoute?.options?.component).toBe(AdminTournamentsPage);
 
     const matchesRoute = adminChildren?.find(
       (route) => route.fullPath === "/admin/matches",
@@ -676,56 +681,29 @@ describe("router", () => {
       (route) => route.fullPath === "/admin/players",
     );
     expect(playersRoute?.options?.component).toBe(AdminPlayersPage);
-
-    const tournamentMatchesRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments/$id/matches",
-    );
-    expect(tournamentMatchesRoute?.options?.component).toBe(AdminTournamentMatchesPage);
-
-    const tournamentStandingsRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments/$id/standings",
-    );
-    expect(tournamentStandingsRoute?.options?.component).toBe(AdminTournamentStandingsPage);
-
-    // The three admin tournament routes this slice added: the overview the design's own detail
-    // page opens on, the bracket panel, and the edit form (frontend/design/html/
-    // voleytrack-admin-ver-torneo.html, voleytrack-admin-ver-copa.html and
-    // voleytrack-admin-editar-torneo.html).
-    const tournamentOverviewRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments/$id",
-    );
-    expect(tournamentOverviewRoute?.options?.component).toBe(AdminTournamentOverviewPage);
-
-    const tournamentBracketRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments/$id/bracket",
-    );
-    expect(tournamentBracketRoute?.options?.component).toBe(AdminTournamentBracketPage);
-
-    const tournamentEditRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments/$id/edit",
-    );
-    expect(tournamentEditRoute?.options?.component).toBe(AdminTournamentEditPage);
-
-    const tournamentStatsRoute = adminChildren?.find(
-      (route) => route.fullPath === "/admin/tournaments/$id/stats",
-    );
-    expect(tournamentStatsRoute?.options?.component).toBe(AdminTournamentStatsPage);
   });
 
-  it("renders the loading state when the real router receives a representative state override", async () => {
+  // M4.7 (F4-6): los torneos quedaron fuera del MVP. La ruta pública ya no
+  // existe: la URL cae en el not-found global del router, sin shell público
+  // (el layout pathless no matchea) y sin el contenido de la pantalla de
+  // exploración, que persiste en el repo pero sin ruta.
+  it("deja la ruta pública de torneos fuera del árbol: cae en not-found sin shell", async () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
 
+    // La ruta ya no existe: la navegación tipada no la conoce (por eso el
+    // `as never`), y el router cae en su not-found global.
     await act(async () => {
-      await router.navigate({ to: "/tournaments", search: { state: "loading" } });
+      await router.navigate({ to: "/tournaments" } as never);
       root.render(<RouterProvider router={router} />);
     });
 
     expect(window.location.pathname).toBe("/tournaments");
-    expect(window.location.search).toBe("?state=loading");
-    expect(container.textContent).toContain("Cargando contenido");
+    expect(container.textContent).toContain("Not Found");
     expect(container.textContent).not.toContain("Lista de torneos");
+    expect(container.querySelector("aside")).toBeNull();
+    expect(container.querySelector('[aria-label="Navegación Público"]')).toBeNull();
 
     await act(async () => root.unmount());
     container.remove();
@@ -827,23 +805,6 @@ describe("router", () => {
 
     expect(window.location.pathname).toBe("/admin/players/create");
     expect(container.textContent).toContain("Crear jugador");
-
-    await act(async () => root.unmount());
-    container.remove();
-  });
-
-  it("renders create tournament through the real admin router shell", async () => {
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-
-    await act(async () => {
-      await router.navigate({ to: "/admin/tournaments/create" });
-      root.render(<RouterProvider router={router} />);
-    });
-
-    expect(window.location.pathname).toBe("/admin/tournaments/create");
-    expect(container.textContent).toContain("Nuevo torneo");
 
     await act(async () => root.unmount());
     container.remove();
@@ -1089,140 +1050,29 @@ describe("router", () => {
     container.remove();
   });
 
-  it("renders admin tournaments through the real admin router shell", async () => {
+  // M4.7 (F4-6): el clúster admin de torneos quedó fuera del árbol. Las viejas
+  // URLs caen en el not-found global del router: la guarda del shell admin ya
+  // no tiene rutas ahí y el shell no se renderiza.
+  it("deja las rutas admin de torneos fuera del árbol: caen en not-found sin shell", async () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
 
+    // Igual que en el lado público: la navegación tipada ya no conoce la ruta
+    // (`as never`) y el router cae en su not-found global.
     await act(async () => {
-      await router.navigate({ to: "/admin/tournaments" });
+      await router.navigate({ to: "/admin/tournaments" } as never);
       root.render(<RouterProvider router={router} />);
     });
 
     expect(window.location.pathname).toBe("/admin/tournaments");
-    expect(container.textContent).toContain("Administrá y consultá los torneos registrados.");
-    expect(container.textContent).toContain(ADMIN.tournaments[0].name);
-
-    await act(async () => root.unmount());
-    container.remove();
-  });
-
-  it("renders admin tournament matches when the real router navigates to the known fixture URL", async () => {
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-    const tournament = ADMIN.tournaments[0];
-
-    await act(async () => {
-      await router.navigate({
-        to: "/admin/tournaments/$id/matches",
-        params: { id: tournament.id },
-      });
-      root.render(<RouterProvider router={router} />);
-    });
-
-    expect(window.location.pathname).toBe(`/admin/tournaments/${tournament.id}/matches`);
-    expect(container.textContent).toContain(tournament.name);
-    expect(container.textContent).toContain("Partidos programados");
-
-    await act(async () => root.unmount());
-    container.remove();
-  });
-
-  it("renders admin tournament standings when the real router navigates to the known fixture URL", async () => {
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-    const tournament = ADMIN.tournaments[0];
-
-    await act(async () => {
-      await router.navigate({
-        to: "/admin/tournaments/$id/standings",
-        params: { id: tournament.id },
-      });
-      root.render(<RouterProvider router={router} />);
-    });
-
-    expect(window.location.pathname).toBe(`/admin/tournaments/${tournament.id}/standings`);
-    expect(container.textContent).toContain(tournament.name);
-    expect(container.textContent).toContain("Clasificación");
-
-    await act(async () => root.unmount());
-    container.remove();
-  });
-
-  it("renders admin tournament stats when the real router navigates to the known fixture URL", async () => {
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-    const tournament = ADMIN.tournaments[0];
-
-    await act(async () => {
-      await router.navigate({
-        to: "/admin/tournaments/$id/stats",
-        params: { id: tournament.id },
-      });
-      root.render(<RouterProvider router={router} />);
-    });
-
-    expect(window.location.pathname).toBe(`/admin/tournaments/${tournament.id}/stats`);
-    expect(container.textContent).toContain(tournament.name);
-    expect(container.textContent).toContain("Ranking de Jugadores · Puntos Totales");
-
-    await act(async () => root.unmount());
-    container.remove();
-  });
-
-  it("renders the admin tournament overview, bracket and edit routes through the real router", async () => {
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-    const tournament = ADMIN.tournaments[0];
-
-    await act(async () => {
-      await router.navigate({ params: { id: tournament.id }, to: "/admin/tournaments/$id" });
-      root.render(<RouterProvider router={router} />);
-    });
-
-    expect(window.location.pathname).toBe(`/admin/tournaments/${tournament.id}`);
-    expect(container.textContent).toContain(tournament.name);
-    expect(container.textContent).toContain("Clasificación");
-
-    await act(async () => {
-      await router.navigate({ params: { id: tournament.id }, to: "/admin/tournaments/$id/bracket" });
-    });
-
-    expect(window.location.pathname).toBe(`/admin/tournaments/${tournament.id}/bracket`);
-    expect(container.textContent).toContain("Llaves de playoffs");
-
-    await act(async () => {
-      await router.navigate({ params: { id: tournament.id }, to: "/admin/tournaments/$id/edit" });
-    });
-
-    expect(window.location.pathname).toBe(`/admin/tournaments/${tournament.id}/edit`);
-    expect(container.textContent).toContain("Editar torneo");
-    expect(container.textContent).toContain(tournament.name);
-
-    await act(async () => root.unmount());
-    container.remove();
-  });
-
-  it("renders the unknown tournament fallback when the real router navigates to its URL", async () => {
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-
-    await act(async () => {
-      await router.navigate({
-        to: "/admin/tournaments/$id/matches",
-        params: { id: "missing-tournament" },
-      });
-      root.render(<RouterProvider router={router} />);
-    });
-
-    expect(window.location.pathname).toBe("/admin/tournaments/missing-tournament/matches");
-    expect(container.textContent).toContain("Torneo no encontrado");
-    expect(container.querySelector('a[href="/admin/tournaments"]')).not.toBeNull();
+    expect(container.textContent).toContain("Not Found");
+    expect(container.textContent).not.toContain("Administrá y consultá los torneos registrados.");
+    // El shell admin sí matchea (layout pathless bajo /admin) y su guarda de
+    // sesión sigue protegiendo la URL: el not-found del router se renderiza
+    // dentro del shell, cuya navegación ya no lista Torneos.
+    expect(container.querySelector("aside")).not.toBeNull();
+    expect(container.querySelector('a[href="/admin/tournaments"]')).toBeNull();
 
     await act(async () => root.unmount());
     container.remove();
@@ -1256,11 +1106,9 @@ describe("router", () => {
     { route: "/matches?status=today", content: "Hoy", activeHref: "/matches", activeLabel: "Partidos" },
     { route: "/matches?status=upcoming", content: "Próximos", activeHref: "/matches", activeLabel: "Partidos" },
     { route: "/matches?status=finished", content: "Finalizados", activeHref: "/matches", activeLabel: "Partidos" },
-    { route: "/tournaments", content: "Todos", activeHref: "/tournaments", activeLabel: "Torneos" },
-    { route: "/tournaments?status=todos", content: "Todos", activeHref: "/tournaments", activeLabel: "Torneos" },
-    { route: "/tournaments?status=en-curso", content: "En curso", activeHref: "/tournaments", activeLabel: "Torneos" },
-    { route: "/tournaments?status=proximos", content: "Próximos", activeHref: "/tournaments", activeLabel: "Torneos" },
-    { route: "/tournaments?status=finalizados", content: "Finalizados", activeHref: "/tournaments", activeLabel: "Torneos" },
+    // M4.7: los cinco casos de /tournaments (listado y estados) salieron del
+    // recorrido: sus rutas ya no existen; el listado sigue probado como
+    // pantalla de exploración en su propio archivo.
     { route: "/teams", content: "PG / PP", activeHref: "/teams", activeLabel: "Equipos" },
     { route: "/players", content: "Ver ficha →", activeHref: "/players", activeLabel: "Jugadores" },
     { route: "/live", content: "Historial de sets", activeHref: "/live", activeLabel: "En vivo" },
@@ -1320,13 +1168,11 @@ describe("router", () => {
     document.body.append(container);
     const root = createRoot(container);
 
-    const tournamentId = PUBLIC_TOURNAMENTS.inProgress[0].id;
     const teamId = PUBLIC_TEAMS[0].id;
     const playerId = PUBLIC_PLAYERS[0].id;
     const liveMatchId = PUBLIC_MATCHES.live[0].id;
     const finishedMatchId = PUBLIC_MATCHES.finished[0].id;
     const adminTeamId = ADMIN.teams[0].id;
-    const adminTournamentId = ADMIN.tournaments[0].id;
 
     // Every route this app renders, each with the fixture id it resolves. `to` is the route's
     // own path, so the expected pathname is derived from it below and a case that stops
@@ -1342,15 +1188,9 @@ describe("router", () => {
       { to: "/" },
       { to: "/matches" },
       { to: "/matches", search: { status: "live" } },
-      { to: "/tournaments" },
       { to: "/teams" },
       { to: "/players" },
       { to: "/live" },
-      { to: "/tournaments/$id", params: { id: tournamentId } },
-      { to: "/tournaments/$id/matches", params: { id: tournamentId } },
-      { to: "/tournaments/$id/standings", params: { id: tournamentId } },
-      { to: "/tournaments/$id/stats", params: { id: tournamentId } },
-      { to: "/tournaments/$id/bracket", params: { id: tournamentId } },
       { to: "/teams/$id", params: { id: teamId } },
       { to: "/teams/$id/roster", params: { id: teamId } },
       { to: "/teams/$id/matches", params: { id: teamId } },
@@ -1361,7 +1201,6 @@ describe("router", () => {
       { to: "/change-password" },
       { to: "/admin" },
       { to: "/admin/matches" },
-      { to: "/admin/tournaments" },
       { to: "/admin/teams" },
       { to: "/admin/players" },
       { to: "/admin/staff/register" },
@@ -1373,13 +1212,6 @@ describe("router", () => {
       { to: "/admin/matches/$id/scoring", params: { id: liveMatchId } },
       { to: "/admin/matches/$id/point-entry", params: { id: liveMatchId } },
       { to: "/admin/matches/$id/summary", params: { id: finishedMatchId } },
-      { to: "/admin/tournaments/create" },
-      { to: "/admin/tournaments/$id", params: { id: adminTournamentId } },
-      { to: "/admin/tournaments/$id/edit", params: { id: adminTournamentId } },
-      { to: "/admin/tournaments/$id/matches", params: { id: adminTournamentId } },
-      { to: "/admin/tournaments/$id/standings", params: { id: adminTournamentId } },
-      { to: "/admin/tournaments/$id/stats", params: { id: adminTournamentId } },
-      { to: "/admin/tournaments/$id/bracket", params: { id: adminTournamentId } },
       { to: "/admin/teams/create" },
       { to: "/admin/teams/$id", params: { id: adminTeamId } },
       { to: "/admin/teams/$id/roster", params: { id: adminTeamId } },
@@ -1490,7 +1322,7 @@ describe("router", () => {
     container.remove();
   });
 
-  it("exposes the design's six public destinations, including En vivo", async () => {
+  it("exposes the five MVP public destinations, without Torneos", async () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
@@ -1502,16 +1334,17 @@ describe("router", () => {
 
     // The design's sidebar-public-nav is Dashboard / Partidos / Torneos / Equipos /
     // Jugadores / En vivo (frontend/design/html/voleytrack-live.html, which is the screen
-    // whose own markup carries the group). Equipos and Jugadores joined it with their real
-    // screens; `En vivo` is the last one, and it now points at `/live` rather than at the
-    // standalone `/matches/$id/live`, so no destination leads nowhere.
+    // whose own markup carries the group), but torneos are out of the MVP (M4.7 / F4-6):
+    // their nav entry and routes were removed while the tournament screens stay in the
+    // repo as post-MVP design exploration. The remaining list is the design's minus
+    // Torneos, and every entry still points at a real route (`En vivo` at `/live`, not
+    // at the standalone `/matches/$id/live`, so no destination leads nowhere).
     const labels = [...container.querySelectorAll("aside nav a")].map(
       (link) => link.querySelector("span:last-child")?.textContent,
     );
     expect(labels).toEqual([
       "Dashboard",
       "Partidos",
-      "Torneos",
       "Equipos",
       "Jugadores",
       "En vivo",
@@ -1537,7 +1370,10 @@ describe("router", () => {
     document.body.append(container);
     const root = createRoot(container);
 
-    for (const route of ARTBOARD_MANIFEST.filter((entry) => entry.index >= 3 && entry.index <= 13)) {
+    // M4.7: los artboards 9–13 son el listado público de torneos; sus rutas
+    // salieron del árbol del MVP, así que la auditoría recorre solo las
+    // rutas que siguen vivas (3–8).
+    for (const route of ARTBOARD_MANIFEST.filter((entry) => entry.index >= 3 && entry.index <= 8)) {
       const [pathname, searchString] = route.route.split("?");
       await act(async () => {
         await router.navigate({
@@ -1589,36 +1425,6 @@ describe("router", () => {
     container.remove();
   });
 
-  it("updates and resets public tournament filters when the real router changes search", async () => {
-    const container = document.createElement("div");
-    document.body.append(container);
-    const root = createRoot(container);
-
-    await act(async () => {
-      await router.navigate({ to: "/tournaments", search: { status: "en-curso" } });
-      root.render(<RouterProvider router={router} />);
-    });
-
-    expect(container.textContent).toContain(PUBLIC_TOURNAMENTS.inProgress[0].name);
-
-    await act(async () => {
-      await router.navigate({ to: "/tournaments", search: { status: "finalizados" } });
-    });
-
-    expect(container.textContent).toContain(PUBLIC_TOURNAMENTS.finished[0].name);
-    expect(container.textContent).not.toContain(PUBLIC_TOURNAMENTS.inProgress[0].name);
-
-    await act(async () => {
-      await router.navigate({ to: "/tournaments" });
-    });
-
-    expect(container.textContent).toContain(PUBLIC_TOURNAMENTS.inProgress[0].name);
-    expect(container.textContent).toContain(PUBLIC_TOURNAMENTS.finished[0].name);
-
-    await act(async () => root.unmount());
-    container.remove();
-  });
-
   it("traverses public fixture links through their canonical routes", async () => {
     const container = document.createElement("div");
     document.body.append(container);
@@ -1638,25 +1444,10 @@ describe("router", () => {
     expect(`${window.location.pathname}${window.location.search}`).toBe("/matches?status=live");
     expect(container.textContent).toContain(PUBLIC_MATCHES.live[0].homeTeamName);
 
-    // The dashboard's own tournament link left with the design-less metrics block; the
-    // tournaments list is the screen whose fixtures actually link to a tournament.
-    await act(async () => {
-      await router.navigate({ to: "/tournaments" });
-    });
-
-    const tournamentLink = container.querySelector(
-      `a[href="/tournaments/${PUBLIC_TOURNAMENTS.all[0].id}"]`,
-    );
-    expect(tournamentLink).not.toBeNull();
-
-    await act(async () => {
-      tournamentLink?.dispatchEvent(
-        new MouseEvent("click", { bubbles: true, cancelable: true }),
-      );
-    });
-
-    expect(window.location.pathname).toBe(`/tournaments/${PUBLIC_TOURNAMENTS.all[0].id}`);
-    expect(container.textContent).toContain(PUBLIC_TOURNAMENTS.all[0].name);
+    // M4.7: sin rutas de torneos, ninguna pantalla MVP del shell público puede
+    // seguir enlazándolas (el propio dashboard quitó ese vínculo con el bloque
+    // de métricas sin diseño).
+    expect(container.querySelector('a[href^="/tournaments"]')).toBeNull();
 
     await act(async () => root.unmount());
     container.remove();
@@ -1666,10 +1457,8 @@ describe("router", () => {
     const container = document.createElement("div");
     document.body.append(container);
     const root = createRoot(container);
-    const tournament = PUBLIC_TOURNAMENTS.all[0];
     const team = PUBLIC_TEAMS[0];
     const player = PUBLIC_PLAYERS[0];
-    const match = PUBLIC_MATCHES.live[0];
 
     async function navigate(to: string) {
       await act(async () => {
@@ -1687,27 +1476,13 @@ describe("router", () => {
       expect(window.location.pathname).toBe(href);
     }
 
-    for (const suffix of ["/matches", "/standings", "/stats", "/bracket"]) {
-      await navigate(`/tournaments/${tournament.id}`);
-      await follow(`/tournaments/${tournament.id}${suffix}`);
-    }
-
+    // M4.7: el recorrido anterior pasaba por el detalle de torneos y sus tabs;
+    // esas rutas salieron del MVP, así que el cruce de entidades queda sobre
+    // equipos y jugadores.
     for (const suffix of ["/roster", "/matches", "/stats"]) {
       await navigate(`/teams/${team.id}`);
       await follow(`/teams/${team.id}${suffix}`);
     }
-
-    await navigate("/tournaments");
-    await follow(`/tournaments/${tournament.id}`);
-
-    await navigate(`/tournaments/${tournament.id}/matches`);
-    await follow(`/matches/${match.id}/live`);
-
-    await navigate(`/tournaments/${tournament.id}/stats`);
-    await follow(`/players/${player.id}`);
-
-    await navigate(`/tournaments/${tournament.id}/bracket`);
-    await follow(`/teams/${team.id}`);
 
     await navigate(`/teams/${team.id}`);
     await follow(`/players/${player.id}`);
@@ -1719,11 +1494,22 @@ describe("router", () => {
     container.remove();
   });
 
-  it("exposes every canonical manifest route path", () => {
+  it("exposes every canonical MVP manifest route path, and none of the tournament ones", () => {
     const paths = new Set(routePaths(router.routeTree));
-    const expectedPaths = new Set(ARTBOARD_MANIFEST.map((entry) => manifestPath(entry.route)));
+    // M4.7: los artboards de torneos persisten como exploración post-MVP, pero
+    // sus rutas ya no pertenecen al árbol del MVP.
+    const esDeTorneos = (ruta: string) =>
+      ruta.startsWith("/tournaments") || ruta.startsWith("/admin/tournaments");
+    const expectedPaths = new Set(
+      ARTBOARD_MANIFEST.filter((entry) => !esDeTorneos(entry.route)).map((entry) =>
+        manifestPath(entry.route),
+      ),
+    );
 
     expect([...expectedPaths].filter((path) => !paths.has(path))).toEqual([]);
+    for (const entry of ARTBOARD_MANIFEST.filter((entry) => esDeTorneos(entry.route))) {
+      expect(paths.has(manifestPath(entry.route))).toBe(false);
+    }
   });
 
   // Guardas de sesión (F4-2): el shell admin exige sesión (y rol ADMIN fuera de

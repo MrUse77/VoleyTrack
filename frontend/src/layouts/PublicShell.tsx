@@ -23,13 +23,6 @@ function getPublicPageMeta(currentPath: string) {
     };
   }
 
-  if (currentPath.startsWith("/tournaments")) {
-    return {
-      title: "Torneos",
-      subtitle: "Competiciones y resultados",
-    };
-  }
-
   if (currentPath.startsWith("/teams")) {
     return {
       title: "Equipos",

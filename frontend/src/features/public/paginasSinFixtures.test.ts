@@ -7,10 +7,12 @@ import { findBoundaryViolations } from "../../boundary";
 // MVP consumen la capa de datos; ninguna importa los fixtures en tiempo de
 // ejecución. La regla se fuerza escaneando el código fuente de las carpetas
 // (los módulos de datos van por src/api, los datos de prueba viven en archivos
-// *.test.* y en datosPrueba.ts). Las páginas de torneos quedan fuera del MVP:
-// se mantienen sobre fixtures hasta F4-6.
+// *.test.* y en datosPrueba.ts). Las páginas de torneos quedan fuera del MVP
+// (F4-6): sus rutas y su navegación ya no existen, pero las pantallas siguen
+// en el repo como exploración post-MVP sobre fixtures.
 const EXCLUIDAS = /^(Tournament|AdminTournament)/;
-// La consulta de los torneos admin también vive sobre fixtures hasta F4-6.
+// La consulta de los torneos admin también vive sobre fixtures: es parte de
+// esa misma exploración post-MVP.
 const EXCLUIDOS_POR_NOMBRE = new Set(["adminTournamentLookup.ts", "tournamentFormValues.ts"]);
 
 function fuentes(dirName: "public" | "admin" | "scoring"): string[] {
