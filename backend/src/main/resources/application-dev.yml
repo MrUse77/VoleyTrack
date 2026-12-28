@@ -1,0 +1,20 @@
+# Perfil dev (F5-1, S3): defaults locales para desarrollo. La configuración
+# común vive en application.properties; los secretos de producción se
+# resuelven por entorno en application-prod.yml.
+spring:
+  datasource:
+    url: "${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/voleytrack?stringtype=unspecified}"
+    username: "${SPRING_DATASOURCE_USERNAME:voleytrack}"
+    password: "${SPRING_DATASOURCE_PASSWORD:voleytrack}"
+    driver-class-name: org.postgresql.Driver
+
+app:
+  jwt:
+    secret: "${APP_JWT_SECRET:a1bc4d36af5b446ccdcbda14fb4d3a382860f915094fd33432f6469f4d84686d}"
+    expiration-minutes: "${APP_JWT_EXPIRATION_MINUTES:480}"
+  admin:
+    email: "${APP_ADMIN_EMAIL:admin@voleytrack.local}"
+    password: "${APP_ADMIN_PASSWORD:admin1234}"
+  cors:
+    # Orígenes explícitos del frontend de desarrollo (lista separada por coma).
+    allowed-origins: "${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}"

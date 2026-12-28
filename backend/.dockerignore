@@ -1,0 +1,27 @@
+# Outputs de build y cachés de Gradle (el wrapper sí va: gradlew + gradle/wrapper)
+build/
+.gradle/
+bin/
+
+# Git / IDE / tooling local
+.git/
+.gitattributes
+.idea/
+.vscode/
+.project
+.classpath
+.settings/
+*.iml
+
+# Entornos / secretos
+.env
+
+# Docs y configuración local no usada en la imagen
+*.md
+Makefile
+schema.sql
+.m2/
+.agents/
+.archify/
+.atl/
+skills-lock.json

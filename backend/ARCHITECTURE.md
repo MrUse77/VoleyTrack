@@ -31,8 +31,8 @@ com.mrusedev.voleytrack/
 │   ├── in/
 │   │   ├── web/                    ← REST controllers (Equipo, Jugador, Partido, PreparacionPartido,
 │   │   │                             Set, Usuario) + ApiExceptionHandler
-│   │   ├── security/               ← SecurityConfig, JwtAuthenticationFilter, ApiAuthenticationEntryPoint,
-│   │   │                             ApiAccessDeniedHandler
+│   │   ├── security/               ← SecurityConfig, JwtAuthenticationFilter, CorsConfig,
+│   │   │                             ApiAuthenticationEntryPoint, ApiAccessDeniedHandler
 │   │   ├── bootstrap/              ← AdminBootstrap (ApplicationRunner: seeds the first ADMIN from app.admin.*)
 │   │   └── websocket/              ← WebSocket endpoint (/ws/partidos/*) + connection lifecycle
 │   ├── websocket/                  ← channel infrastructure shared by both sides: session registry, JSON contract, welcome frame
@@ -88,7 +88,16 @@ adapter/in/bootstrap (AdminBootstrap) → UsuarioRepositoryPort + PasswordHasher
 
 ## Migrations (Flyway)
 
-Production schema source: `src/main/resources/db/migration/` — `V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`, `V4__evento_equipo.sql`, `V5__auth_usuarios.sql`, `V6__reconciliar_plantel.sql`. Applied migrations are never rewritten: `V6` exists because a real-PostgreSQL run (Fase 4 golden path) exposed that `V3` had left `jugadores.posicion NOT NULL` behind and never added `miembro_plantel.posicion`; `V6` reconciles the roster model (`ALTER TABLE miembro_plantel ADD COLUMN IF NOT EXISTS posicion`, backfill from `jugadores`, `SET NOT NULL`, then `DROP COLUMN jugadores.posicion`). The hand-maintained H2 test schema already had `posicion` in `miembro_plantel` and no `posicion` in `jugadores`, so it never showed this drift (see `TECHNICAL_DEBT.md` #5 for the H2-vs-Flyway fidelity gap).
+Production schema source: `src/main/resources/db/migration/` — `V1__esquema_inicial.sql`, `V2__alineacion.sql`, `V3__datos_por_equipo.sql`, `V4__evento_equipo.sql`, `V5__auth_usuarios.sql`, `V6__reconciliar_plantel.sql`. Applied migrations are never rewritten: `V6` exists because a real-PostgreSQL run (Fase 4 golden path) exposed that `V3` had left `jugadores.posicion NOT NULL` behind and never added `miembro_plantel.posicion`; `V6` reconciles the roster model (`ALTER TABLE miembro_plantel ADD COLUMN IF NOT EXISTS posicion`, backfill from `jugadores`, `SET NOT NULL`, then `DROP COLUMN jugadores.posicion`). Schema fidelity is now verified against real PostgreSQL by `PostgresFlywayIntegrationTest` (see Operations below); the H2 schema stays as the fast suite only.
+
+## Operations (Fase 5)
+
+- **Health:** `spring-boot-starter-actuator` with only `health` exposed (`management.endpoints.web.exposure.include=health`, `show-details=never`). `GET /actuator/health` is public (`permitAll` in `SecurityConfig`) and returns `200 {"status":"UP"}`; every other actuator endpoint stays protected (401).
+- **CORS:** `CorsConfig` (`adapter/in/security/`) builds a `CorsConfigurationSource` from `app.cors.allowed-origins` (comma-separated list, never `*`); methods `GET,POST,PUT,DELETE,OPTIONS`, headers `Authorization,Content-Type`, exposes `Location`, `allowCredentials=false`, `maxAge` 3600. Wired with `.cors(withDefaults())` in `SecurityConfig`. An empty value (prod without `APP_CORS_ALLOWED_ORIGINS`) rejects every cross-origin request.
+- **Profiles:** `application.properties` holds common config (`spring.profiles.default=dev`, Flyway on, actuator exposure) with no DB/JWT/admin defaults; `application-dev.yml` provides localhost defaults overridable by env, and `application-prod.yml` resolves everything from required env placeholders (`SPRING_DATASOURCE_URL/USERNAME/PASSWORD`, `APP_JWT_SECRET`) so startup fails fast without them. Tests use the self-contained `test` profile (H2 + hand-maintained schema) plus the Testcontainers fidelity test.
+- **Docker:** `backend/Dockerfile` is a multi-stage build — JDK 21 builder (dependency/wrapper layer + `./gradlew bootJar`) → JRE 21 Alpine runtime, non-root user, jar at `/app/app.jar`, port 8080, `wget` available for the healthcheck. `backend/docker-compose.yml` runs `postgres` (`postgres:16-alpine`, volume + healthcheck) and `app` (build, `SPRING_PROFILES_ACTIVE=prod`, datasource URL with `?stringtype=unspecified`, env-driven secrets/CORS with local defaults, `depends_on postgres healthy`, 8080:8080, wget healthcheck against `/actuator/health`).
+- **Test fidelity:** `PostgresFlywayIntegrationTest` runs the real Flyway history V1..V6 against a Testcontainers `postgres:16-alpine`, asserts schema invariants (V3/V5/V6: `miembro_plantel.posicion` NOT NULL, no `jugadores.posicion`, auth columns, `eventos.equipo_id`) and real repository roundtrips; `@Testcontainers(disabledWithoutDocker = true)` so machines without Docker skip it instead of failing. The JDBC URL requires `stringtype=unspecified` (PostgreSQL enum binding).
+- **CI:** `.github/workflows/ci.yml` on push to `main` and PRs — backend job (ubuntu-latest, Temurin 21 + Gradle cache, `./gradlew clean test`; the runner's Docker runs Testcontainers) and frontend job (pnpm 12.6.0 + Node 22 with pnpm cache, `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm lint`, `pnpm build`).
 
 ## Domain model (27 classes)
 
