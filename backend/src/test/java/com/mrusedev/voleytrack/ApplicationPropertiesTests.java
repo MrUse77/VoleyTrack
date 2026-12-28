@@ -8,20 +8,33 @@ import java.nio.file.Path;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
+/**
+ * Contrato de la configuración común (application.properties): perfil por
+ * defecto, Flyway y Actuator. Los defaults de dev (datasource, JWT, admin,
+ * CORS) viven en application-dev.yml y los de prod en application-prod.yml
+ * (contrato cubierto en {@link config.PerfilesConfigTest}).
+ */
 class ApplicationPropertiesTests {
 
 	@Test
-	void productionDatasourceUsesEnvironmentOverridesWithLocalDefaults() throws IOException {
+	void commonConfigDefineDevComoPerfilPorDefectoYActuatorHealth() throws IOException {
 		Properties properties = loadProperties("src/main/resources/application.properties");
 
-		assertThat(properties.getProperty("spring.datasource.url"))
-				.isEqualTo("${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/voleytrack?stringtype=unspecified}");
-		assertThat(properties.getProperty("spring.datasource.username"))
-				.isEqualTo("${SPRING_DATASOURCE_USERNAME:voleytrack}");
-		assertThat(properties.getProperty("spring.datasource.password"))
-				.isEqualTo("${SPRING_DATASOURCE_PASSWORD:voleytrack}");
-		assertThat(properties.getProperty("spring.datasource.driver-class-name"))
-				.isEqualTo("org.postgresql.Driver");
+		assertThat(properties.getProperty("spring.profiles.default")).isEqualTo("dev");
+		assertThat(properties.getProperty("spring.flyway.enabled")).isEqualTo("true");
+		assertThat(properties.getProperty("management.endpoints.web.exposure.include")).isEqualTo("health");
+		assertThat(properties.getProperty("management.endpoint.health.show-details")).isEqualTo("never");
+	}
+
+	@Test
+	void commonConfigNoDuplicaDefaultsEspecificosDePerfil() throws IOException {
+		Properties properties = loadProperties("src/main/resources/application.properties");
+
+		assertThat(properties.stringPropertyNames())
+				.noneMatch(nombre -> nombre.startsWith("spring.datasource.")
+						|| nombre.startsWith("app.jwt.")
+						|| nombre.startsWith("app.admin.")
+						|| nombre.startsWith("app.cors."));
 	}
 
 	@Test
@@ -34,6 +47,8 @@ class ApplicationPropertiesTests {
 		assertThat(properties.getProperty("spring.datasource.driver-class-name"))
 				.isEqualTo("org.h2.Driver");
 		assertThat(properties.getProperty("spring.flyway.enabled")).isEqualTo("false");
+		assertThat(properties.getProperty("app.cors.allowed-origins"))
+				.isEqualTo("http://localhost:5173,http://127.0.0.1:5173");
 	}
 
 	private static Properties loadProperties(String path) throws IOException {
