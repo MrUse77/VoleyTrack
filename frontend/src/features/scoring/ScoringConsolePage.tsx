@@ -40,11 +40,12 @@ export function ScoringConsolePage() {
   const navigate = useNavigate({ from: "/admin/matches/$id/scoring" });
   const { id } = useParams({ strict: false }) as { id: string };
 
-  const setId = typeof location.search.set === "string" ? location.search.set : "";
+  const setIdDesdeUrl = typeof location.search.set === "string" ? location.search.set : "";
   const esSustitucionAbierta = location.search.modal === "substitution";
 
   const enVivo = usePizarraEnVivo(id);
   const pizarra = enVivo.pizarra;
+  const setId = pizarra?.setActual?.setId || setIdDesdeUrl || "";
 
   const setSustitucionAbierta = (abierta: boolean) => {
     navigate({
@@ -87,9 +88,9 @@ export function ScoringConsolePage() {
         title="Planilla en vivo"
       />
 
-      {!enVivo.pizarra && enVivo.estadoConexion !== "en_vivo" ? (
+      {!pizarra ? (
         <LoadingState />
-      ) : !pizarra ? null : (
+      ) : (
         <div className="space-y-6">
           <p aria-atomic="true" aria-live="polite" className="sr-only" role="status">
             {enVivo.estadoConexion === "en_vivo"
@@ -371,13 +372,14 @@ export function ScoringConsolePage() {
         </div>
       )}
 
-      <ModalSustitucion
-        isOpen={esSustitucionAbierta && puntoHabilitado}
-        onClose={() => setSustitucionAbierta(false)}
-        partidoId={id}
-        pizarra={pizarra}
-        setId={setId}
-      />
+      {esSustitucionAbierta && puntoHabilitado && pizarra ? (
+        <ModalSustitucion
+          onClose={() => setSustitucionAbierta(false)}
+          partidoId={id}
+          pizarra={pizarra}
+          setId={setId}
+        />
+      ) : null}
     </div>
   );
 }
@@ -435,16 +437,14 @@ type PizarraVista = {
 };
 
 function ModalSustitucion({
-  isOpen,
   onClose,
   partidoId,
   pizarra,
   setId,
 }: {
-  isOpen: boolean;
   onClose: () => void;
   partidoId: string;
-  pizarra: PizarraVista | null;
+  pizarra: PizarraVista;
   setId: string;
 }) {
   const [equipoId, setEquipoId] = useState("");
@@ -453,13 +453,11 @@ function ModalSustitucion({
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
   const sustitucion = useRegistrarSustitucion();
-  const equipos = pizarra ? [pizarra.equipoLocal, pizarra.equipoVisitante] : [];
+  const equipos = [pizarra.equipoLocal, pizarra.equipoVisitante];
   // Sin elección explícita el diálogo arranca en el equipo local.
   const equipoActivo = equipoId || equipos[0]?.id || "";
   const plantel = usePlantel(equipoActivo || undefined);
   const opciones = useOpcionesPunto(setId || undefined, equipoActivo || undefined);
-
-  if (!isOpen || !pizarra) return null;
 
   const equipoElegido = equipos.find((equipo) => equipo.id === equipoActivo) ?? equipos[0];
   const enCancha = opciones.data?.jugadores ?? [];

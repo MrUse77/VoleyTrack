@@ -455,4 +455,42 @@ describe("MatchSetupPage", () => {
     expect(htmlCerrado).toContain("Partido finalizado");
     expect(htmlCerrado).toContain("Ver resumen");
   });
+
+  it("resetea el saque guardado al quitar una asignación y avisa tras recargar con ?set=", async () => {
+    enrutado.search = { partido: "p1", set: "s1" };
+    const { container, root } = renderPage();
+    try {
+      expect(container.textContent).toContain("si recargaste la página");
+
+      completarAlineacion(container, "e1", plantelLocal);
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="setup-guardar-alineacion-e1"]')?.click();
+      });
+      completarAlineacion(container, "e2", plantelVisitante);
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="setup-guardar-alineacion-e2"]')?.click();
+      });
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[aria-label="Saque inicial de Rosario Central Vóley"]')?.click();
+      });
+      await act(async () => {
+        container.querySelector<HTMLButtonElement>('[data-testid="setup-registrar-saque"]')?.click();
+      });
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Iniciar partido"]')?.disabled).toBe(false);
+
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[data-testid="setup-position-e1-4"]')?.click();
+      });
+      act(() => {
+        [...container.querySelectorAll("button")].find((b) => b.textContent === "Quitar asignación")?.click();
+      });
+      expect(container.querySelector<HTMLButtonElement>('[data-testid="setup-registrar-saque"]')?.textContent).toBe(
+        "Registrar saque inicial",
+      );
+      expect(container.querySelector<HTMLButtonElement>('button[aria-label="Iniciar partido"]')?.disabled).toBe(true);
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
 });
