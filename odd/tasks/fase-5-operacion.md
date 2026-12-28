@@ -1,6 +1,6 @@
 # Feature: Fase 5 — Operación mínima
 
-**Status:** F5-3 cerrado — Dockerfile+compose verificados; siguiente F5-4.
+**Status:** F5-4 cerrado — CI listo; siguiente F5-5 (cierre).
 **Branch:** `feat/fase-5-operacion` (desde `main` `0e23a98`; issue #144).
 **Fuentes:** `MVP.md` (Fase 5, M5.1..M5.5 y "Listo cuando") · `backend/TECHNICAL_DEBT.md` (#4, #5, #6, #7) · `AGENTS.md` · `backend/ENVIRONMENT.md`.
 
@@ -56,7 +56,7 @@
 | F5-1 | Actuator/health + perfiles dev/prod + CORS + tests | S2, S3 | `feat(ops): exponer health y configurar perfiles y cors` — **hecho** |
 | F5-2 | Testcontainers PostgreSQL/Flyway V1..V6 + deuda #5 | S5 | `test(db): validar flyway y repositorios contra postgres real` — **hecho** |
 | F5-3 | Dockerfile multi-stage + compose app+postgres + verificación | S1 | `build(ops): dockerizar backend y compose con postgres` — **hecho** |
-| F5-4 | CI GitHub Actions backend/frontend + verificación | S4 | `ci(ops): ejecutar tests lint y build en actions` — pendiente |
+| F5-4 | CI GitHub Actions backend/frontend + verificación | S4 | `ci(ops): ejecutar tests lint y build en actions` — **hecho** |
 | F5-5 | Cierre: docs, suite final, issue/PR | S6 | `docs(fase-5): cerrar operacion minima` — pendiente |
 
 Regla general: un commit por tarea, tests junto con el código, checks verdes antes de cada commit. El agente implementa producción/tests/docs; commits registrados en esta tabla.
@@ -81,8 +81,8 @@ Regla general: un commit por tarea, tests junto con el código, checks verdes an
 
 ### F5-4 — CI GitHub Actions
 
-- [ ] Crear `.github/workflows/ci.yml`: jobs backend (checkout, JDK 21, gradle cache, `./gradlew clean test` con Docker disponible) y frontend (checkout, pnpm 12.6.0, Node 22, cache, `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm lint`, `pnpm build`).
-- [ ] Validar sintaxis YAML localmente y reproducir comandos de ambos jobs; si se pushea la rama, verificar `gh run`/estado del workflow y reportar (verde o causa si Actions no está disponible).
+- [x] Crear `.github/workflows/ci.yml`: jobs backend (checkout, JDK 21, gradle cache, `./gradlew clean test` con Docker disponible) y frontend (checkout, pnpm 12.6.0, Node 22, cache, `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm lint`, `pnpm build`).
+- [x] Validar sintaxis YAML localmente y reproducir comandos de ambos jobs; si se pushea la rama, verificar `gh run`/estado del workflow y reportar (verde o causa si Actions no está disponible).
 
 ### F5-5 — Cierre de fase
 
@@ -96,3 +96,4 @@ Regla general: un commit por tarea, tests junto con el código, checks verdes an
 - L2 — 2026-12-28 — F5-1 cerrado: `spring-boot-starter-actuator` con health público (`GET /actuator/health` 200 UP, show-details never, sólo health expuesto; otros actuator 401); perfiles `application-dev.yml` (default dev: DB localhost/JWT/admin/CORS 5173) y `application-prod.yml` (env obligatorias sin secretos hardcodeados); `CorsConfig` (`app.cors.allowed-origins`, métodos GET/POST/PUT/DELETE/OPTIONS, headers Authorization/Content-Type, sin credentials) + `.cors(withDefaults())`; tests nuevos: ActuatorHealth 4, Cors 6, Perfiles 4, ApplicationProperties 3. Backend suite: **416 tests verdes** (0 fallos). Pendiente ENVIRONMENT/docs en F5-5.
 - L3 — 2026-12-28 — F5-2 cerrado: Testcontainers 2.0.5 (BOM Boot 4.1; artefactos `testcontainers-junit-jupiter`/`testcontainers-postgresql`) con `PostgresFlywayIntegrationTest` (6 tests): `postgres:16-alpine`, Flyway V1..V6 exitoso, invariantes de esquema V3/V5/V6 (`miembro_plantel.posicion` NOT NULL, sin `jugadores.posicion`/`dorsal`, auth y evento equipo), roundtrips reales equipo/jugador/plantel/usuario y unique email; JDBC URL requiere `stringtype=unspecified` (agregado con & al URL del contenedor) por binding de enums PG. Suite backend **422 tests verdes** (0 fallos/skipped con Docker local).
 - L4 — 2026-12-28 — F5-3 cerrado: `backend/Dockerfile` multi-stage (JDK21 build con wrapper/cache + JRE21-alpine non-root, jar /app/app.jar, 8080, wget) y `.dockerignore`; `backend/docker-compose.yml` suma `app` (context ., `SPRING_PROFILES_ACTIVE=prod`, datasource Postgres compose con `?stringtype=unspecified`, secretos/admin/CORS por env, depends_on postgres healthy, healthcheck wget a `/actuator/health`, 8080:8080) manteniendo `postgres` intacto. Verificación real con proyecto/overlays temporales: image build 251MB, stack temporal arriba, Flyway aplicó V1..V6, `/actuator/health` UP 200, login admin 200; limpieza total y contenedor dev `voleytrack-postgres` intacto. Nota entorno local: buildx roto exige `DOCKER_BUILDKIT=0`/`COMPOSE_DOCKER_CLI_BUILD=0`; CI estándar no lo necesita.
+- L5 — 2026-12-28 — F5-4 cerrado: `.github/workflows/ci.yml` en push(main)/PR con jobs backend (ubuntu-latest, JDK 21 Temurin, cache Gradle, `./gradlew clean test --no-daemon --console=plain`; Docker del runner corre Testcontainers) y frontend (pnpm 12.6.0 + Node 22 + cache pnpm, `pnpm install --frozen-lockfile`, `pnpm test`, `pnpm lint`, `pnpm build`), concurrency/timeout/permissions contents:read. YAML parseado; tags de actions verificados (checkout@v7, setup-java@v6, setup-node@v7, pnpm/action-setup@v4); frontend 501 tests/lint/build y backend `clean test --no-daemon` 422 tests (Testcontainers incluido) verdes localmente. Run remoto de Actions pendiente de push de la rama al cierre.
