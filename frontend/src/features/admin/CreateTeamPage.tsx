@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   posiciones,
   useCrearEquipo,
@@ -46,6 +46,7 @@ export function CreateTeamPage() {
   const [clubError, setClubError] = useState<string | null>(null);
   const [rosterPlayers, setRosterPlayers] = useState<(CrearJugadorEnEquipoDTO & { id: string })[]>([]);
   const [isPlayerModalOpen, setIsPlayerModalOpen] = useState(false);
+  const siguienteIdLocalRef = useRef(1);
   const crear = useCrearEquipo();
 
   const updateField = <FieldKey extends "clubName" | "coach">(field: FieldKey, value: string) => {
@@ -219,9 +220,11 @@ export function CreateTeamPage() {
         <ModalJugadorNuevo
           onClose={() => setIsPlayerModalOpen(false)}
           onAgregar={(jugador) => {
+            const idLocal = `jugador-local-${siguienteIdLocalRef.current}`;
+            siguienteIdLocalRef.current += 1;
             setRosterPlayers((current) => [
               ...current,
-              { ...jugador, id: `jugador-local-${current.length + 1}` },
+              { ...jugador, id: idLocal },
             ]);
           }}
         />

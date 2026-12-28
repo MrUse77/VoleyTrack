@@ -226,4 +226,33 @@ describe("AdminStaffPage", () => {
       container.remove();
     }
   });
+
+  it("reopens the create dialog when navigating back to ?nuevo=true after closing it", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    try {
+      routerMocks.location = { search: { nuevo: true } };
+      act(() => root.render(<AdminStaffPage />));
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+
+      act(() =>
+        [...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')]
+          .find((button) => button.textContent === "Cancelar")
+          ?.click(),
+      );
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+
+      routerMocks.location = { search: {} };
+      act(() => root.render(<AdminStaffPage />));
+
+      routerMocks.location = { search: { nuevo: true } };
+      act(() => root.render(<AdminStaffPage />));
+      expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
 });

@@ -54,15 +54,7 @@ export function AdminTeamRosterPage() {
 function PlantelPanel({ equipoId, plantel }: { equipoId: string; plantel: readonly MiembroPlantelDTO[] }) {
   const [asignarAbierto, setAsignarAbierto] = useState(false);
   const [miembroEditando, setMiembroEditando] = useState<MiembroPlantelDTO | null>(null);
-  const [errorBaja, setErrorBaja] = useState<string | null>(null);
-  const desasignar = useDesasignarJugador(equipoId);
-
-  const alQuitar = (miembro: MiembroPlantelDTO) => {
-    setErrorBaja(null);
-    desasignar.mutate(miembro.id, {
-      onError: (causa) => setErrorBaja(extraerMensaje(causa, "No se pudo quitar al jugador del plantel.")),
-    });
-  };
+  const [quitando, setQuitando] = useState<MiembroPlantelDTO | null>(null);
 
   // La columna de acciones y la de altura (que el backend no publica) son
   // columnas de la fila, no del tipo del backend: la fila de la tabla extiende
@@ -95,7 +87,7 @@ function PlantelPanel({ equipoId, plantel }: { equipoId: string; plantel: readon
           <button
             aria-label={`Quitar a ${miembro.nombre} ${miembro.apellido} del plantel`}
             className={`${buttonClasses("ghost", "sm")} text-vt-danger hover:border-vt-danger`}
-            onClick={() => alQuitar(miembro)}
+            onClick={() => setQuitando(miembro)}
             type="button"
           >
             Quitar
@@ -117,11 +109,6 @@ function PlantelPanel({ equipoId, plantel }: { equipoId: string; plantel: readon
           Asignar jugador
         </Button>
       </div>
-      {errorBaja ? (
-        <p aria-live="assertive" className="m-0 border-b border-vt-border-2 px-[18px] py-2 text-[13px] font-semibold text-vt-danger" role="alert">
-          {errorBaja}
-        </p>
-      ) : null}
       {plantel.length > 0 ? (
         <DataTable
           columns={columns}
@@ -149,7 +136,69 @@ function PlantelPanel({ equipoId, plantel }: { equipoId: string; plantel: readon
           onClose={() => setMiembroEditando(null)}
         />
       ) : null}
+      {quitando ? (
+        <ModalQuitarMiembro
+          equipoId={equipoId}
+          miembro={quitando}
+          onClose={() => setQuitando(null)}
+        />
+      ) : null}
     </Card>
+  );
+}
+
+function ModalQuitarMiembro({
+  equipoId,
+  miembro,
+  onClose,
+}: {
+  equipoId: string;
+  miembro: MiembroPlantelDTO;
+  onClose: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const desasignar = useDesasignarJugador(equipoId);
+
+  const confirmar = () => {
+    setError(null);
+    desasignar.mutate(miembro.id, {
+      onSuccess: onClose,
+      onError: (causa) => setError(extraerMensaje(causa, "No se pudo quitar al jugador del plantel.")),
+    });
+  };
+
+  return (
+    <Modal
+      closeLabel="Cerrar"
+      description={`${miembro.nombre} ${miembro.apellido}`}
+      footer={
+        <>
+          <Button onClick={onClose} type="button" variant="ghost">
+            Cancelar
+          </Button>
+          <Button
+            className="border-vt-danger text-vt-danger hover:border-vt-danger"
+            disabled={desasignar.isPending}
+            onClick={confirmar}
+            variant="surface"
+          >
+            Quitar del plantel
+          </Button>
+        </>
+      }
+      isOpen
+      onClose={onClose}
+      title="Quitar integrante del plantel"
+    >
+      <p className="m-0 text-[13px] text-vt-muted">
+        El jugador deja de pertenecer a este plantel, pero permanece en el catálogo general.
+      </p>
+      {error ? (
+        <p aria-live="assertive" className="mt-3 text-[13px] font-semibold text-vt-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
   );
 }
 

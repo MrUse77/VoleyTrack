@@ -85,8 +85,7 @@ export function AdminPlayersPage() {
   const [teamId, setTeamId] = useState(allTeams);
   const [position, setPosition] = useState(allPositions);
   const [editando, setEditando] = useState<JugadorDTO | null>(null);
-  const [errorBaja, setErrorBaja] = useState<string | null>(null);
-  const eliminar = useEliminarJugador();
+  const [borrando, setBorrando] = useState<JugadorDTO | null>(null);
 
   const jugadores = useMemo(() => jugadoresConsulta.data ?? [], [jugadoresConsulta.data]);
   const rows: PlayerListRow[] = jugadores.map((jugador) => {
@@ -111,13 +110,6 @@ export function AdminPlayersPage() {
       (teamId === allTeams || row.teamName === teamId) &&
       (position === allPositions || row.position === position),
   );
-
-  const alQuitar = (jugador: JugadorDTO) => {
-    setErrorBaja(null);
-    eliminar.mutate(jugador.id, {
-      onError: (causa) => setErrorBaja(extraerMensaje(causa, "No se pudo borrar al jugador.")),
-    });
-  };
 
   const columns: DataTableColumn<PlayerListRow>[] = [
     {
@@ -163,7 +155,7 @@ export function AdminPlayersPage() {
           <button
             aria-label={`Borrar a ${row.nameWithNumber}`}
             className={`${buttonClasses("ghost", "sm")} text-vt-danger hover:border-vt-danger`}
-            onClick={() => alQuitar(jugadores.find((jugador) => jugador.id === row.id)!)}
+            onClick={() => setBorrando(jugadores.find((jugador) => jugador.id === row.id) ?? null)}
             type="button"
           >
             Borrar
@@ -233,7 +225,7 @@ export function AdminPlayersPage() {
                     >
                       <option value={allPositions}>Todas las posiciones</option>
                       {positionOptions.map((name) => (
-                        <option key={name} value={name}>{name}</option>
+                        <option key={name} value={name}>{etiquetaPosicion(name)}</option>
                       ))}
                     </select>
                   </Field>
@@ -256,12 +248,6 @@ export function AdminPlayersPage() {
               </CardBody>
             </Card>
 
-            {errorBaja ? (
-              <p aria-live="assertive" className="mb-3 text-[13px] font-semibold text-vt-danger" role="alert">
-                {errorBaja}
-              </p>
-            ) : null}
-
             {visibleRows.length === 0 ? (
               <Card padded={false}>
                 <EmptyState
@@ -280,8 +266,58 @@ export function AdminPlayersPage() {
         {editando ? (
           <ModalEditarJugador jugador={editando} onClose={() => setEditando(null)} />
         ) : null}
+        {borrando ? (
+          <ModalBorrarJugador jugador={borrando} onClose={() => setBorrando(null)} />
+        ) : null}
       </div>
     </StateBoundary>
+  );
+}
+
+function ModalBorrarJugador({ jugador, onClose }: { jugador: JugadorDTO; onClose: () => void }) {
+  const [error, setError] = useState<string | null>(null);
+  const eliminar = useEliminarJugador();
+
+  const confirmar = () => {
+    setError(null);
+    eliminar.mutate(jugador.id, {
+      onSuccess: onClose,
+      onError: (causa) => setError(extraerMensaje(causa, "No se pudo borrar al jugador.")),
+    });
+  };
+
+  return (
+    <Modal
+      closeLabel="Cerrar"
+      description="El jugador deja de estar disponible en el catálogo y en las listas públicas."
+      footer={
+        <>
+          <Button onClick={onClose} type="button" variant="ghost">
+            Cancelar
+          </Button>
+          <Button
+            className="border-vt-danger text-vt-danger hover:border-vt-danger"
+            disabled={eliminar.isPending}
+            onClick={confirmar}
+            variant="surface"
+          >
+            Borrar definitivamente
+          </Button>
+        </>
+      }
+      isOpen
+      onClose={onClose}
+      title={`Borrar a ${jugador.nombre} ${jugador.apellido}`}
+    >
+      <p className="m-0 text-[13px] text-vt-muted">
+        Esta acción no se puede deshacer.
+      </p>
+      {error ? (
+        <p aria-live="assertive" className="mt-3 text-[13px] font-semibold text-vt-danger" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </Modal>
   );
 }
 
