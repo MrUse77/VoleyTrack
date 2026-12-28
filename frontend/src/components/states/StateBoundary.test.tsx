@@ -15,10 +15,10 @@ vi.mock("@tanstack/react-router", () => ({
   useLocation: () => ({ search }),
 }));
 
-function renderBoundary(state?: string) {
+function renderBoundary(state?: string, allowOverride?: boolean) {
   search = state ? { state } : {};
   return renderToStaticMarkup(
-    <StateBoundary><p>Contenido de pantalla</p></StateBoundary>,
+    <StateBoundary allowOverride={allowOverride}><p>Contenido de pantalla</p></StateBoundary>,
   );
 }
 
@@ -56,5 +56,10 @@ describe("state primitives", () => {
   it("preserves content when the state override is absent or invalid", () => {
     expect(renderBoundary()).toContain("Contenido de pantalla");
     expect(renderBoundary("unknown")).toContain("Contenido de pantalla");
+  });
+
+  it("ignores the state query override when allowOverride is false", () => {
+    expect(renderBoundary("error", false)).toContain("Contenido de pantalla");
+    expect(renderBoundary("loading", false)).not.toContain("Cargando contenido");
   });
 });

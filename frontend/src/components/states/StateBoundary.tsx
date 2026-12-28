@@ -67,9 +67,15 @@ function mockUiState(value: unknown): MockUiState | undefined {
     : undefined;
 }
 
-export function StateBoundary({ children }: { children: ReactNode }) {
+export function StateBoundary({
+  children,
+  allowOverride = import.meta.env.DEV,
+}: {
+  children: ReactNode;
+  allowOverride?: boolean;
+}) {
   const location = useLocation() as { search: Record<string, unknown> };
-  const state = mockUiState(location.search.state);
+  const state = allowOverride ? mockUiState(location.search.state) : undefined;
 
   if (!state) return children;
 
