@@ -231,4 +231,50 @@ describe("admin team detail", () => {
       container.remove();
     }
   });
+
+  it("asks for confirmation before removing a roster member and disables confirm while pending", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const desasignar = vi.fn();
+    apiEquipos.useDesasignarJugador.mockReturnValue({ mutate: desasignar, isPending: false });
+
+    try {
+      await act(async () => root.render(<AdminTeamRosterPage />));
+
+      const miembro = plantelRiver[0];
+      const quitar = container.querySelector<HTMLButtonElement>(
+        `button[aria-label="Quitar a ${miembro.nombre} ${miembro.apellido} del plantel"]`,
+      )!;
+      act(() => quitar.click());
+
+      expect(desasignar).not.toHaveBeenCalled();
+      const dialog = container.querySelector('[role="dialog"]')!;
+      expect(dialog).not.toBeNull();
+
+      act(() =>
+        [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Cancelar")?.click(),
+      );
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(desasignar).not.toHaveBeenCalled();
+
+      act(() => quitar.click());
+      const confirmar = [...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent === "Quitar del plantel",
+      )!;
+      expect(confirmar.disabled).toBe(false);
+      act(() => confirmar.click());
+      expect(desasignar).toHaveBeenCalledWith(miembro.id, expect.objectContaining({ onSuccess: expect.any(Function) }));
+
+      apiEquipos.useDesasignarJugador.mockReturnValue({ mutate: desasignar, isPending: true });
+      await act(async () => root.render(<AdminTeamRosterPage />));
+      const confirmarPending = [...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent === "Quitar del plantel",
+      )!;
+      expect(confirmarPending.disabled).toBe(true);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
 });

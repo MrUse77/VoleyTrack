@@ -320,4 +320,50 @@ describe("CreateTeamPage", () => {
       container.remove();
     }
   });
+
+  it("assigns unique local IDs after removing a player so deleting another keeps the third", () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    const agregarJugador = (nombre: string, apellido: string, dorsal: string, posicion: string) => {
+      act(() =>
+        [...container.querySelectorAll("button")]
+          .find((button) => button.textContent === "Agregar jugador")
+          ?.click(),
+      );
+      const form = container.querySelector<HTMLFormElement>("#create-team-player-form")!;
+      act(() => {
+        setInputValue(controlByLabel(container, "Nombre") as HTMLInputElement, nombre);
+        setInputValue(controlByLabel(container, "Apellido") as HTMLInputElement, apellido);
+        setInputValue(controlByLabel(container, "Fecha de nacimiento") as HTMLInputElement, "2002-01-01");
+        setInputValue(controlByLabel(container, "Dorsal") as HTMLInputElement, dorsal);
+        setSelectValue(controlByLabel(container, "Posición") as HTMLSelectElement, posicion);
+      });
+      act(() => form.requestSubmit());
+    };
+
+    try {
+      act(() => root.render(<CreateTeamPage />));
+
+      agregarJugador("Sofía", "Fernández", "1", "ARMADOR");
+      agregarJugador("Lucía", "Álvarez", "2", "CENTRAL");
+
+      act(() =>
+        container.querySelector<HTMLButtonElement>('button[aria-label="Quitar a Fernández, Sofía del plantel"]')?.click(),
+      );
+      agregarJugador("Camila", "Sosa", "3", "LIBERO");
+
+      act(() =>
+        container.querySelector<HTMLButtonElement>('button[aria-label="Quitar a Álvarez, Lucía del plantel"]')?.click(),
+      );
+
+      const items = container.querySelectorAll('[data-testid="create-team-squad-item"]');
+      expect(items).toHaveLength(1);
+      expect(items[0]?.textContent).toContain("Sosa, Camila");
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
 });

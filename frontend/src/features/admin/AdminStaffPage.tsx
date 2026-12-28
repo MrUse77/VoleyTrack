@@ -159,7 +159,6 @@ function StaffFormModal({ onClose, onCreado }: { onClose: () => void; onCreado: 
           spanning both) with a `.field` per control. */}
       <form className="grid gap-[18px] min-[901px]:grid-cols-2" id="staff-form" noValidate onSubmit={handleSubmit}>
         <Field
-          error={errors.nombre}
           id={fieldIds.nombre}
           label="Nombre"
           {...feedbackProps(errors.nombre, "Nombre de pila.")}
@@ -257,14 +256,16 @@ export function AdminStaffPage() {
   // El diálogo se abre por el contrato de la ruta (`?nuevo=1`) y también por el
   // botón; cerrarlo vuelve al estado base de la URL y limpia el estado local.
   const [abiertoPorBoton, setAbiertoPorBoton] = useState(false);
-  // Un cierre explícito manda sobre la URL aún pendiente de refrescarse.
-  const [cerrado, setCerrado] = useState(false);
+  // Un cierre explícito se recuerda solo para esa entrada de búsqueda: si la
+  // URL vuelve a cambiar a `?nuevo=1`, el diálogo vuelve a abrirse.
+  const [cerradoEnSearch, setCerradoEnSearch] = useState<Record<string, unknown> | null>(null);
 
-  const isOpen = !cerrado && (searchPideDialogo(location.search) || abiertoPorBoton);
+  const isOpen =
+    (cerradoEnSearch !== location.search && searchPideDialogo(location.search)) || abiertoPorBoton;
 
   const closeModal = () => {
     setAbiertoPorBoton(false);
-    setCerrado(true);
+    setCerradoEnSearch(location.search);
     navigate({ to: "/admin/staff/register", search: {} });
   };
 
@@ -292,7 +293,7 @@ export function AdminStaffPage() {
             className={buttonClasses("primary")}
             onClick={() => {
               setAbiertoPorBoton(true);
-              setCerrado(false);
+              setCerradoEnSearch(null);
               navigate({ to: "/admin/staff/register", search: { nuevo: true } });
             }}
             type="button"

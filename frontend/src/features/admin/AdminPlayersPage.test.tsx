@@ -191,4 +191,67 @@ describe("AdminPlayersPage", () => {
       container.remove();
     }
   });
+
+  it("renders readable position labels in the filter select", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+
+    try {
+      await act(async () => root.render(<AdminPlayersPage />));
+      const select = container.querySelector<HTMLSelectElement>("#players-position-filter")!;
+      const optionLabels = [...select.options].map((option) => option.textContent);
+
+      expect(optionLabels).toContain("Armador");
+      expect(optionLabels).not.toContain("ARMADOR");
+      expect(optionLabels).not.toContain("PUNTA_RECEPTOR");
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
+
+  it("asks for confirmation before deleting a player and disables confirm while pending", async () => {
+    const container = document.createElement("div");
+    document.body.append(container);
+    const root = createRoot(container);
+    const eliminar = vi.fn();
+    apiJugadores.useEliminarJugador.mockReturnValue({ mutate: eliminar, isPending: false });
+
+    try {
+      await act(async () => root.render(<AdminPlayersPage />));
+
+      const jugador = jugadoresPrueba[0];
+      const borrar = container.querySelector<HTMLButtonElement>(`button[aria-label^="Borrar a ${jugador.apellido}"]`)!;
+      act(() => borrar.click());
+
+      expect(eliminar).not.toHaveBeenCalled();
+      const dialog = container.querySelector('[role="dialog"]')!;
+      expect(dialog).not.toBeNull();
+
+      act(() =>
+        [...dialog.querySelectorAll("button")].find((button) => button.textContent === "Cancelar")?.click(),
+      );
+      expect(container.querySelector('[role="dialog"]')).toBeNull();
+      expect(eliminar).not.toHaveBeenCalled();
+
+      act(() => borrar.click());
+      const confirmar = [...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent === "Borrar definitivamente",
+      )!;
+      expect(confirmar.disabled).toBe(false);
+      act(() => confirmar.click());
+      expect(eliminar).toHaveBeenCalledWith(jugador.id, expect.objectContaining({ onSuccess: expect.any(Function) }));
+
+      apiJugadores.useEliminarJugador.mockReturnValue({ mutate: eliminar, isPending: true });
+      await act(async () => root.render(<AdminPlayersPage />));
+      const confirmarPending = [...container.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent === "Borrar definitivamente",
+      )!;
+      expect(confirmarPending.disabled).toBe(true);
+    } finally {
+      await act(async () => root.unmount());
+      container.remove();
+    }
+  });
 });
